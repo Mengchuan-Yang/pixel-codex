@@ -8,14 +8,13 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
-import android.speech.RecognizerIntent;
 import android.util.Base64;
 import java.io.*;
 import java.util.ArrayList;
 import org.json.JSONObject;
 
 final class Picker {
-    static final int VOICE=21, CAMERA=22, PHOTO=23, FILE=24, GROUP=25;
+    static final int CAMERA=22, PHOTO=23, FILE=24, GROUP=25;
     final MainActivity a;
     Picker(MainActivity a) { this.a=a; }
 
@@ -23,13 +22,11 @@ final class Picker {
         try {
             if(kind.equals("group")){
                 group(null);
-            }else if (kind.equals("voice")) {
-                a.startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), VOICE);
             } else if (kind.equals("camera")) {
                 a.startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), CAMERA);
             } else {
                 boolean photo = kind.equals("photos");
+                if(!photo&&!kind.equals("file"))throw new IllegalArgumentException();
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(photo?"image/*":"*/*");
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -69,12 +66,6 @@ final class Picker {
             String px=i.getStringExtra("px");
             if(px==null||!px.matches("PX-[0-9a-f]{16}")){a.js("picked(null)");return;}
             a.js("picked([{px:'"+px+"',name:'本机引用 · "+i.getIntExtra("count",1)+" 项'}])");return;
-        }
-        if (request==VOICE) {
-            ArrayList<String> text=i.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (text!=null && !text.isEmpty()) a.js("picked({voice:"+JSONObject.quote(text.get(0))+"})");
-            else a.js("picked(null)");
-            return;
         }
         new Thread(()->{
             org.json.JSONArray items=new org.json.JSONArray();

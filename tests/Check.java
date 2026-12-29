@@ -49,13 +49,25 @@ public class Check extends Instrumentation {
             MainActivity a=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             w=a.page;
+            if ("offline".equals(part)){
+                check("offline at launch","window.reconnect&&!connecting&&!service&&!$('#connection').hidden",7000);
+                js("go(null);input.value='离线草稿🔍';input.oninput();save()");
+                check("draft saved offline","JSON.parse(readState()).projects[state.pid].homeDraft===input.value",1000);
+                check("auto reconnect with original draft","service&&!connecting&&$('#connection').hidden&&input.value==='离线草稿🔍'&&!current()",33000);
+                js("input.value='';input.oninput();save()");
+            }
             check("paired TLS to Codex","window.reconnect&&service&&!connecting&&service.models.length",20000);
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
-            if ("ideas".equals(part)) suggestions();
+            if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
+            else if ("panel".equals(part)) panelTest();
+            else if ("restore202".equals(part)) restore202();
+            else if ("ideas".equals(part)) suggestions();
             else if ("reopen".equals(part)) reopen();
             else {
                 openTestThread();
-                if ("reference".equals(part)) referenceTest();
+                if ("start202".equals(part)) start202();
+                else if ("stress".equals(part)) stress();
+                else if ("reference".equals(part)) referenceTest();
                 else if ("flow".equals(part)) flowTest();
                 else if ("workbench".equals(part)) workbench();
                 else if ("names".equals(part)) names();
@@ -69,6 +81,91 @@ public class Check extends Instrumentation {
             ok=true;
         } catch(Throwable t){log.append("\nFAIL ").append(t.toString());}
         Bundle result=new Bundle();result.putString("stream",log.toString()+"\n");finish(ok?-1:0,result);
+    }
+
+    void stress() throws Exception {
+        js("closePanel();drawer()");
+        if("true".equals(js("!!service.profile?.avatar&&!!service.profile?.username")))
+            check("cached username and avatar rendered","$('.identity img')?.naturalWidth>0&&$('.identity small').textContent==='@'+service.profile.username",2000);
+        js("closePanel();window.ids=proj().chats.filter(c=>c.remote).slice(0,3).map(c=>c.id);for(let i=0;i<30;i++)go(ids[i%ids.length]);go(ids[0])");
+        check("30 switches finish on correct thread","ids.length>=2&&current()?.id===ids[0]&&current().loaded&&current().messages.length&&!proj().chats.some(c=>c.loading)",18000);
+        js("go(create().id);dispatchAction('permitWorkspace');closePanel();input.value='中文🧪'.repeat(4000);input.oninput();choice={owner:current()};picked({sharedText:'分享末尾'});addFiles(current(),Array.from({length:16},(_,i)=>({px:'PX-'+String(i).padStart(16,'0'),name:'测试'+i})));addFiles(current(),[{px:'PX-0000000000000016',name:'extra'}]);closePanel();save();location.reload()");
+        SystemClock.sleep(800);
+        check("long draft, shared text, 16 references persist and 17th blocked","window.reconnect&&service&&!connecting&&input.value==='中文🧪'.repeat(4000)+'分享末尾'&&current()?.files?.length===16&&current().files[15].name==='测试15'",18000);
+        check("workspace persisted through reload","proj().restricted&&!proj().readonly&&!fullAccess(proj(),current())",1200);
+        js("delete current().files;dispatchAction('permitFull');closePanel();current().plan=true;syncSelection()");
+        check("Plan stays locked","!fullAccess(proj(),current())&&!$('#permission').classList.contains('fullAccess')",1000);
+        js("current().plan=false;state.model=null;state.effort=null;syncSelection();input.value='隔离测试，只执行 sleep 5 然后回复 DONE。';input.oninput();$('#send').click()");
+        check("accepted real unrestricted task","current().running&&current().submitted.approval==='never'&&$('#send').dataset.a==='stop'&&!$('#send').disabled",30000);
+        js("input.value='仅回复 QUEUE_GUARD';input.oninput();dispatchAction('enqueue');dispatchAction('permitRead');closePanel()");
+        check("permission downgraded during run","proj().readonly&&current().queue[0].full",1000);
+        check("turn completed","!current().running&&current().loaded&&current().messages.at(-1).status==='completed'",60000);
+        SystemClock.sleep(1800);
+        check("queued full access task paused","!current().sending&&!current().pending&&current().queue.length===1&&current().messages.length===1&&!current().running",1500);
+        js("dispatchAction('cancelQueue:0');closePanel();input.value='验收停止功能。只运行 sleep 15，结束后回复 DONE';input.oninput();$('#send').click()");
+        check("running second task","current().running&&current().submitted.mode==='read-only'&&current().messages.at(-1).steps.length>0",35000);
+        js("$('#send').click()");
+        check("interrupted by stop button","!current().running&&current().loaded&&current().messages.at(-1).status==='interrupted'&&$('#send').disabled",20000);
+    }
+
+    void start202() throws Exception {
+        js("closePanel();fresh();proj().readonly=false;proj().restricted=false;state.model=null;state.effort=null;syncSelection()");
+        check("new full access is visible","service.fullAccess&&fullAccess(proj(),current())&&$('#permission').classList.contains('fullAccess')",1200);
+        js("state.qa202='process-'+nonce();input.value=state.qa202+' 独立验收。仅执行一次命令 sleep 12 && pwd，不修改文件，成功后只回复 RESTART_OK。';input.oninput();$('#send').click()");
+        check("new task full access","current().running&&current().submitted?.mode==='danger-full-access'&&current().submitted?.approval==='never'",30000);
+        js("state.markTurn=current().turn;input.value='恢复检查 🧪';input.oninput();save()");
+        check("confirmed task and saved draft","current().turn===state.markTurn&&JSON.parse(readState()).markTurn===state.markTurn",800);
+    }
+    void restore202() throws Exception {
+        check("recovered task and IME draft","current()?.turn===state.markTurn&&input.value==='恢复检查 🧪'&&current().remote",5000);
+        log.append("\nRecovered while running "+js("current().running===true"));
+        check("after force-stop finished exactly once","!current().running&&current().loaded&&current().messages.filter(m=>m.id===state.markTurn&&m.a.includes('RESTART_OK')&&m.status==='completed').length===1",85000);
+        js("input.value='续聊验收，只执行一次命令 su -c \"id -u\"，若输出为 0 仅回复 ROOT_OK。';input.oninput();$('#send').click()");
+        check("resumed without approval","current().running&&current().turn!==state.markTurn&&current().submitted?.approval==='never'&&!current().approval",30000);
+        js("input.value='排队测试，只执行一次 pwd，成功后只回复 QUEUED202';input.oninput();dispatchAction('taskOptions');dispatchAction('enqueue')");
+        check("queued with same full mode","current().queue?.[0]?.full===true",2000);
+        check("queued response and root operation","!current().running&&!current().pending&&current().queue.length===0&&current().messages.some(m=>m.a.includes('ROOT_OK')&&m.steps?.length)&&current().messages.some(m=>m.a.includes('QUEUED202')&&m.steps?.length)",135000);
+        check("no duplicate across process death","current().loaded&&current().messages.length===3&&new Set(current().messages.map(m=>m.id)).size===3",5000);
+    }
+    void capturePanel(int percent)throws Exception{
+        SystemClock.sleep(160);
+        if(!w.hasWindowFocus())throw new AssertionError("test lost foreground");
+        android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
+        if(bitmap==null||!w.hasWindowFocus())throw new AssertionError("no test screenshot");
+        java.io.File dest=new java.io.File(getTargetContext().getCacheDir(),"panel"+percent+".png");
+        try(java.io.FileOutputStream f=new java.io.FileOutputStream(dest)){
+            android.graphics.Bitmap small=android.graphics.Bitmap.createScaledBitmap(bitmap,360,bitmap.getHeight()*360/bitmap.getWidth(),true);
+            small.compress(android.graphics.Bitmap.CompressFormat.PNG,100,f);
+            small.recycle();
+        }finally{bitmap.recycle();}
+    }
+    void panelTest() throws Exception {
+        js("closePanel();state.pid=0;state.browse=state.hub=false;state.mode='dark';state.skin='codex';go(null);input.value='';input.oninput();theme()");
+        check("no microphones or voice controls","!document.querySelector('#right,[data-a=voice],[data-a=hubVoice]')&&$('#send').disabled&&$('#send').dataset.a==='send'&&$('#threadMore').offsetWidth>0",1800);
+        js("input.value='豆包输入法，中文标点。\\n换行 🎙';input.oninput()");
+        check("IME text enables send","!$('#send').disabled&&proj().homeDraft===input.value",1000);
+        js("input.value='';input.oninput();window.previewProject={name:'工作计划',cwd:'~/qa',chats:[{id:777,created:1,remote:'demo',loaded:true,title:'移动端交互检查',draft:'',messages:[{id:'demo1',q:'怎么确认侧边栏的过渡是连续的？',a:'从屏幕左侧缓慢向右拖动，停在不同位置观察透明度和边缘。\\n\\n**检查过渡效果**\\n\\n先看背景能否平滑透过，再看文字与图标是否一起淡入。\\n\\n拖到一半后，松手或反向滑动。',status:'completed'}]}]};window.keepProjects=state.projects;window.keepProfile=service.profile;service.profile={name:'验收账户',username:'tester'};state.projects=[previewProject];go(777);");
+        SystemClock.sleep(550);
+        double den=w.getResources().getDisplayMetrics().density;
+        int width=(int)Math.round(Double.parseDouble(js("aside.getBoundingClientRect().width"))*den);
+        int y=w.getHeight()/2;
+        long t=SystemClock.uptimeMillis();
+        touch(t,0,40,y);
+        for(int p:new int[]{10,28,50,75,95,100}){
+            touch(t,2,40+width*p/100,y);
+            SystemClock.sleep(100);
+            log.append("\nDrawer "+p+"% "+js("[!!slide?.active,getComputedStyle(aside).opacity,Math.round(aside.getBoundingClientRect().right),getComputedStyle(aside).maskImage!=='none']"));
+            if(p==28||p==50||p==75||p==100)capturePanel(p);
+        }
+        touch(t,1,width+40,y);SystemClock.sleep(390);
+        check("drawer fully visible","!slide&&body.classList.contains('drawer')&&getComputedStyle(aside).opacity==='1'&&Math.abs(aside.getBoundingClientRect().left)<1",1500);
+        t=SystemClock.uptimeMillis();
+        touch(t,0,width-12,y);touch(t,2,width/2,y);SystemClock.sleep(90);touch(t,3,width/2,y);
+        check("gesture cancel returns to open","!slide&&body.classList.contains('drawer')&&getComputedStyle(aside).opacity==='1'",1500);
+        t=SystemClock.uptimeMillis();touch(t,0,width-12,y);touch(t,2,72,y);touch(t,1,44,y);
+        check("swipe close with no residual layer","!body.classList.contains('open')&&!slide&&getComputedStyle(aside).opacity==='0'&&getComputedStyle(aside).visibility==='hidden'",2000);
+        js("state.projects=keepProjects;service.profile=keepProfile;state.pid=0;go(null);for(let i=0;i<100;i++){drawer();closePanel()}");
+        check("100 drawer cycles","!body.classList.contains('sliding')&&!body.classList.contains('open')",2000);
     }
 
     void suggestions() throws Exception {
@@ -263,7 +360,7 @@ public class Check extends Instrumentation {
         check("search includes session on disk","hits.some(h=>h.turn)",10000);
         js("dispatchAction('hit:'+hits.findIndex(h=>h.turn))");
         check("search opens exact turn","!!flow.querySelector('.located')",3000);
-        js("messageMenu(0);replyAction('star');search();fullSearch('stars')");
+        js("current().stars=[];messageMenu(0);replyAction('star');search();fullSearch('stars')");
         check("starred turn","hits.length>0",2000);
         js("closePanel();activity()");
         check("task ledger","$('#tasksList')&&!$('#tasksList').innerText.includes('正在读取')&&!$('#tasksList').innerText.includes('离线')",5000);
@@ -294,7 +391,7 @@ public class Check extends Instrumentation {
     }
 
     void prepare() throws Exception {
-        js("proj().readonly=false;state.qaMark='PIXEL_RESTORE_CHECK_'+nonce();input.value=state.qaMark+' 进程恢复验收。只请求一次 apply_patch 在当前目录新增 pixel-recovery-check.txt，仅一行 TEST。若被拒绝就停止，不要尝试其他命令。';input.oninput();send()");
+        js("proj().readonly=false;proj().restricted=true;state.qaMark='PIXEL_RESTORE_CHECK_'+nonce();input.value=state.qaMark+' 进程恢复验收。只请求一次 apply_patch 在当前目录新增 pixel-recovery-check.txt，仅一行 TEST。若被拒绝就停止，不要尝试其他命令。';input.oninput();send()");
         check("awaiting scoped approval","!!current()?.approval&&current().approval.command.includes('pixel-recovery-check.txt')",50000);
         js("input.value='next draft';input.oninput()");
         check("saved follow-up","JSON.parse(readState()).projects.at(-1).chats.some(c=>c.draft==='next draft')",1000);

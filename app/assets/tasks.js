@@ -63,7 +63,7 @@ async function submitExtra(key){
  }else{
   const {model,effort,invalid}=selection();
   if(invalid)return toast('请重新选择模型');
-  (c.queue??=[]).push({text,nonce:id,after:turn,model:model?.name,effort,readonly:!!p.readonly||!!c.plan,plan:c.plan,skill:c.plugin,session:pageId});
+  (c.queue??=[]).push({text,nonce:id,after:turn,model:model?.name,effort,readonly:!!p.readonly||!!c.plan,full:fullAccess(p,c),plan:c.plan,skill:c.plugin,session:pageId});
   toast('已排队');
  }
  if(c.draft.trim()===text)c.draft='';
@@ -72,7 +72,7 @@ async function submitExtra(key){
 async function drain(p,c,item){
  const next=c.queue?.[0];
  if(!state.projects.includes(p)||!p.chats.includes(c))return;
- if(!next||next.session!==pageId||next.after!==item.id||item.status!=='completed'||c.pending||c.running||
+ if(!next||(next.full&&!fullAccess(p,c))||next.session!==pageId||next.after!==item.id||item.status!=='completed'||c.pending||c.running||
     (!next.readonly&&(p.readonly||p.chats.some(x=>x!==c&&x.running))))return;
  c.pending={...next,queued:true};c.sending=true;
  if(!save()){delete c.pending;c.sending=false;return}

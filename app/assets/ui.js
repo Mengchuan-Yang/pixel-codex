@@ -15,7 +15,6 @@ const paths={
  laptop:'M4 16V6Q4 5 5 5H19Q20 5 20 6V16M2 16H22V18Q22 19 21 19H3Q2 19 2 18Z',
  menu:'M4 8.5h16M4 16.5h10',plus:'M4 12h16M12 4v16',
  wave:'M5 10v4M10 4v16M15 7v10M20 10v4',
- mic:'M8 6a4 4 0 0 1 8 0v5a4 4 0 1 1-8 0zM4.5 11a7.5 7.5 0 0 0 15 0M12 19v3',
  home:'M2.5 11Q2.5 9 4 7.8L10 3Q12 1.3 14 3L20 7.8Q21.5 9 21.5 11V19Q21.5 21 19 21H15Q14.5 21 14.5 20V17A2.5 2.5 0 0 0 9.5 17V20Q9.5 21 9 21H5Q2.5 21 2.5 19Z',
  projects:'M7 4C9 1 13 1 15 3Q20 2.5 20 8Q24 12 20 15Q20 20 15.5 20Q12 24 8 20Q3 20 3.5 15Q0 11 4 8Q4 4 7 4ZM7 11Q8 9 10 10M13 9Q14.5 7 16 9',
  more:'M4 7a3.25 3.25 0 1 0 6.5 0A3.25 3.25 0 1 0 4 7M14 7a3.25 3.25 0 1 0 6.5 0A3.25 3.25 0 1 0 14 7M4 17a3.25 3.25 0 1 0 6.5 0A3.25 3.25 0 1 0 4 17M14 17a3.25 3.25 0 1 0 6.5 0A3.25 3.25 0 1 0 14 17',
@@ -83,10 +82,10 @@ function sizeInput(){
  input.style.height='24px';input.style.height=Math.min(input.scrollHeight,130)+'px';
  const busy=current()?.running,yes=!!input.value.trim(),send=$('#send');
  send.classList.toggle('active',yes||!!busy);
- send.dataset.a=busy?'stop':yes?'send':'voice';
- send.innerHTML=busy?'<i class="stopGlyph"></i>':icon(yes?'up':'mic');
- send.ariaLabel=busy?'停止任务':yes?'发送':'语音输入';
- send.disabled=!!current()?.sending;
+ send.dataset.a=busy?'stop':'send';
+ send.innerHTML=busy?'<i class="stopGlyph"></i>':icon('up');
+ send.ariaLabel=busy?'停止任务':'发送';
+ send.disabled=!!current()?.sending||(!busy&&!yes);
 }
 input.oninput=()=>{let end=atEnd();if(current())current().draft=input.value;else proj().homeDraft=input.value;sizeInput();if(end)toEnd();feedback(0);save()};
 $('header button').innerHTML=icon('menu');$('#threadMore').innerHTML=icon('dots');
@@ -142,7 +141,6 @@ function render(animate=true){
  input.placeholder='Ask Codex';
  if(state.browse&&!state.hub)displayProjects();else $('#catalog').innerHTML='';
  $('#project').innerHTML=home&&state.pid===0?'':cut(proj().name)+icon('chev');
- let right=$('#right');right.innerHTML=icon('wave');right.dataset.a='voice';right.ariaLabel='语音模式';
  input.value=home?(proj().homeDraft||''):c.draft;sizeInput();
  flow.className=empty?'empty':'';
  ++ideaRequest;
@@ -230,7 +228,7 @@ function projects(){
 }
 function displayProjects(){
  $('#catalog').innerHTML='<div class="bar">'+btn('back','back','','circle')+
- '<div class="tools">'+btn('voice','wave','','')+btn('search','search','','')+btn('more','dots','','')+'</div></div>'+
+ '<div class="tools">'+btn('search','search','','')+btn('more','dots','','')+'</div></div>'+
  '<div class="sources">'+btn('scope:all','', 'All',state.scope==='all'?'chosen':'')+
  btn('scope:local','laptop','Pixel 9 Pro XL',state.scope!=='all'?'chosen':'')+'</div>'+
  '<div id="catalogScroll">'+treeHeading()+'<div id="fullTree">'+tree()+'</div></div>';
@@ -257,17 +255,16 @@ function settings(){
 }
 const actions={
  deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,
- hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),hubVoice:()=>choose('voice',true),
+ hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.1 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.2 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},
  plus:attachments,hideMenu,plan:()=>selectTool('plan'),camera:()=>filePreview('camera'),photos:()=>filePreview('photos'),file:()=>filePreview('file'),
- voice:()=>choose('voice'),
  ...clientActions
 };
 document.addEventListener('click',e=>{
@@ -373,9 +370,8 @@ function trackDrawer(x,time){
  g.previous=x;
  g.offset=clamp(g.offset+dx,0,g.width);
  const p=g.offset/g.width;
- aside.style.transform='translate3d('+(g.offset-g.width)+'px,0,0)';
- aside.style.setProperty('--fade',String(1-.35*(1-p)**2));
- shade.style.opacity=String(p);
+ aside.style.setProperty('--drawer-progress',String(p));
+ shade.style.setProperty('--drawer-progress',String(p));
  g.samples.push([time,g.offset]);
  while(g.samples.length>1&&time-g.samples[0][0]>95)g.samples.shift();
 }
@@ -388,13 +384,13 @@ function finishDrawer(cancelled){
  const open=cancelled?g.wasOpen:projected>=g.width/2;
  body.classList.remove('sliding');
  if(!open)body.classList.remove('drawer','open');
- aside.style.transform='';aside.style.removeProperty('--fade');shade.style.opacity='';
+ aside.style.removeProperty('--drawer-progress');shade.style.removeProperty('--drawer-progress');
 }
 function cancelSlide(){finishDrawer(true)}
 document.addEventListener('touchstart',e=>{
  if(slide)cancelSlide();
  if(e.touches.length!==1||body.classList.contains('modal')||body.classList.contains('attaching')||
-    e.target.closest('textarea,input,pre,[contenteditable]')||window.getSelection()?.toString())return;
+    e.target.closest('textarea,input,pre,.tableScroll,.katex-display,[contenteditable]')||window.getSelection()?.toString())return;
  const t=e.touches[0];
  slide={x:t.clientX,y:t.clientY,previous:t.clientX,wasOpen:body.classList.contains('drawer'),start:e.timeStamp};
 },{capture:true,passive:true});
@@ -427,7 +423,7 @@ document.addEventListener('touchend',e=>{
 document.addEventListener('touchcancel',cancelSlide,true);
 window.addEventListener('blur',cancelSlide);
 window.addEventListener('orientationchange',cancelSlide);
-window.addEventListener('resize',fitMenu);
+window.addEventListener('resize',()=>{if(slide?.active&&Math.abs(aside.getBoundingClientRect().width-slide.width)>1)cancelSlide();fitMenu()});
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&!body.classList.contains('open')&&!body.classList.contains('attaching'))newIdeas();
 });

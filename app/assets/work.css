@@ -38,3 +38,4 @@ mark{background:#ffcd53;color:#222;border-radius:3px}
 #profileView small{font-size:13px;color:var(--dim)}
 #profileView p{margin:6px 0}
 .profileText .cut{display:block}
+#composerBar #permission.fullAccess{color:#e79434}

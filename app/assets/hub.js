@@ -51,7 +51,7 @@ function preferences(){
  btn("memory" ,"pin","项目记忆")+
  btn('buzz','wave','触觉反馈 <span class="prefValue">'+(state.haptic===false?'关闭':'开启')+'</span>')+
  (toolsList[state.pinnedTool]?btn('unpin','pin','恢复默认底栏'):'')+
- btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.0.1</p>');
+ btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.0.2</p>');
 }
 function profilePhoto(){
  const data=service?.profile?.avatar;
@@ -97,7 +97,7 @@ function rename(){
  $('#sheet form').onsubmit=e=>{e.preventDefault();if(p)(state.aliases??={})[p.key]=name.value.trim();else state.nickname=name.value.trim();save();name.blur();account()};
 }
 function initTools(){
- $('#toolSearch button').innerHTML=icon('search');$('#toolSearch button:last-child').innerHTML=icon('mic');
+ $('#toolSearch button').innerHTML=icon('search');
  $('#query').oninput=toolGrid;
  const hub=$('#hub');
  function cancel(){if(hold)clearTimeout(hold.timer);hold=null}

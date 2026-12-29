@@ -48,18 +48,22 @@ async function fullSearch(mode='all'){
   }
   if(!q&&!kind&&!from){progress.textContent='请填关键词或选择日期、类型';return}
   if(!from&&!kind)for(const c of p.chats)if(c.draft?.toLowerCase().includes(q.toLowerCase()))add(p,c,null,'草稿 · '+c.draft.slice(0,110));
-  let cursor=null;
+  const pages=new Set();let cursor=null;
   try{
    do{
+    if(pages.has(cursor))throw Error('项目分页重复');
+    pages.add(cursor);
     const page=await rpc('list',{cwd:p.cwd,cursor});
     if(!alive())return;
     cursor=page.cursor;
     for(const row of page.chats){
-     const c=mergeChat(p,row);let after=null;
+     const c=mergeChat(p,row),seen=new Set();let after=null;
      progress.textContent='正在搜索 '+p.name+' · '+(++num)+' 条会话 · '+hits.length+' 个结果';
      if(!from&&!kind&&row.title.toLowerCase().includes(q.toLowerCase()))add(p,c,null,'标题匹配');
      try{
       do{
+       if(seen.has(after))throw Error('会话分页重复');
+       seen.add(after);
        const res=await rpc('find',{cwd:p.cwd,remote:c.remote,q,kind,from,cursor:after});
        if(!alive())return;
        for(const hit of res.hits)add(p,c,hit.turn,hit.snippet);
@@ -76,6 +80,7 @@ async function fullSearch(mode='all'){
 async function jumpToTurn(p,c,turn){
  state.pid=state.projects.indexOf(p);go(c.id);
  if(!turn)return;
+ const seen=new Set();
  const locate=()=>c.messages.some(m=>m.id===turn);
  while(current()===c){
   if(c.loading){await new Promise(r=>setTimeout(r,80));continue}
@@ -85,9 +90,8 @@ async function jumpToTurn(p,c,turn){
    const more=el.querySelector('.long');if(more)more.open=true;
    el.scrollIntoView({block:'start'});el.classList.add('located');return;
   }
-  if(!service||!c.older)break;
-  const cursor=c.older;await loadCurrent(true,true);
-  if(cursor===c.older)break;
+  if(!service||!c.older||seen.has(c.older))break;
+  seen.add(c.older);await loadCurrent(true,true);
  }
  if(current()===c)toast('无法定位该轮，请刷新后再试');
 }

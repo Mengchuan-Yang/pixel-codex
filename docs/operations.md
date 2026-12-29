@@ -37,6 +37,13 @@ su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke loc
 
 检查所有断言输出。将 smoke 改成 names 会在隔离项目内新建一条只读验收会话，发送一条简短消息，并验证项目、草稿和已发送对话改名及重载。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa200`。测试副本也有调用本机服务的权限。
 
+## 2.0.2 真机回归
+
+- 同时升级服务和 APK。完整访问标记保存在 Termux 的私有目录，升级时保留。仅在确认需要时在项目目录运行 `bridge/control full-access-on`。运行 `bridge/control full-access-off` 可撤销后续完整访问。刷新客户端后核对状态。已启动的任务需单独停止。
+- 独立测试包的 `panel` 使用模拟会话与 Android 触摸事件截取侧栏。用 `start202` 发起真实轮次，保存草稿后立即强停验收包，再运行 `restore202` 核对恢复、续聊与排队。续聊调用固定的 `su -c "id -u"` 验证当前设备授权。
+- `stress` 需要已开启完整访问的隔离项目与至少两条历史会话。它会发起真实轮次，核对降低权限后暂停派发与中断任务。只在服务空闲时测试 `offline`，先停止本机服务，启动测试包，约九秒后恢复服务并核对草稿。测试完成后核对服务健康状态。
+- 本机 2.0.1 升级前的 APK 和服务副本位于 `app/build/before-202/`，不随源码或发布包分发。
+
 ## 本地服务
 
 `./install` 在更新服务前检查是否存在活动任务，部署到 `~/.local/lib/pixel-codex`，在 `~/.local/share/pixel-codex` 保存本机证书、配对值和投递编号，在 `$PREFIX/etc/profile.d/pixel-codex.sh` 安装交互式登录启动脚本。若需停用，在没有活动任务时运行 `bridge/control stop`，将这个独立启动脚本的扩展名从 .sh 改成 .disabled。再次安装会恢复自动启动。

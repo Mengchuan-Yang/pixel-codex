@@ -10,6 +10,13 @@ is_running(){
   [ -r "/proc/$pid/cmdline" ] && tr '\0' '\n' 2>/dev/null < "/proc/$pid/cmdline" | grep -Fqx "$base/server.py"
 }
 case "$1" in
+  full-access-on)
+    mkdir -p "$state"
+    touch "$state/full-access.enabled"
+    ;;
+  full-access-off)
+    if [ -f "$state/full-access.enabled" ]; then unlink "$state/full-access.enabled"; fi
+    ;;
   setup)
     mkdir -p "$base" "$state"
     if [ ! -s "$state/server.pem" ]; then
@@ -46,5 +53,5 @@ case "$1" in
       ! is_running
     fi
     ;;
-  *) echo 'control setup | enable | start | stop | status' >&2; exit 2;;
+  *) echo 'control setup | enable | start | stop | status | full-access-on | full-access-off' >&2; exit 2;;
 esac

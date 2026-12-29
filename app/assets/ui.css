@@ -91,7 +91,7 @@ pre{overflow:auto;background:var(--paper);padding:13px;border-radius:12px;font:1
 .open #shade{opacity:1;pointer-events:auto}
 aside,#sheet{position:fixed;background:var(--paper);visibility:hidden;transition:transform .27s cubic-bezier(.2,.75,.2,1),visibility .27s;overscroll-behavior:contain}
 aside{inset:0 auto 0 0;width:min(85vw,var(--side));border-radius:0 16px 16px 0;transform:translateX(-102%);overflow:hidden}
-.drawer aside,.modal #sheet{visibility:visible;transform:translate(0)}
+.modal #sheet{visibility:visible;transform:translate(0)}
 #list{padding:calc(var(--top) + 15px) 16px calc(var(--bot) + 85px);overflow:auto;height:100%}
 .row{width:100%;min-height:42px;border-radius:var(--pill);justify-content:flex-start;gap:16px;padding:0 12px;text-align:left}
 .row.top{margin-bottom:4px;font-weight:600}
@@ -223,9 +223,9 @@ nav button[aria-current="page"]:last-child svg{fill:currentColor}
    icons, the floating controls or the keyboard. */
 #threadTools{flex:none;border-radius:28px}
 #threadMore svg{stroke-width:4}
-.home #threadMore{display:none}
-.home #threadTools{padding:0}
-.home #right{width:48px}
+#threadTools{padding:0}
+#threadTools #threadMore{width:48px;height:48px}
+#toolSearch input{padding-right:16px}
 body:not(.home) #app{top:0;isolation:isolate}
 body:not(.home) header{position:absolute;left:0;right:0;top:var(--top);z-index:1;pointer-events:none}
 body:not(.home) header button{pointer-events:auto}
@@ -258,13 +258,32 @@ body:not(.home) footer{padding-bottom:5px}
 .chip{font-size:13px;min-height:30px;padding:0 12px;border-radius:18px;margin:0 0 6px;background:var(--softAccent);color:var(--blue)}
 /* Match the finger while dragging, release into a short deceleration. */
 #catalog,#hub,aside,#shade{touch-action:pan-y pinch-zoom}
-aside{--fade:.65;transform:translate3d(-100%,0,0);background-color:color-mix(in srgb,var(--paper) calc(var(--fade)*100%),transparent);transition:transform .23s cubic-bezier(.22,.78,.18,1),background-color .23s ease-out,visibility .23s}
-.drawer aside{--fade:1}
-aside #list,aside #dock{opacity:var(--fade);transition:opacity .23s ease-out}
-#shade{transition:opacity .23s cubic-bezier(.22,.78,.18,1)}
-.sliding aside,.sliding #shade,.sliding #list,.sliding #dock{transition:none}
-.sliding aside{visibility:visible;will-change:transform;backdrop-filter:blur(10px)}
-.sliding #shade{will-change:opacity}
+/* One continuous value drives both the drag and the release, including a reversed gesture. */
+@property --drawer-progress{syntax:"<number>";inherits:false;initial-value:0}
+aside{
+ --drawer-progress:0;
+ --p:var(--drawer-progress);
+ --alpha:calc(var(--p) * var(--p) * (3 - 2 * var(--p)));
+ --edge:calc(42% * (1 - var(--p) * var(--p)));
+ opacity:var(--alpha);
+ transform:translate3d(calc((var(--p) - 1) * 100%),0,0);
+ mask-image:linear-gradient(90deg,#000 calc(100% - var(--edge)),
+   #000e calc(100% - var(--edge) * .78),#0008 calc(100% - var(--edge) * .5),
+   #0002 calc(100% - var(--edge) * .22),transparent 100%);
+ transition:--drawer-progress .26s cubic-bezier(.22,.78,.18,1),visibility .26s;
+}
+.drawer aside{--drawer-progress:1;visibility:visible}
+#shade{transition:--drawer-progress .26s cubic-bezier(.22,.78,.18,1),opacity .24s}
+body:not(.modal) #shade{
+ --p:var(--drawer-progress);
+ opacity:min(1,calc(3.5 * var(--p)));
+ background:rgb(0 0 0 / calc(.53 * var(--p)));
+ backdrop-filter:blur(calc(7px * var(--p)));
+}
+.drawer #shade{--drawer-progress:1}
+.sliding aside,.sliding #shade{transition:none;will-change:opacity,transform}
+.sliding aside{visibility:visible}
+@media(prefers-reduced-motion:reduce){aside,#shade{transition:none}}
 /* New conversation suggestions */
 .stack{margin-bottom:19px;isolation:isolate}
 .stack:before{z-index:-1}

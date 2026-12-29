@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
-        if (code>=Picker.VOICE && code<=Picker.GROUP) picker.result(code,result,data);
+        if (code>=Picker.CAMERA && code<=Picker.GROUP) picker.result(code,result,data);
     }
     private volatile String dispatch="";
     private volatile Intent incoming;
@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
                 try{
                     if("text/plain".equals(i.getType())&&!i.hasExtra(Intent.EXTRA_STREAM)&&i.getStringExtra(Intent.EXTRA_TEXT)!=null){
                         String s=i.getStringExtra(Intent.EXTRA_TEXT);
-                        js("picked({voice:"+org.json.JSONObject.quote(s.substring(0,Math.min(s.length(),64000)))+"})");
+                        js("picked({sharedText:"+org.json.JSONObject.quote(s.substring(0,Math.min(s.length(),64000)))+"})");
                     }else picker.group(i);
                 }catch(Exception e){js("picked(null,'无法导入分享内容')");}
             });

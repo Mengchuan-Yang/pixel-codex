@@ -63,7 +63,7 @@ async function syncProject(p,older=false){
   for(const a of service?.active||[]){
    if(a.cwd!==cwd)continue;
    const c=linked(p,a.remote);
-   if(c&&!c.running&&!c.pending){c.running=true;if(a.nonce)window.PixelDevice?.watch?.(a.nonce);watch(p,c)}
+   if(c&&!c.running&&!c.pending){c.running=true;c.turn=a.turn;if(a.nonce)window.PixelDevice?.watch?.(a.nonce);watch(p,c)}
   }
   save();
  }catch(e){p.failure=e.error||'无法读取项目'}
@@ -138,26 +138,29 @@ function bind(p,c,ack){
  c.created=ack.created||c.created;c.running=true;c.sending=false;
  const pending=c.pending;
  c.dispatchId=pending.nonce;
- c.submitted={turn:ack.turn,model:pending.model,effort:pending.effort};
+ c.submitted={turn:ack.turn,mode:ack.mode,approval:ack.approval,model:pending.model,effort:pending.effort};
  if(pending.queued){
   c.queue=c.queue.filter(x=>x.nonce!==pending.nonce);
   for(const q of c.queue)if(q.after===pending.after)q.after=ack.turn;
  }else if(c.draft===pending.text)c.draft='';
  delete c.pending;delete c.attachment;
+ let sent=[];
  if(!pending.queued){
-  const sent=(c.files||[]).splice(0,pending.fileCount||0);
+  sent=(c.files||[]).splice(0,pending.fileCount||0);
   if(!c.files?.length)delete c.files;
-  for(const f of sent)if(f.id)window.PixelLink?.discard?.(f.id);
  }
  updateMessage(c,{id:c.turn,q:pending.text,a:'',status:'inProgress',steps:[]});
- order(p);save();
+ order(p);
+ if(save())for(const f of sent)if(f.id)window.PixelLink?.discard?.(f.id);
  if(current()===c){input.value=c.draft;syncSelection();paint(c,true)}
  refreshTrees();watch(p,c);
  if(c.pendingName)writeTitle(p,c,c.pendingName).catch(()=>toast('对话名称暂未同步，请重新保存名称'));
 }
 async function recover(p,c){
- const ack=await rpc('recover',{nonce:c.pending.nonce});
- if(ack.starting){setTimeout(()=>{if(c.pending)recover(p,c).catch(()=>{})},1300);return}
+ const pending=c.pending;if(!pending)return;
+ const ack=await rpc('recover',{nonce:pending.nonce});
+ if(c.pending!==pending)return;
+ if(ack.starting){setTimeout(()=>{if(c.pending===pending)recover(p,c).catch(()=>{})},1300);return}
  if(ack.turn&&ack.remote){bind(p,c,ack);return}
  if(ack.remote&&!linked(p,ack.remote))c.remote=ack.remote;
  delete c.pending;c.sending=false;c.loaded=false;
@@ -175,7 +178,7 @@ async function send(confirmed=false){
  const {model,effort,invalid}=selection();
  if(invalid){models();return}
  const p=proj();
- if(!confirmed&&!p.readonly&&!attachmentOwner().plan&&p.chats.some(x=>x!==current()&&(x.running||x.sending))){
+ if(!confirmed&&!fullAccess(p,attachmentOwner())&&!p.readonly&&!attachmentOwner().plan&&p.chats.some(x=>x!==current()&&(x.running||x.sending))){
   panel('同一项目仍有任务执行中','<p>两个任务可能同时修改文件。</p>'+btn('confirmSend','up','确认并行执行')+btn('dismiss','','取消'));return;
  }
  if(!current()){
@@ -194,7 +197,7 @@ async function send(confirmed=false){
  try{
   window.PixelDevice?.watch?.(c.pending.nonce);
   const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,nonce:c.pending.nonce,model:c.pending.model,
-    effort:c.pending.effort,following:!state.model,readonly:p.readonly===true,plan:c.plan,skill:c.plugin,attachments:c.files});
+    effort:c.pending.effort,following:!state.model,readonly:p.readonly===true,full:fullAccess(p,c),plan:c.plan,skill:c.plugin,attachments:c.files});
   c.loaded=true;c.readError='';bind(p,c,ack);
  }catch(e){
   c.sending=false;
@@ -205,12 +208,15 @@ async function send(confirmed=false){
  }
 }
 async function watch(p,c){
- if(c.watch)return;
- c.watch=true;
+ const turn=c.turn;
+ if(c.watch!==undefined&&c.watch===turn)return;
+ c.watch=turn;
  try{
-  while(c.running){
-   const item=await rpc('status',{cwd:p.cwd,remote:c.remote});
-   c.turn=item.id;
+  while(c.running&&c.turn===turn){
+   const item=await rpc('status',{cwd:p.cwd,remote:c.remote,turn:c.turn});
+   if(c.turn!==turn)return;
+   if(!turn&&item.id){c.turn=item.id;watch(p,c);return}
+   if(item.id!==turn)throw {error:'轮次发生变化，请刷新会话'};
    if(item.usage)c.usage={...c.usage,...item.usage};
    if(item.approval&&item.approval.token!==c.approval?.token){
 
@@ -234,9 +240,10 @@ async function watch(p,c){
    await new Promise(r=>setTimeout(r,document.hidden?1800:420));
   }
  }catch(e){
+  if(c.turn!==turn)return;
   c.running=false;c.loaded=false;c.approval=null;c.readError=e.error;
   paint(c);if(service&&current()===c)await loadCurrent(true);
- }finally{c.watch=false}
+ }finally{if(c.watch===turn)delete c.watch}
 }
 async function control(op,allow,token){
  const c=current();if(!c?.running)return;
@@ -405,11 +412,17 @@ function editName(p,c){
   finally{button.disabled=field.disabled=false}
  };
 }
+function fullAccess(p,c){
+ return service?.fullAccess===true&&!p.readonly&&!p.restricted&&!c?.plan;
+}
 function manage(){
  const p=proj();
  panel(p.name,'<p>当前工作目录</p><pre>'+esc(p.cwd)+'</pre>'+
- btn('renameProject','edit','重命名项目')+btn('access','laptop',p.readonly?'只读 · 点击切换':'允许写入项目 · 点击切换')+
- '<p>设置在下一轮发送时生效。超出权限的操作由 Codex 请求确认。请勿在其他客户端同时写入同一会话。</p>'+
+ btn('renameProject','edit','重命名项目')+
+ (service?.fullAccess?btn('permitFull',fullAccess(p,null)?'check':'shield','完整访问 · 免逐次审批'):'')+
+ btn('permitWorkspace',!p.readonly&&!fullAccess(p,null)?'check':'folder','项目写入 · 按需审批')+
+ btn('permitRead',p.readonly?'check':'lock','只读')+
+ '<p>从下一轮开始生效。完整访问允许跨目录读写、联网和使用 Termux 已获授权的 Root。只对可信任务启用。Plan 模式保持只读。</p>'+
  btn('models','code','模型与推理强度')+btn('refresh','down','刷新项目')+
  btn('make','plus','新建或关联项目')+(state.pid>1?btn('remove','folder','移除项目关联'):''));
 }
@@ -456,7 +469,9 @@ function syncComposer(){
  a.ariaLabel='切换项目，当前为 '+p.name;
  const locked=p.readonly||attachmentOwner().plan;
  permission.innerHTML=icon(locked?'lock':'shield');
- permission.ariaLabel='项目与权限，'+(locked?'本轮只读':'允许写入项目');
+ const full=fullAccess(p,attachmentOwner());
+ permission.classList.toggle('fullAccess',full);
+ permission.ariaLabel='项目与权限，'+(locked?'本轮只读':full?'完整访问，免逐次审批':'允许写入项目');
  const {model,effort,invalid}=selection();
  const label=!service?'未连接':invalid?'重新选择模型':model.label;
  b.innerHTML=cut(compactModel(label));
@@ -533,19 +548,18 @@ async function fillSkills(p,owner){
  }catch(e){el.textContent=e.error}
  fitMenu();
 }
-function choose(kind,search=false){
- choice={owner:attachmentOwner(),search};
+function choose(kind){
+ choice={owner:attachmentOwner()};
  PixelDevice.pick(kind);
 }
 function picked(value,error){
  const target=choice;choice=null;
  if(error)toast(error);
  if(!target||!value)return;
- if(target.search){$('#query').value=value.voice||'';toolGrid();return}
  const owner=target.owner;
- if(value.voice){
+ if(typeof value.sharedText==="string"){
   const field=owner.chats?'homeDraft':'draft';
-  owner[field]=(owner[field]||'')+value.voice;
+  owner[field]=(owner[field]||'')+value.sharedText;
   if(owner===attachmentOwner()){input.value=owner[field];input.oninput()}
   save();
  }else{
@@ -554,6 +568,12 @@ function picked(value,error){
 }
 function clientAction(key,i,id){
  if(key==='retryText'){appendText(current().messages[i].q);return true}
+ if(['permitRead','permitWorkspace','permitFull'].includes(key)){
+  const p=proj();
+  if(key==='permitFull'&&!service?.fullAccess)return true;
+  p.readonly=key==='permitRead';p.restricted=key==='permitWorkspace';
+  save();syncComposer();manage();return true;
+ }
  if(usageActions(key)||historyAction(key,i)||taskAction(key,i)||fileActions(key,i,id))return true;
  if(key==='decision'){control('approve',i===1,id);return true}
  if(key==='skill'){selectTool('skill',proj().skillNames[i]);return true}
@@ -580,6 +600,5 @@ const clientActions={
  termux:()=>PixelDevice.termux(),stop:()=>control('stop'),
  refresh:async()=>{closePanel();await reconnect();toast(service?'已刷新本机项目':offline||'无法连接')},
  clearSkill:()=>selectTool('skill',null),removeFile:()=>{delete attachmentOwner().attachment;syncSelection();closePanel()},
- access:()=>{proj().readonly=!proj().readonly;save();syncComposer();manage()},
  remove:removeProject,unlink:()=>{if(state.pid>1){state.projects.splice(state.pid,1);state.pid=0;go(null)}}
 };

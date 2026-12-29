@@ -48,10 +48,14 @@ def groups(text, attachments):
         raise Error('每次最多 16 个附件或文件组')
     codes=[]
     for f in attachments:
+        if not isinstance(f,dict):
+            raise Error('附件信息无效，请重新选择')
         if 'px' in f:
-            if not re.fullmatch(r'PX-[0-9a-f]{16}',f['px']):
+            if not isinstance(f['px'],str) or not re.fullmatch(r'PX-[0-9a-f]{16}',f['px']):
                 raise Error('本机编号无效')
             codes.append(f['px'])
+        elif not all(isinstance(f.get(k),str) for k in ('name','mime','data')):
+            raise Error('附件信息不完整，请重新选择')
     if codes:
         text+='\n本机文件组（按需使用 ~/pixel-agent/photo-link/resolve 逐个解析，仅按本轮要求处理）：'+' '.join(codes)
     return text

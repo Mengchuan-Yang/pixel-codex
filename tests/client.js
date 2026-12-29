@@ -153,3 +153,21 @@ for(const html of [run('aside.innerHTML'),run('sheet.innerHTML')]){
 run("state.aliases={a:'private'};service.profile={key:'b',mail:'x•••@example.com'};drawer();account()");
 assert.doesNotMatch(run('sheet.innerHTML+aside.innerHTML'),/private|@sample|YQ==/);
 console.log('PASS account rendering and switch isolation');
+
+assert.equal(run("fullAccess({},null)"),false);
+run("service.fullAccess=true");
+assert.equal(run("fullAccess({},{})"),true);
+for(const expr of ['{readonly:true},{}','{restricted:true},{}','{},{plan:true}'])
+ assert.equal(run('fullAccess('+expr+')'),false);
+console.log('PASS full access requires paired service opt-in and honors project and Plan settings');
+(async()=>{
+ run("body.classList.add('open');$('#needle').value='example';$('#searchScope').value=0;$('#searchKind').value='';$('#day').value='';window.count=0;rpc=async()=>{if(++window.count>4)throw Error('runaway');return {chats:[],cursor:window.count%2?'a':'b'}}");
+ await run('fullSearch()');
+ assert.equal(run('window.count'),3);
+ assert.match(run("$('#progress').textContent"),/1 处未能读取/);
+ run("window.pendingChat={pending:{nonce:'previous'}};rpc=async()=>({remote:'stale',turn:'stale'});window.restore=recover(proj(),window.pendingChat);window.pendingChat.pending={nonce:'next'}");
+ await run('window.restore');
+ assert.equal(run('window.pendingChat.pending.nonce'),'next');
+ assert.equal(run('window.pendingChat.remote'),undefined);
+ console.log('PASS cyclic history pagination and delayed recovery responses');
+})().catch(error=>{console.error(error);process.exitCode=1});

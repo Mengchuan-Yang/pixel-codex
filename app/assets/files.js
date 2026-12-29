@@ -40,15 +40,19 @@ function fileActions(k,i,id){
  }
  if(!['upFile','dropFile','peek'].includes(k))return false;
  if(current()?.pending&&k!=='peek'){toast('提交完成后再编辑附件');return true}
- const list=attachmentOwner().files,f=list[i];
+ const owner=attachmentOwner(),list=owner.files,f=list?.[i];
+ if(!f)return true;
  if(k==='peek'){
   const data=PixelLink.preview(f.id);
   panel(f.name,(!data?'附件已失效':f.mime==='image/jpeg'?'<img class="thumb" src="data:image/jpeg;base64,'+data+'">':
     '<pre>'+esc(new TextDecoder().decode(Uint8Array.from(atob(data),c=>c.charCodeAt(0))).slice(0,2500))+'</pre>')+btn('preview','back','返回'));return true;
  }
+ const before=list.slice();
  if(k==='upFile'&&i>0)[list[i-1],list[i]]=[list[i],list[i-1]];
- if(k==='dropFile'){list.splice(i,1);if(f.id)PixelLink.discard(f.id)}
- save();syncSelection();preview();return true;
+ if(k==='dropFile')list.splice(i,1);
+ if(!save())owner.files=before;
+ else if(k==='dropFile'&&f.id)PixelLink.discard(f.id);
+ syncSelection();preview();return true;
 }
 function rememberOutputs(p,c){
  const known=p.outputs??=[];
