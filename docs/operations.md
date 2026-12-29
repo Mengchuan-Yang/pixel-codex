@@ -45,3 +45,14 @@ su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke loc
 - 不把命令行凭证复制到客户端。App Server 通过标准输入输出通信。Android 端仅调用明确列出的会话操作。未知审批不会自动通过。
 - 在手机上切换 Codex 账户前，请注意 Android 私有数据里仍有原来的项目名称、标题和草稿。本版本面向个人设备。
 - 更新时避免同时从其他客户端启动任务。旧版本有问题时可先用 Termux 进入原目录，用 `codex resume` 恢复。回退源代码可在独立 worktree 检出稳定标签，用同一签名和更高 versionCode 重新构建，保留应用数据。预览版为独立应用，不能恢复正式会话。
+
+## 进程恢复回归
+
+只在上面的验收目录中使用。安装 QA 包后以 `-e part prepare` 运行同一个测试入口。该轮会发起一次真实的单文件写入审批，保存草稿后退出。确认输出包含 `PASS saved follow-up`，然后在审批过期前执行以下命令。
+
+```sh
+su -c 'am force-stop local.pixelagent.codexqa'
+su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part reopen local.pixelagent.codexqa/.Check"
+```
+
+重启轮次需要找到原会话、之前的回复和草稿，核对审批对象，执行拒绝，并验证没有重复提交。测试不要求关闭系统网络或重启手机。

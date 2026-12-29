@@ -72,7 +72,7 @@ final class Link {
         }
     }
 
-    @JavascriptInterface public void call(int id, String payload) {
+    @JavascriptInterface public void call(String id, String payload) {
         if (workers.isShutdown()) return;
         workers.execute(()->{
             String result;
@@ -82,7 +82,7 @@ final class Link {
                 result = "{\"ok\":false,\"offline\":true,\"uncertain\":true,\"error\":\"本机连接中断 · " +
                     e.getClass().getSimpleName() + "\"}";
             }
-            activity.js("receive("+id+","+JSONObject.quote(result)+")");
+            activity.js("receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")");
         });
     }
 
