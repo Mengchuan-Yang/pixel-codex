@@ -1,0 +1,49 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Only installation and writing the app's private pairing file require root.
+set -eu
+cd "$(dirname "$0")"
+umask 077
+mode=${1:-release}
+state="$HOME/.local/share/pixel-codex"
+case "$mode" in
+  release) apk=app/build/PixelCodex.apk; pkg=local.pixelagent.codex;;
+  qa) apk=app/build/qa/build/PixelCodex.apk; pkg=local.pixelagent.codexqa;;
+  *) exit 2;;
+esac
+test -s "$apk"
+if [ "$mode" = release ]; then
+  if bridge/control status >/dev/null; then
+    python bridge/health.py --idle
+    bridge/control stop
+  fi
+  bridge/control setup
+  bridge/control enable
+  bridge/control start
+  sleep 1
+  python bridge/health.py
+fi
+test -s "$state/server.pem" && test -s "$state/pair.key"
+size=$(wc -c < "$apk")
+su -c "pm install -r -S $size" < "$apk"
+expected=$(sha256sum "$apk" | cut -d ' ' -f1)
+installed=$(su -c "pm path $pkg" | sed -n 's/^package://p' | head -1)
+case "$installed" in /data/app/*/base.apk) ;; *) exit 1;; esac
+actual=$(su -c "sha256sum '$installed'" | cut -d ' ' -f1)
+[ "$actual" = "$expected" ] || { echo "Installed APK mismatch" >&2; exit 1; }
+cat "$state/pair.key" "$state/server.pem" | su -c "
+set -eu
+dir=/data/user/0/$pkg
+uid=\$(stat -c %u \"\$dir\")
+test \"\$uid\" -ge 10000
+umask 077
+f=\$(mktemp \"\$dir/.pair.XXXXXXXX\")
+cat > \"\$f\"
+chown \"\$uid:\$uid\" \"\$f\"
+chmod 600 \"\$f\"
+restorecon \"\$f\"
+mv -f \"\$f\" \"\$dir/pixel.pair\"
+restorecon \"\$dir/pixel.pair\"
+"
+if [ "$mode" = release ]; then
+  su -c "am start -n $pkg/.MainActivity"
+fi
