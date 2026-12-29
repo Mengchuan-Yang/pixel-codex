@@ -13,6 +13,7 @@ from suggestions import topics
 from journal import Journal
 from files import output, groups
 from usage import account, usage
+import profile_sync
 
 
 def project(value, create=False):
@@ -142,6 +143,7 @@ def turn_details(path, tid, ids, limit=8 << 20):
 class Workspace:
     def __init__(self, root):
         self.root = root
+        self.profile_lock=asyncio.Lock()
         self.rpc = Codex(self.notice, self.lost)
         self.runs = {}
         self.starting = set()
@@ -288,7 +290,7 @@ class Workspace:
         account, catalog = await asyncio.gather(
             self.rpc.call('account/read', {'refreshToken': False}), self.catalog())
         a = account.get('account') or {}
-        return dict(version=self.rpc.version, account=a.get('type'), plan=a.get('planType'),
+        return dict(version=self.rpc.version, profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
                     **catalog, active=[
                         dict(remote=t, cwd=r['cwd'], nonce=r.get('nonce')) for t, r in self.runs.items() if r['status']=='inProgress'])
 
@@ -321,6 +323,11 @@ class Workspace:
             return await account(self.rpc)
         if op == 'catalog':
             return await self.catalog()
+        if op == 'syncProfile':
+            if self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values()):
+                raise Error('请等待当前任务结束后再同步')
+            async with self.profile_lock:
+                return await profile_sync.sync(self.root,self.rpc,d.get('key'))
         if op == 'hello':
             return await self.hello()
         if op == 'recover':

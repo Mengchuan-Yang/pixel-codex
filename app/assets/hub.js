@@ -51,16 +51,50 @@ function preferences(){
  btn("memory" ,"pin","项目记忆")+
  btn('buzz','wave','触觉反馈 <span class="prefValue">'+(state.haptic===false?'关闭':'开启')+'</span>')+
  (toolsList[state.pinnedTool]?btn('unpin','pin','恢复默认底栏'):'')+
- btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 1.4.0</p>');
+ btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.0.1</p>');
 }
+function profilePhoto(){
+ const data=service?.profile?.avatar;
+ return '<span class="avatar">'+(data&&/^[A-Za-z0-9+/]+=*$/.test(data)?'<img alt="ChatGPT 头像" src="data:image/jpeg;base64,'+data+'">':icon('user'))+'</span>';
+}
+function profileTitle(){
+ const p=service?.profile;
+ return (p?state.aliases?.[p.key]||p.name||p.mail:state.nickname)||'账户';
+}
+function profileLine(){
+ const p=service?.profile;
+ return p?.username?'@'+p.username:accountName();
+}
+function profileSide(){
+ return profilePhoto()+'<span class="profileText"><span class="cut">'+esc(profileTitle())+'</span><small class="cut">'+esc(profileLine())+'</small></span>';
+}
+let syncingProfile=false;
 function account(){
- panel('账户','<div class="notice"><div class="avatar">'+icon('user')+'</div><strong>'+esc(state.nickname||accountName())+'</strong><p>'+esc(accountName())+'</p></div>'+
- btn('usage','wave','上下文与额度')+btn('rename','edit','修改本地昵称')+btn('termux','laptop','打开 Termux')+btn('preferences','settings','设置')+'<p>使用本机 Codex 的登录状态。切换账户请在 Termux 中操作。</p>');
+ const p=service?.profile;
+ panel('账户','<div id="profileView" class="notice">'+profilePhoto()+'<strong>'+esc(profileTitle())+'</strong>'+
+  (p?.username?'<small>@'+esc(p.username)+'</small>':'')+
+  '<p>'+esc(accountName())+'</p>'+(p?.updated?'<small>资料更新于 '+new Date(p.updated*1000).toLocaleString()+'</small>':'')+'</div>'+
+  (p?btn('syncInfo','down',syncingProfile?'正在同步…':'从 ChatGPT 刷新资料'):'')+
+  btn('usage','wave','上下文与额度')+btn('rename','edit','修改本地昵称')+btn('termux','laptop','打开 Termux')+btn('preferences','settings','设置'));
+}
+function syncInfo(){
+ if(syncingProfile||!service?.profile)return;
+ panel('从 ChatGPT 刷新资料','<p>将通过已授权的 Termux 打开 ChatGPT 设置，核对邮箱后读取显示名、用户名和头像区域。仅保存在本机。请保持解锁，等待自动返回。</p>'+btn('readProfile','check','开始同步')+btn('account','back','返回'));
+}
+async function readProfile(){
+ if(syncingProfile||!service?.profile)return;
+ syncingProfile=true;account();
+ try{
+  await rpc('syncProfile',{key:service.profile.key});
+  await reconnect();toast('资料已更新');
+ }catch(e){toast(e.error||'同步未完成')}
+ finally{syncingProfile=false;if($('#profileView')&&body.classList.contains('modal'))account()}
 }
 function rename(){
- panel('修改本地昵称','<form><input placeholder="本地昵称" maxlength="24" required autocomplete="off"><button class="primary">保存</button></form>');
- const name=$('#sheet input');name.value=state.nickname||'';name.focus();
- $('#sheet form').onsubmit=e=>{e.preventDefault();if(!name.value.trim()){toast('请输入昵称');return}state.nickname=name.value.trim();save();name.blur();account()};
+ const p=service?.profile;
+ panel('修改本地昵称','<form><input placeholder="留空恢复默认显示" maxlength="24"><button class="primary">保存</button></form>');
+ const name=$('#sheet input');name.value=(p?state.aliases?.[p.key]:state.nickname)||'';name.focus();
+ $('#sheet form').onsubmit=e=>{e.preventDefault();if(p)(state.aliases??={})[p.key]=name.value.trim();else state.nickname=name.value.trim();save();name.blur();account()};
 }
 function initTools(){
  $('#toolSearch button').innerHTML=icon('search');$('#toolSearch button:last-child').innerHTML=icon('mic');

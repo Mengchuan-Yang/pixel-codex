@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 2.0.1 账户资料
+
+侧栏底部进入账户，点「从 ChatGPT 刷新资料」并确认。通过本机 Termux 的 Root、UIAutomator、Pillow 和系统截图读取已登录的 ChatGPT 官方客户端设置页。操作时保持屏幕解锁。仅在两个邮箱一致时保存显示名、用户名和头像局部截图。结果按账户缓存在 Termux 私有目录，不写入项目或提交给模型。头像会稍作裁切以避开编辑按钮。切换账号后重新连接，按需再次同步。官方应用布局变化可能导致刷新失败。
+
 ## 2.0.0 手机工作台
 
 本地开发版，安装时需要同时更新 APK 和 Termux 服务。旧的 1.3.0 发布包不含这些功能。

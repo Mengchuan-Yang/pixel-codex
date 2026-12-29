@@ -143,3 +143,13 @@ assert.equal(run("percent({window:200,context:50})"),25);
 assert.equal(run("percent({})"),null);
 assert.match(run("highlight('中文测试<>','测试')"),/<mark>测试<\/mark>&lt;&gt;/);
 console.log("PASS Markdown, tables, link protocol, HTML isolation, meter and highlighting");
+
+run("service={account:'chatgpt',plan:'prolite',profile:{key:'a',name:'Test <Name>',username:'sample',avatar:'YQ=='}};drawer();account()");
+for(const html of [run('aside.innerHTML'),run('sheet.innerHTML')]){
+ assert.match(html,/Test &lt;Name&gt;/);
+ assert.match(html,/@sample/);
+ assert.match(html,/data:image\/jpeg;base64,YQ==/);
+}
+run("state.aliases={a:'private'};service.profile={key:'b',mail:'x•••@example.com'};drawer();account()");
+assert.doesNotMatch(run('sheet.innerHTML+aside.innerHTML'),/private|@sample|YQ==/);
+console.log('PASS account rendering and switch isolation');

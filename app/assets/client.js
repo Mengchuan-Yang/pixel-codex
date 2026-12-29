@@ -28,6 +28,8 @@ function accountName(){
  return service.account?([service.account,service.plan].filter(Boolean).join(' · ')):'请在 Termux 登录 Codex';
 }
 function connectionLabel(){
+ if(body.classList.contains('drawer')&&$('.identity .profile'))$('.identity .profile').innerHTML=profileSide();
+ if(body.classList.contains('modal')&&$('#profileView'))account();
  syncComposer();
  const b=$('#connection');
  b.hidden=!!service;
