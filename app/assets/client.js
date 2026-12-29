@@ -6,10 +6,12 @@ let service=null,connecting=false,offline='',sequence=0,choice=null;
 const calls=new Map();
 const nextId=()=>state.serial=Math.max(Date.now(),(state.serial||0)+1);
 const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+// Native callbacks can arrive after a WebView navigation. Never reuse IDs across pages.
+const pageId=nonce();
 function rpc(op,args={}){
  return new Promise((resolve,reject)=>{
   if(!window.PixelLink){reject({offline:true,error:'本机服务不可用'});return}
-  const id=++sequence;
+  const id=pageId+'-'+(++sequence);
   calls.set(id,{resolve,reject});
   PixelLink.call(id,JSON.stringify({op,...args}));
  });
@@ -30,7 +32,10 @@ function connectionLabel(){
  b.hidden=!!service;
  b.textContent=connecting?'正在连接本机 Codex…':'本机服务离线 · 点按重连';
 }
-function order(p){p.chats.sort((a,b)=>b.created-a.created||b.id-a.id)}
+function order(p){
+ p.chats.sort((a,b)=>b.created-a.created||
+  (a.remote&&b.remote?b.remote.localeCompare(a.remote):b.id-a.id));
+}
 function linked(p,remote){return p.chats.find(c=>c.remote===remote)}
 function mergeChat(p,info){
  let c=linked(p,info.remote);
@@ -69,7 +74,7 @@ async function reconnect(){
    for(const c of [...p.chats])if(c.pending&&!c.sending)await recover(p,c);
   }
   await Promise.all(state.projects.map(p=>syncProject(p)));
-  if(current()?.remote&&!current().running)await loadCurrent(true);
+  if(current()?.remote)await loadCurrent(true);
   if(!current()&&!state.browse&&!state.hub&&!deckOpen)flow.innerHTML=welcome(true);
  }catch(e){service=null;offline=e.error||'连接失败'}
  finally{connecting=false;connectionLabel()}
@@ -91,9 +96,9 @@ async function loadCurrent(force=false,older=false){
  try{
   const result=await rpc('read',{cwd:p.cwd,remote:c.remote,cursor:older?c.older:null});
   const height=sc.scrollHeight,top=sc.scrollTop;
-  const live=c.messages.find(m=>m.status==='inProgress'&&c.running);
+  const live=c.running&&c.messages.find(m=>m.id===c.turn&&m.status==='inProgress');
   c.messages=older?[...result.messages,...c.messages]:result.messages;
-  if(live)updateMessage(c,live);
+  if(live&&!older)updateMessage(c,live);
   c.older=result.cursor;c.loaded=true;c.readError='';
   paint(c,!older&&!force);
   if(older&&current()===c)sc.scrollTop=top+sc.scrollHeight-height;

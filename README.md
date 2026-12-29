@@ -1,6 +1,6 @@
 # Pixel Codex
 
-Pixel Codex 是 Android 上的个人 Codex 工作台。1.0.0 已在 Pixel 9 Pro XL 上用真实账号环境、独立测试目录和签名 APK 验证。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
+Pixel Codex 是 Android 上的个人 Codex 工作台。1.0.1 已在 Pixel 9 Pro XL 上用真实账号环境、独立测试目录和签名 APK 验证。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 

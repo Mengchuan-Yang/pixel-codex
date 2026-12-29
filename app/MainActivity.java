@@ -59,6 +59,13 @@ public class MainActivity extends Activity {
         applyMode();
     }
     public class Feedback {
+        // WebView localStorage may still be buffered when Android reclaims the process.
+        @JavascriptInterface public String readState(){
+            return getSharedPreferences("workspace",MODE_PRIVATE).getString("state",null);
+        }
+        @JavascriptInterface public boolean saveState(String snapshot){
+            return getSharedPreferences("workspace",MODE_PRIVATE).edit().putString("state",snapshot).commit();
+        }
         @JavascriptInterface public void pick(String kind){page.post(()->picker.open(kind));}
         @JavascriptInterface public void termux(){
             page.post(()->{
