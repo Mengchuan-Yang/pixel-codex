@@ -1,5 +1,6 @@
 """Typed operations for the phone. Never forward an arbitrary RPC method."""
 import asyncio
+import os
 import json
 import base64
 import re
@@ -27,9 +28,34 @@ def project(value, create=False):
     return str(path)
 
 
+def folders(parts):
+    """List a single ordinary directory. Do not traverse links or hidden application data."""
+    if not isinstance(parts, list):
+        raise Error('文件夹选择无效')
+    home = Path.home().resolve()
+    path = home
+    try:
+        for part in parts:
+            if (not isinstance(part, str) or not part or part.startswith('.') or
+                    '/' in part or '\0' in part):
+                raise Error('文件夹选择无效')
+            path /= part
+            if path.is_symlink() or not path.is_dir():
+                raise Error('文件夹已移动或不可用')
+        if path.resolve() != path:
+            raise Error('文件夹路径已变化')
+        with os.scandir(path) as items:
+            names = [x.name for x in items if not x.name.startswith('.')
+                     and x.is_dir(follow_symlinks=False)
+                     and os.access(x.path, os.R_OK | os.X_OK)]
+    except OSError as exc:
+        raise Error('无法读取这个文件夹') from exc
+    return dict(cwd=str(path), names=sorted(names, key=str.casefold))
+
+
 def summary(t):
     first = (t.get('name') or t.get('preview') or '新对话').strip()
-    return dict(remote=t['id'], title=first.split('\n')[0][:48],
+    return dict(remote=t['id'], title=first.split('\n')[0][:120 if t.get('name') else 48], named=bool(t.get('name')),
                 created=t['createdAt'], updated=t['updatedAt'])
 
 
@@ -252,6 +278,8 @@ class Workspace:
         op = d['op']
         if op == 'health':
             return dict(active=bool(self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
+        if op == 'folders':
+            return await asyncio.to_thread(folders, d.get('parts'))
         if op == 'project':
             return dict(cwd=project(d['cwd'], d.get('create') is True))
         await self.rpc.connect()
@@ -265,6 +293,18 @@ class Workspace:
                         starting=d['nonce'] in self.starting)
         cwd = project(d['cwd'])
         tid = d.get('remote')
+        if op == 'renameThread':
+            name = d.get('name')
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120 or re.search(r'[\x00-\x1f]', name):
+                raise Error('请输入单行对话名称，最长 120 个字符')
+            if not isinstance(tid, str) or not tid:
+                raise Error('会话不存在')
+            await self.check_thread(tid, cwd)
+            await self.rpc.call('thread/name/set', dict(threadId=tid, name=name.strip()))
+            updated = await self.check_thread(tid, cwd)
+            if updated.get('name') != name.strip():
+                raise Error('尚未确认对话名称，请刷新后核对')
+            return summary(updated)
         if op == 'list':
             page = await self.rpc.call('thread/list', dict(cwd=cwd, limit=50, cursor=d.get('cursor'),
                         sortKey='created_at', sortDirection='desc', sourceKinds=['cli','appServer','vscode','exec']))

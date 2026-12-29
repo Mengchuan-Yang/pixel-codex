@@ -45,6 +45,7 @@ function mergeChat(p,info){
  }else{
   if(!c.running&&info.updated>c.updated)c.loaded=false;
   Object.assign(c,info);
+  if(c.pendingName)c.title=c.pendingName;
  }
  return c;
 }
@@ -126,6 +127,7 @@ function bind(p,c,ack){
  order(p);save();
  if(current()===c){input.value=c.draft;syncSelection();paint(c,true)}
  refreshTrees();watch(p,c);
+ if(c.pendingName)writeTitle(p,c,c.pendingName).catch(()=>toast('对话名称暂未同步，请重新保存名称'));
 }
 async function recover(p,c){
  const ack=await rpc('recover',{nonce:c.pending.nonce});
@@ -156,7 +158,7 @@ async function send(){
  if(c.running||c.sending||c.pending){toast('正在确认上一次发送的状态');return}
  if(c.remote&&(!c.loaded||c.loading)){toast('请先加载并核对历史会话');loadCurrent(true);return}
  c.draft=text;c.pending={nonce:nonce(),text,model:model?.name,effort};c.sending=true;
- if(!c.remote)c.title=Array.from(text).slice(0,36).join('');
+ if(!c.remote&&!c.pendingName)c.title=Array.from(text).slice(0,36).join('');
  if(!save()){delete c.pending;c.sending=false;return}
  render(false);
  try{
@@ -249,31 +251,131 @@ function connection(){
 }
 
 function make(){
- panel('新建项目','<form><input id="projectName" maxlength="52" required placeholder="项目名称" autocomplete="off">'+
-  '<input id="projectPath" placeholder="已有目录，如 ~/my-app" autocomplete="off"><p>路径留空时，在 ~/Projects 下创建同名文件夹。填写路径将关联现有目录。</p>'+
-  '<button class="primary">创建并开始对话</button></form>');
- const form=$('#sheet form'),name=$('#projectName'),path=$('#projectPath');
- name.focus();
+ panel('新建项目','<form id="newProject">'+
+  '<input id="projectName" aria-label="项目名称" maxlength="52" required placeholder="项目名称" autocomplete="off">'+
+  '<button id="chooseFolder" type="button">'+icon('folder')+'<span></span>'+icon('chev')+'</button>'+
+  '<button type="button" id="autoFolder">改为自动新建文件夹</button>'+
+  '<p id="locationHint"></p><button class="primary">创建并开始对话</button></form>'+
+  '<div id="folders" hidden></div>');
+ const form=$('#newProject'),name=$('#projectName'),choose=$('#chooseFolder'),auto=$('#autoFolder');
+ const browser=$('#folders'),heading=$('#sheet h3');
+ let selected=null,autoName='',generation=0;
+ function showForm(){
+  generation++;
+  heading.textContent='新建项目';
+  browser.hidden=true;browser.replaceChildren();form.hidden=false;
+  choose.querySelector('span').innerHTML=selected?'更换文件夹<small>'+esc('~/'+selected.parts.join('/'))+'</small>':'选择文件夹';
+  auto.hidden=!selected;
+  $('#locationHint').textContent=selected?'直接使用所选文件夹，项目名称可单独修改。':'不选文件夹时，将在「Projects」下新建同名文件夹。';
+  sheet.scrollTop=0;
+ }
+ async function browse(parts){
+  const request=++generation;
+  name.blur();form.hidden=true;browser.hidden=false;heading.textContent='选择文件夹';
+  browser.innerHTML='<div class="folderNav"><button id="folderBack" aria-label="返回上一级">'+icon('back')+'</button>'+
+   '<span>'+esc(parts.at(-1)||'Termux 主目录')+'</span><button id="folderCancel">取消</button></div>'+
+   '<small id="folderTrail">'+esc('~/'+parts.join('/'))+'</small>'+
+   '<div id="folderList"><p>正在读取文件夹…</p></div><button id="useFolder" class="primary" disabled>使用此文件夹</button>';
+  sheet.scrollTop=0;
+  $('#folderBack').onclick=()=>parts.length?browse(parts.slice(0,-1)):showForm();
+  $('#folderCancel').onclick=showForm;
+  const list=$('#folderList'),use=$('#useFolder');
+  try{
+   const {cwd,names}=await rpc('folders',{parts});
+   if(request!==generation||!browser.isConnected||!body.classList.contains('modal'))return;
+   list.innerHTML=names.map((v,i)=>'<button class="row folderItem" data-dir="'+i+'">'+icon('folder')+'<span>'+esc(v)+'</span>'+icon('chev')+'</button>').join('')||'<p>没有可见的子文件夹</p>';
+   list.onclick=e=>{
+    const button=e.target.closest('[data-dir]');
+    if(button)browse([...parts,names[Number(button.dataset.dir)]]);
+   };
+   const linked=state.projects.some(p=>p.cwd===cwd||p.cwd==='~/'+parts.join('/'));
+   use.disabled=!parts.length||linked;
+   use.textContent=!parts.length?'请先进入一个文件夹':linked?'该文件夹已关联项目':'使用此文件夹';
+   use.onclick=()=>{
+    if(!name.value.trim()||name.value===autoName){
+     autoName=Array.from(parts.at(-1)).slice(0,52).join('');name.value=autoName;
+    }
+    selected={cwd,parts};showForm();
+   };
+  }catch(e){
+   if(request!==generation||!list.isConnected)return;
+   list.innerHTML='<p>'+esc(e.error||'读取失败')+'</p><button class="row">重新加载</button>';
+   list.querySelector('button').onclick=()=>browse(parts);
+  }
+ }
+ choose.onclick=()=>browse(selected?.parts||[]);
+ auto.onclick=()=>{selected=null;showForm()};
+ showForm();
  form.onsubmit=async e=>{
   e.preventDefault();
-  const title=name.value.trim(),value=path.value.trim();
-  if(!title||/[\/\\\x00-\x1f]/.test(title)||title==='..'||title==='.'){toast('请填写有效的项目名称');return}
+  const title=name.value.trim(),button=form.querySelector('.primary');
+  if(button.disabled||form.hidden)return;
+  if(!validProjectName(title)){toast('请填写有效的项目名称');return}
   if(state.projects.some(p=>p.name===title)){toast('已有同名项目');return}
-  const button=form.querySelector('button');button.disabled=true;
+  button.disabled=choose.disabled=auto.disabled=name.disabled=true;
   try{
-   const {cwd}=await rpc('project',{cwd:value||'~/Projects/'+title,create:!value});
-   if(state.projects.some(p=>p.cwd===cwd)){toast('项目目录已经关联');return}
+   const {cwd}=await rpc('project',{cwd:selected?.cwd||'~/Projects/'+title,create:!selected});
    if(!form.isConnected||!body.classList.contains('modal'))return;
+   if(selected&&cwd!==selected.cwd){toast('文件夹已变化，请重新选择');return}
+   if(state.projects.some(p=>p.cwd===cwd)){toast('项目目录已经关联');return}
    const p={name:title,cwd,chats:[]};
    state.pid=state.projects.push(p)-1;go(create().id);await syncProject(p);
   }catch(e){toast(e.error)}
-  finally{button.disabled=false}
+  finally{button.disabled=choose.disabled=auto.disabled=name.disabled=false}
+ };
+}
+function validProjectName(s){
+ return s&&s.length<=52&&!/[/\\\x00-\x1f]/.test(s)&&s!=='.'&&s!=='..';
+}
+async function writeTitle(p,c,name){
+ const result=await rpc('renameThread',{cwd:p.cwd,remote:c.remote,name});
+ if(result.remote!==c.remote||result.title!==name)throw {error:'请刷新后核对对话名称'};
+ c.title=name;c.named=true;delete c.pendingName;
+ save();refreshTrees();
+}
+function editName(p,c){
+ const project=!c;
+ const title=project?p.name:c.title;
+ panel(project?'重命名项目':'重命名对话','<form id="editName">'+
+  '<input aria-label="新名称" required autocomplete="off" maxlength="'+(project?52:120)+'">'+
+  '<p>'+(project?'只修改显示名称，原文件夹和对话保持不变。':c.remote?'名称会同步到本机 Codex 会话。':'首次发送后将同步到本机 Codex。')+'</p>'+
+  '<button class="primary">保存名称</button></form>');
+ const form=$('#editName'),field=form.querySelector('input'),button=form.querySelector('button');
+ field.value=title;field.focus();field.select();
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(button.disabled)return;
+  const value=field.value.trim();
+  if(!value||(project&&!validProjectName(value))){toast('请输入有效名称');return}
+  if(project&&state.projects.some(other=>other!==p&&other.name===value)){toast('已有同名项目');return}
+  button.disabled=field.disabled=true;
+  try{
+   if(project){
+    const before=p.name;p.name=value;
+    if(!save()){p.name=before;return}
+   }else if(c.remote)await writeTitle(p,c,value);
+   else{
+    const before={title:c.title,pendingName:c.pendingName};
+    c.title=value;c.pendingName=value;
+    if(!save()){Object.assign(c,before);return}
+   }
+   refreshTrees();
+   if(!form.isConnected||!body.classList.contains('modal'))return;
+   closePanel();
+   if(project&&p===proj()){
+    syncComposer();
+    $('#project').innerHTML=!current()&&state.pid===0?'':cut(p.name)+icon('chev');
+   }
+   if(!current()&&!state.browse&&!state.hub)flow.innerHTML=welcome(true);
+   toast(project?'已修改项目名称':'已修改对话名称');
+  }catch(e){toast(e.error||'修改失败，请刷新后核对')}
+  finally{button.disabled=field.disabled=false}
  };
 }
 function manage(){
  const p=proj();
  panel(p.name,'<p>当前工作目录</p><pre>'+esc(p.cwd)+'</pre>'+
- btn('access','laptop',p.readonly?'只读 · 点击切换':'允许写入项目 · 点击切换')+
+ btn('renameProject','edit','重命名项目')+btn('access','laptop',p.readonly?'只读 · 点击切换':'允许写入项目 · 点击切换')+
  '<p>设置在下一轮发送时生效。超出权限的操作由 Codex 请求确认。请勿在其他客户端同时写入同一会话。</p>'+
  btn('models','code','模型与推理强度')+btn('refresh','down','刷新项目')+
  btn('make','plus','新建或关联项目')+(state.pid>1?btn('remove','folder','移除项目关联'):''));
@@ -427,6 +529,11 @@ function clientAction(key,i,id){
  if(key==='decision'){control('approve',i===1,id);return true}
  if(key==='skill'){selectTool('skill',proj().skillNames[i]);return true}
  if(key==='older'||key==='retry'){syncProject(state.projects[i],key==='older');return true}
+ if(key==='editProject'||key==='editChat'){
+  const p=state.projects[i],c=p?.chats.find(t=>t.id===Number(id));
+  if(p&&(key==='editProject'||c))editName(p,key==='editChat'?c:null);
+  return true;
+ }
  if(key==='workspace'){
   if(i===state.pid)closePanel();
   else if(state.projects[i]){state.pid=i;go(null)}
@@ -436,6 +543,7 @@ function clientAction(key,i,id){
  return false;
 }
 const clientActions={
+ renameProject:()=>editName(proj()),renameChat:()=>{if(current())editName(proj(),current())},
  connection,manage,models,activity,preview,workspaces,strength:()=>models(true),
  history:()=>loadCurrent(true,true),
  notifications:()=>window.PixelDevice.permission()?toast('已允许后台任务通知'):PixelDevice.requestNotifications(),

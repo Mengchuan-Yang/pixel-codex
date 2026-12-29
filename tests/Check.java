@@ -54,7 +54,8 @@ public class Check extends Instrumentation {
             if ("reopen".equals(part)) reopen();
             else {
                 openTestThread();
-                if ("preview".equals(part)) preview();
+                if ("names".equals(part)) names();
+                else if ("preview".equals(part)) preview();
                 else if ("prepare".equals(part)) prepare();
                 else {
                     if ("live".equals(part)||"switch".equals(part)) live();
@@ -92,10 +93,48 @@ public class Check extends Instrumentation {
         js("dispatchAction('effort:'+selection().model.efforts.indexOf('high'));location.reload()");
         SystemClock.sleep(700);
         check("saved High on reload","window.reconnect&&service&&!connecting&&selection().model&&$('#pickEffort').textContent==='High'&&$('#pickModel').innerText===compactModel(selection().model.label)",16000);
-        js("closePanel();go(null);make();$('#projectName').value='QA';$('#projectPath').value="+JSONObject.quote(cwd)+";$('#sheet form').requestSubmit()");
+        pickDirectory();
         check("associate existing directory","proj().name==='QA'&&proj().chats.some(c=>c.remote)&&!proj().refreshing",6000);
         js("proj().readonly=true;go(proj().chats.find(c=>c.remote&&c.title.includes('安装验收')).id)");
         check("resume CLI thread","current()?.loaded&&current().messages[0]?.a.includes('PIXEL_LINK_73')",10000);
+    }
+
+    void pickDirectory() throws Exception {
+        js("closePanel();go(null);make();$('#projectName').value='保留名称';$('#chooseFolder').click()");
+        check("folder list only; root rejected","!$('#projectPath')&&$('#folderList .folderItem')&&$('#useFolder').disabled",5000);
+        js("$('#folderCancel').click()");
+        check("cancel keeps name","$('#projectName').value==='保留名称'&&!$('#newProject').hidden",1000);
+        js("$('#projectName').value='';$('#chooseFolder').click()");
+        String[] parts=cwd.split("/home/",2)[1].split("/");
+        for(String part:parts){
+            String item="Array.from(document.querySelectorAll('.folderItem span')).find(n=>n.textContent==="+JSONObject.quote(part)+")";
+            check("visible child",item,4000);
+            js(item+".click()");
+        }
+        check("choose folder","!$('#useFolder').disabled&&$('#folderTrail').textContent.endsWith("+JSONObject.quote(parts[parts.length-1])+")",4000);
+        js("$('#useFolder').click()");
+        check("folder name auto-filled","$('#projectName').value==="+JSONObject.quote(parts[parts.length-1]),900);
+        js("$('#chooseFolder').click();navigateBack()");
+        check("android back moves up","$('#folderList .folderItem')&&$('#folderTrail').textContent.endsWith("+JSONObject.quote(parts[parts.length-2])+")",3000);
+        js("$('#folderCancel').click();$('#projectName').value='QA';$('#newProject').requestSubmit()");
+        check("selected cwd","proj().name==='QA'&&proj().cwd==="+JSONObject.quote(cwd),6000);
+    }
+
+    void names() throws Exception {
+        js("window.testDir=proj().cwd;drawer();$('#sideTree .here [data-a^=editProject]').click();$('#editName input').value='验收项目';$('#editName').requestSubmit()");
+        check("rename project","proj().name==='验收项目'&&proj().cwd===testDir&&$('#workdir').innerText.includes('验收项目')",1300);
+        js("manage();$('#sheet [data-a=renameProject]').click();$('#editName input').value='QA';$('#editName').requestSubmit();fresh();dispatchAction('more');$('#sheet [data-a=renameChat]').click();$('#editName input').value='草稿验收';$('#editName').requestSubmit()");
+        check("named draft","current().title==='草稿验收'&&hasContent(current())&&proj().name==='QA'",1000);
+        js("window.testChat=current().id;input.value='会话命名验收。请只回复 NAME_OK，不调用工具。';input.oninput();send()");
+        check("first send with draft name","!!current().remote&&!current().pendingName&&current().messages.some(m=>m.a.includes('NAME_OK')&&m.status==='completed')",50000);
+        js("window.testRemote=current().remote;syncProject(proj())");
+        check("draft title synced","!proj().refreshing&&current().named&&current().title==='草稿验收'",6000);
+        js("drawer();document.querySelector('[data-a=\"editChat:'+state.pid+':'+testChat+'\"]').click();$('#editName input').value='新名称 · 保存后';$('#editName').requestSubmit()");
+        check("rename existing conversation","current().title==='新名称 · 保存后'&&current().remote===testRemote&&current().id===testChat",8000);
+        js("dispatchAction('renameProject');$('#editName input').value='项目重命名验收';$('#editName').requestSubmit();location.reload()");
+        SystemClock.sleep(800);
+        check("both names persist and original thread reloads","window.reconnect&&service&&!connecting&&proj().name==='项目重命名验收'&&proj().cwd==="+JSONObject.quote(cwd)+"&&current()?.loaded&&current().title==='新名称 · 保存后'&&current().messages.some(m=>m.a.includes('NAME_OK'))",18000);
+        js("dispatchAction('renameProject');$('#editName input').value='QA';$('#editName').requestSubmit();state.projects=state.projects.slice(0,2);state.pid=0;go(null)");
     }
 
     void preview() throws Exception {

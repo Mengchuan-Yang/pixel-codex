@@ -35,7 +35,7 @@ cd ~/pixel-codex
 su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke local.pixelagent.codexqa/.Check"
 ```
 
-检查所有断言输出。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa`。测试副本也有调用本机服务的权限。
+检查所有断言输出。将 smoke 改成 names 会在隔离项目内新建一条只读验收会话，发送一条简短消息，并验证项目、草稿和已发送对话改名及重载。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa`。测试副本也有调用本机服务的权限。
 
 ## 本地服务
 

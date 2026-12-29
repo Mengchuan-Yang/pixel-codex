@@ -94,7 +94,7 @@ initTools();
 $('#composer button').innerHTML=icon('plus');$('#jump').innerHTML=icon('down');$('#pull i').innerHTML=icon('up');
 // Chats are prepended at creation. The sidebar builds its own pinned view.
 // Reading a thread or updating its draft never reorders the timeline.
-function hasContent(c){return !!(c&&(c.remote||c.messages.length||c.attachment||c.draft.trim()||c.plan||c.plugin))}
+function hasContent(c){return !!(c&&(c.remote||c.pendingName||c.messages.length||c.attachment||c.draft.trim()||c.plan||c.plugin))}
 function previousChat(){
  const list=proj().chats;
  for(let i=list.indexOf(current())+1;i<list.length;i++)if(hasContent(list[i]))return list[i];
@@ -191,9 +191,10 @@ function panel(title,html){
 function chatRows(list,pid=state.pid){
  return list.map(c=>{
   const sel=pid===state.pid&&state.tid===c.id;
-  const label=c.running?'执行中 · '+c.title:c.draft?'草稿 · '+c.draft:c.title;
-  return btn('thread:'+pid+':'+c.id,'',cut(label)+(c.pin?icon('pin'):'')+
-    (c.dot?'<span aria-label="未读" class="dot"></span>':''),'row leaf'+(sel?' selected':''));
+  const label=c.running?'执行中 · '+c.title:c.draft?'草稿 · '+(c.named||c.pendingName?c.title:c.draft):c.title;
+  return '<div class="chatLine">'+btn('thread:'+pid+':'+c.id,'',cut(label)+(c.pin?icon('pin'):'')+
+    (c.dot?'<span aria-label="未读" class="dot"></span>':''),'row leaf'+(sel?' selected':''))+
+    '<button class="nameEdit" aria-label="重命名对话" data-a="editChat:'+pid+':'+c.id+'">'+icon('dots')+'</button></div>';
  }).join('');
 }
 function tree(){
@@ -208,6 +209,7 @@ function tree(){
   const children=expanded?chatRows(subset,i)+(more?btn('limit:'+i,'',p.showAll?'收起部分对话':'显示其余 '+(ordered.length-limit)+' 条对话','row extra'):'')+(p.cursor?btn('older:'+i,'','加载更早的对话','row extra'):'')+(p.failure?btn('retry:'+i,'',cut(p.failure+' · 重试'),'row extra'):''):'';
   return '<section class="branch'+(selected?' here':'')+'">'+
    '<div class="branchHead"><button class="fold" aria-expanded="'+expanded+'" data-a="fold:'+i+'">'+icon('folder')+cut(p.name)+icon('chev')+'</button>'+
+   '<button class="nameEdit" data-a="editProject:'+i+'" aria-label="重命名项目">'+icon('dots')+'</button>'+
    '<button class="compose" data-a="compose:'+i+'" aria-label="在 '+esc(p.name)+' 新建对话">'+icon('edit')+'</button></div>'+
    children+'</section>';
  }).join('');
@@ -248,6 +250,9 @@ function displayProjects(){
  revealBranch('#catalogScroll');
 }
 function navigateBack(){
+ if(body.classList.contains('modal')&&$('#folders:not([hidden]) #folderBack')){
+  $('#folderBack').click();return true;
+ }
  if(hideMenu())return true;
  if(closePanel())return true;
  if(deckOpen){toggleDeck();return true}
@@ -277,9 +282,10 @@ const actions={
  hub:showHub,preferences,account,rename,focusTools:()=>$('#query').focus(),hubVoice:()=>choose('voice',true),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 1.1.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 1.2.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
- more:()=>panel('更多',btn('projects','folder',cut(proj().name))+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
+ more:()=>panel('更多',btn('projects','folder',cut(proj().name))+
+  (current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},
  plus:attachments,hideMenu,plan:()=>selectTool('plan'),camera:()=>filePreview('camera'),photos:()=>filePreview('photos'),file:()=>filePreview('file'),

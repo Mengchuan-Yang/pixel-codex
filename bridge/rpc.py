@@ -32,7 +32,7 @@ class Codex:
             self.reader = asyncio.create_task(self.listen(self.proc))
             try:
                 init = await self.call('initialize', {'clientInfo': {
-                    'name': 'pixel_codex', 'title': 'Pixel Codex', 'version': '1.1.0'}})
+                    'name': 'pixel_codex', 'title': 'Pixel Codex', 'version': '1.2.0'}})
                 self.version = init.get('userAgent', '').split(' ')[0]
                 self.send({'method': 'initialized'})
             except BaseException:

@@ -1,8 +1,14 @@
 # Pixel Codex
 
-Pixel Codex 是 Android 上的个人 Codex 工作台。1.1.0 已在 Pixel 9 Pro XL 上用真实账号环境、独立测试目录和签名 APK 验证。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
+Pixel Codex 是 Android 上的个人 Codex 工作台。1.2.0 已在 Pixel 9 Pro XL 上用真实账号环境、独立测试目录和签名 APK 验证。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
+
+## 文件夹与名称
+
+侧栏里，项目或对话名称右侧的「⋯」可修改相应名称。当前项目、当前对话也能从聊天页右上角的「⋮」改名。项目只修改本机显示名称，目录和项目历史保持原样。已有对话改名后会同步到本机 Codex。尚未发送的对话在首次发送后同步。
+
+文件夹选择器只列出当前层级可读的普通文件夹，跳过隐藏目录、符号链接及文件。已关联的文件夹仍可进入以选择其子目录。返回上一级用左箭头，点取消可保留原先填写的名称。当前工作目录范围限于 Termux 主目录下，不含手机公共下载目录和云盘。
 
 ## 聊天框快捷操作
 
@@ -14,7 +20,7 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。1.1.0 已在 Pixel 9 Pro 
 ## 开始使用
 
 1. 点桌面的 **Pixel Codex**。原来的 **Pixel Codex 预览** 仍独立保留。
-2. 从左侧拉开项目树。选择已有会话，或点项目右边的编辑按钮开新对话。新建项目时，可以关联 Termux 主目录下现有的普通子目录。路径留空时在 `~/Projects` 下创建同名目录。
+2. 从左侧拉开项目树。选择已有会话，或点项目右边的编辑按钮开新对话。新建项目时点「选择文件夹」，逐层进入 Termux 主目录下的普通子目录，点「使用此文件夹」。项目名称会自动填写，可自行修改。也可以只填名称，在 `~/Projects` 下自动创建同名目录。
 3. 新会话里点叠放的卡片展开建议。点建议只会填入草稿。项目记忆由你手动保存。推荐还会参考最近会话标题、置顶和使用次数。Codex 自身的长期记忆继续由 Termux 里的 Codex 管理。
 4. 在对话底部继续上拉并松手，在当前项目新建对话。在顶部继续下拉，按创建时间回到同项目上一条。置顶顺序不会改变时间线。
 5. **设置 → 项目与权限** 可以核对目录、切换只读模式。新项目默认请求工作区写入权限。Plan mode 以只读模式发送规划指令。**设置 → 模型与推理强度** 可以选择当前账户可用的模型。

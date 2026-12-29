@@ -30,11 +30,14 @@ class Server:
                     defaultReasoningEffort='high'), dict(hidden=True)])
         if name == 'config/read':
             return dict(config={})
+        if name == 'thread/name/set':
+            self.title=p['name']
+            return {}
         if name == 'turn/start':
             await asyncio.sleep(.01)
             return {'turn':{'id':'turn-1'}}
         return dict(cwd=self.cwd,thread=dict(cwd=self.cwd,id='first',status={'type':'idle'},
-                                           createdAt=10),model='test')
+                                           createdAt=10, updatedAt=11, name=getattr(self,'title',None)),model='test')
 
 
 class TestWorkspace(unittest.IsolatedAsyncioTestCase):
@@ -58,6 +61,30 @@ class TestWorkspace(unittest.IsolatedAsyncioTestCase):
         for path in ['/','~','~/.codex','~/test/../../other','test/escape/tmp','none']:
             with self.assertRaises(Error):
                 project(path)
+
+    async def test_directory_picker(self):
+        base = Path(self.cwd)
+        (base/'项目 甲').mkdir()
+        (base/'.private').mkdir()
+        (base/'skip').touch()
+        (base/'alias').symlink_to(self.other)
+        (base/'escape').symlink_to('/')
+        result = await self.w.request(dict(op='folders',parts=['test']))
+        self.assertEqual(result,dict(cwd=self.cwd,names=['项目 甲']))
+        for parts in (['..'],['test','escape'],['test','alias'],['test','.private'],['/'],['~/'],None):
+            with self.assertRaises(Error):
+                await self.w.request(dict(op='folders',parts=parts))
+        self.assertEqual(self.w.rpc.calls,[])
+
+    async def test_rename_thread(self):
+        req=dict(op='renameThread',remote='first',cwd=self.cwd,name='新名称')
+        for change in (dict(cwd=self.other),dict(remote='other'),dict(name='  '),dict(name='a\nb')):
+            with self.assertRaises(Error):
+                await self.w.request({**req,**change})
+        self.assertFalse(any(x=='thread/name/set' for x,_ in self.w.rpc.calls))
+        result=await self.w.request(req)
+        self.assertEqual((result['title'],result['remote'],result['named']),('新名称','first',True))
+        self.assertEqual(self.w.rpc.calls[-2],('thread/name/set',dict(threadId='first',name='新名称')))
 
     async def test_matching_cwd(self):
         with self.assertRaises(Error):

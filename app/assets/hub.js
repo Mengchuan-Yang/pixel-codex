@@ -50,7 +50,7 @@ function preferences(){
  btn("memory" ,"pin","项目记忆")+
  btn('buzz','wave','触觉反馈 <span class="prefValue">'+(state.haptic===false?'关闭':'开启')+'</span>')+
  (toolsList[state.pinnedTool]?btn('unpin','pin','恢复默认底栏'):'')+
- btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 1.1.0</p>');
+ btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 1.2.0</p>');
 }
 function account(){
  panel('账户','<div class="notice"><div class="avatar">'+icon('user')+'</div><strong>'+esc(state.nickname||accountName())+'</strong><p>'+esc(accountName())+'</p></div>'+
