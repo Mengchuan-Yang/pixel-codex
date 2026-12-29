@@ -1,0 +1,47 @@
+# 开发与恢复
+
+## 开发 Loop
+
+1. 以 `main` 为基线创建任务分支，先写出能复现问题的测试。核对 `git status -sb`，保留其他人的本地改动。
+2. 用 `./loop` 运行原型手势、正式界面状态、Python 会话测试、语法与敏感文件名检查。检查范围不包含真实账号和网络。
+3. 用 `./loop qa` 构建独立包，在专用目录验收。涉及协议的改动核对手机上 `codex app-server generate-ts` 输出。真实消息测试会使用当前账户额度。
+4. 修复发现的问题，重新跑相关检查。用 `./loop build` 构建正式包。确认没有活动任务后运行 `./install`，检查包名、服务、桌面入口和前台交互。
+5. 逐文件检查 `git diff --cached`，小步提交到开发分支，核对 GitHub Actions 和拉取请求的提交号。合并后为稳定版本打标签。个人数据、会话、配对信息、签名和 APK 保留在本机。
+
+## 工具链
+
+本机验证 OpenJDK 17、Node 26、Python 3.14、OpenSSL、Git、Termux 原生 aapt 和 zipalign、Android 35 或更高版本的 android.jar、D8、apksigner。服务只使用 Python 标准库。安装配对依赖设备的 su、pm 和 restorecon。构建脚本支持环境变量。
+
+| 变量 | 目录或文件 |
+| --- | --- |
+| ANDROID_TOOLS | 包含 android.jar 的目录 |
+| ANDROID_DEPS | 包含 bin/aapt、bin/zipalign、lib 与 share/java/apksigner.jar 的目录 |
+| D8_JAR | 含 com.android.tools.r8.D8 的 JAR |
+| PIXEL_SIGNING_DIR | 本机签名目录，默认位于 Termux 私有目录 ~/.local/share/pixel-codex-signing |
+
+首次构建生成独立签名。备份签名目录并妥善保密。更新需用同一把签名密钥。不要把签名目录放进仓库。
+
+## 真机检查
+
+`./loop qa` 和 `./install qa` 仅用于安装独立测试副本，正式包内无测试入口。先安装正式服务并准备专用测试目录。测试使用新建的 CLI 会话，标题需包含「安装验收」，第一条回复包含下方标记。
+
+```sh
+mkdir -p ~/Projects/codex-acceptance
+cd ~/Projects/codex-acceptance
+codex exec --sandbox read-only --skip-git-repo-check --no-read-memories --no-subagents '客户端安装验收。不要调用工具。仅回复 PIXEL_LINK_73。'
+cd ~/pixel-codex
+./loop qa
+./install qa
+su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke local.pixelagent.codexqa/.Check"
+```
+
+检查所有断言输出。将 smoke 改成 live 会在该测试会话中发送真实请求。验收结束后只卸载 `local.pixelagent.codexqa`。测试副本也有调用本机服务的权限。
+
+## 本地服务
+
+`./install` 在更新服务前检查是否存在活动任务，部署到 `~/.local/lib/pixel-codex`，在 `~/.local/share/pixel-codex` 保存本机证书、配对值和投递编号，在 `$PREFIX/etc/profile.d/pixel-codex.sh` 安装交互式登录启动脚本。若需停用，在没有活动任务时运行 `bridge/control stop`，将这个独立启动脚本的扩展名从 .sh 改成 .disabled。再次安装会恢复自动启动。
+
+- 本机仅监听 127.0.0.1 的 38561 端口。WebView 只加载打包的页面，配对信息由原生网络层持有。
+- 不把命令行凭证复制到客户端。App Server 通过标准输入输出通信。Android 端仅调用明确列出的会话操作。未知审批不会自动通过。
+- 在手机上切换 Codex 账户前，请注意 Android 私有数据里仍有原来的项目名称、标题和草稿。本版本面向个人设备。
+- 更新时避免同时从其他客户端启动任务。旧版本有问题时可先用 Termux 进入原目录，用 `codex resume` 恢复。回退源代码可在独立 worktree 检出稳定标签，用同一签名和更高 versionCode 重新构建，保留应用数据。预览版为独立应用，不能恢复正式会话。
