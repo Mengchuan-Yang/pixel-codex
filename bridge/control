@@ -7,7 +7,7 @@ is_running(){
   [ -f "$state/service.pid" ] || return 1
   pid=$(cat "$state/service.pid")
   case "$pid" in *[!0-9]*|'') return 1;; esac
-  [ -r "/proc/$pid/cmdline" ] && tr '\0' '\n' < "/proc/$pid/cmdline" | grep -Fqx "$base/server.py"
+  [ -r "/proc/$pid/cmdline" ] && tr '\0' '\n' 2>/dev/null < "/proc/$pid/cmdline" | grep -Fqx "$base/server.py"
 }
 case "$1" in
   setup)
@@ -17,9 +17,18 @@ case "$1" in
         -addext subjectAltName=IP:127.0.0.1 -keyout "$state/server.key" -out "$state/server.pem"
     fi
     if [ ! -s "$state/pair.key" ]; then openssl rand -hex 32 > "$state/pair.key"; fi
-    for f in rpc.py server.py workspace.py control; do
+    for f in rpc.py server.py workspace.py control health.py; do
       install -m 700 "$(dirname "$0")/$f" "$base/$f"
     done
+    ;;
+  enable)
+    hook="$PREFIX/etc/profile.d/pixel-codex.sh"
+    source="$(dirname "$0")/pixel-codex.sh"
+    if [ -e "$hook" ]; then
+      cmp -s "$source" "$hook" || { echo "$hook already exists, unchanged" >&2; exit 1; }
+    else
+      install -m 600 "$source" "$hook"
+    fi
     ;;
   start)
     if is_running; then exit 0; fi
@@ -37,5 +46,5 @@ case "$1" in
       ! is_running
     fi
     ;;
-  *) echo 'control setup | start | stop | status' >&2; exit 2;;
+  *) echo 'control setup | enable | start | stop | status' >&2; exit 2;;
 esac

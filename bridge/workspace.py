@@ -71,9 +71,9 @@ class Workspace:
         self.root = root
         self.rpc = Codex(self.notice, self.lost)
         self.runs = {}
-        self.pending = {}
         self.starting = set()
         self.approvals = {}
+        self.changes = {}
         self.skills = {}
         self.models = {}
         self.db = sqlite3.connect(root / 'dispatch.sqlite', isolation_level=None)
@@ -84,6 +84,7 @@ class Workspace:
             if run['status'] == 'inProgress':
                 run.update(status='failed', error='服务已中断，刷新历史后再决定是否重试')
         self.approvals.clear()
+        self.changes.clear()
 
     def notice(self, packet):
         method, p = packet['method'], packet.get('params') or {}
@@ -96,6 +97,9 @@ class Workspace:
                     return
                 token = secrets.token_hex(16)
                 detail = p.get('command') or p.get('grantRoot') or run['steps'].get(p.get('itemId'))
+                patch = self.changes.get((tid, p.get('itemId')), '')
+                if patch:
+                    detail = (detail or '文件变更') + '\n\n' + patch
                 if not detail and p.get('networkApprovalContext'):
                     detail = str(p['networkApprovalContext'])
                 if not detail:
@@ -125,12 +129,21 @@ class Workspace:
             run['parts'][key] = run['parts'].get(key, '') + p['delta']
         elif method in ('item/started', 'item/completed'):
             item = p['item']
+            if item['type'] == 'fileChange':
+                key = (tid, item['id'])
+                if method == 'item/started':
+                    self.changes[key] = '\n'.join(c['path']+'\n'+c.get('diff','') for c in item['changes'])
+                else:
+                    self.changes.pop(key, None)
             if item['type'] in ('agentMessage', 'plan') and item.get('text'):
                 run['parts'][item['id']] = item['text']
             elif desc := step(item):
                 run['steps'][item['id']] = desc
         elif method == 'turn/completed':
             run.update(status=turn['status'], error=(turn.get('error') or {}).get('message', '')[:500])
+            for key in list(self.changes):
+                if key[0] == tid:
+                    del self.changes[key]
             for token, (owner, _, _) in list(self.approvals.items()):
                 if owner == tid:
                     del self.approvals[token]
@@ -166,6 +179,8 @@ class Workspace:
 
     async def request(self, d):
         op = d['op']
+        if op == 'health':
+            return dict(active=bool(self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
         if op == 'project':
             return dict(cwd=project(d['cwd'], d.get('create') is True))
         await self.rpc.connect()

@@ -12,12 +12,24 @@ case "$mode" in
 esac
 test -s "$apk"
 if [ "$mode" = release ]; then
+  if bridge/control status >/dev/null; then
+    python bridge/health.py --idle
+    bridge/control stop
+  fi
   bridge/control setup
+  bridge/control enable
   bridge/control start
+  sleep 1
+  python bridge/health.py
 fi
 test -s "$state/server.pem" && test -s "$state/pair.key"
 size=$(wc -c < "$apk")
 su -c "pm install -r -S $size" < "$apk"
+expected=$(sha256sum "$apk" | cut -d ' ' -f1)
+installed=$(su -c "pm path $pkg" | sed -n 's/^package://p' | head -1)
+case "$installed" in /data/app/*/base.apk) ;; *) exit 1;; esac
+actual=$(su -c "sha256sum '$installed'" | cut -d ' ' -f1)
+[ "$actual" = "$expected" ] || { echo "Installed APK mismatch" >&2; exit 1; }
 cat "$state/pair.key" "$state/server.pem" | su -c "
 set -eu
 dir=/data/user/0/$pkg

@@ -78,7 +78,9 @@ setInterval(()=>{if(!service&&!document.hidden)reconnect()},6000);
 function paint(c,follow=false){
  if(current()!==c)return;
  const end=atEnd(),top=sc.scrollTop;
+ const opened=Array.from(flow.querySelectorAll('details'),el=>el.open);
  flow.className='';flow.innerHTML=transcript(c);sizeInput();
+ flow.querySelectorAll('details').forEach((el,i)=>{el.open=!!opened[i]});
  if(end||follow)toEnd();else sc.scrollTop=top;
  if(!drag)feedback(0);
 }
@@ -148,7 +150,7 @@ async function send(){
  try{
   const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,nonce:c.pending.nonce,model:state.model,
     effort:state.effort,readonly:p.readonly===true,plan:c.plan,skill:c.plugin,attachment:c.attachment});
-  c.loaded=true;bind(p,c,ack);
+  c.loaded=true;c.readError='';bind(p,c,ack);
  }catch(e){
   c.sending=false;
   if(!e.uncertain)delete c.pending;
@@ -168,10 +170,13 @@ async function watch(p,c){
     PixelDevice.notifyTask(true);
     if(current()!==c)toast(p.name+' · 有操作等待审批');
    }
+   const previous=c.messages.at(-1);
+   const changed=!previous||previous.id!==item.id||previous.a!==item.a||previous.status!==item.status||
+    previous.steps?.length!==item.steps.length||c.approval?.token!==item.approval?.token;
    c.approval=item.approval;
    updateMessage(c,item);
    c.running=item.status==='inProgress';
-   paint(c);
+   if(changed&&!window.getSelection()?.toString())paint(c);
    if(!c.running){
     c.dot=current()!==c;c.loaded=false;save();refreshTrees();
     PixelDevice.notifyTask(false);
@@ -185,10 +190,11 @@ async function watch(p,c){
   paint(c);if(service&&current()===c)await loadCurrent(true);
  }finally{c.watch=false}
 }
-async function control(op,allow){
+async function control(op,allow,token){
  const c=current();if(!c?.running)return;
+ if(op==='approve'&&(!token||c.approval?.token!==token)){toast('审批状态已变化');return}
  try{
-  const ack=await rpc(op,{cwd:proj().cwd,remote:c.remote,turn:c.turn,token:c.approval?.token,allow});
+  const ack=await rpc(op,{cwd:proj().cwd,remote:c.remote,turn:c.turn,token,allow});
   toast(op==='stop'?'已请求停止':ack.allowed?'已允许本次操作':'已拒绝');
   if(op==='approve'){c.approval=null;paint(c)}
  }catch(e){toast(e.error)}
@@ -214,7 +220,7 @@ function transcript(c){
  }).join('')+(c.sending?'<div class="meta">正在提交…</div>':'')+
  (c.readError?btn('refresh','down',esc(c.readError)+' · 刷新','trace'):!c.messages.length&&!c.sending?'<div class="meta">正在读取会话…</div>':'')+
  (prompt?'<div class="approval"><strong>等待确认 · '+esc(proj().name)+'</strong><p>'+esc(prompt.cwd)+'</p><pre>'+esc(prompt.command)+'</pre>'+esc(prompt.reason)+
- '<p>两分钟内未确认将拒绝此操作</p>'+btn('decline','','拒绝','chip')+btn('allow','check','仅允许本次','chip')+'</div>':'');
+ '<p>两分钟内未确认将拒绝此操作</p>'+btn('decision:0:'+prompt.token,'','拒绝','chip')+btn('decision:1:'+prompt.token,'check','仅允许本次','chip')+'</div>':'');
 }
 function activity(){
  panel('任务',state.projects.map((p,i)=>{
@@ -310,7 +316,8 @@ function preview(){
   '<pre>'+esc(new TextDecoder().decode(Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))).slice(0,2000))+'</pre>';
  panel(f.name,content+'<p>点发送时将附上图片或文本。退出应用后需要重新选择附件。</p>'+btn('dismiss','check','保留')+btn('removeFile','','移除附件'));
 }
-function clientAction(key,i){
+function clientAction(key,i,id){
+ if(key==='decision'){control('approve',i===1,id);return true}
  if(key==='skill'){selectTool('skill',proj().skillNames[i]);return true}
  if(key==='older'||key==='retry'){syncProject(state.projects[i],key==='older');return true}
  if(key==='model'||key==='effort'){
@@ -325,7 +332,7 @@ const clientActions={
  connection,manage,models,activity,preview,
  history:()=>loadCurrent(true,true),
  notifications:()=>window.PixelDevice.permission()?toast('已允许后台任务通知'):PixelDevice.requestNotifications(),
- termux:()=>PixelDevice.termux(),stop:()=>control('stop'),allow:()=>control('approve',true),decline:()=>control('approve',false),
+ termux:()=>PixelDevice.termux(),stop:()=>control('stop'),
  refresh:async()=>{closePanel();await reconnect();toast(service?'已刷新本机项目':offline||'无法连接')},
  clearSkill:()=>selectTool('skill',null),removeFile:()=>{delete attachmentOwner().attachment;syncSelection();closePanel()},
  access:()=>{proj().readonly=!proj().readonly;save();manage()},
