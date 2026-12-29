@@ -12,6 +12,7 @@ public class MainActivity extends Activity {
     WebView page;
     private Link link;
     private Picker picker;
+    private RootRequest rootRequest;
     private boolean foreground;
     void js(String script) {
         runOnUiThread(()->{
@@ -23,6 +24,7 @@ public class MainActivity extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy(){
+        rootRequest.close();
         link.close();
         page.destroy();
         super.onDestroy();
@@ -67,6 +69,11 @@ public class MainActivity extends Activity {
             return getSharedPreferences("workspace",MODE_PRIVATE).edit().putString("state",snapshot).commit();
         }
         @JavascriptInterface public void pick(String kind){page.post(()->picker.open(kind));}
+        @JavascriptInterface public void rootInfo(){
+            page.post(()->{
+                if (foreground && hasWindowFocus() && HOME.equals(page.getUrl())) rootRequest.show();
+            });
+        }
         @JavascriptInterface public void termux(){
             page.post(()->{
                 Intent i=getPackageManager().getLaunchIntentForPackage("com.termux");
@@ -117,6 +124,7 @@ public class MainActivity extends Activity {
         s.setBlockNetworkLoads(true);
         link=new Link(this);
         picker=new Picker(this);
+        rootRequest=new RootRequest(this);
         page.addJavascriptInterface(link,"PixelLink");
         page.addJavascriptInterface(new Feedback(),"PixelDevice");
         page.setWebViewClient(new WebViewClient(){

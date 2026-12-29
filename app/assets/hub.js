@@ -46,11 +46,12 @@ function openTool(i){
 function preferences(){
  panel('设置',btn('account','user','账户')+btn('settings','palette','外观 · '+({system:'跟随系统',dark:'深色',light:'浅色'}[state.mode]))+
  btn('connection','laptop','本机服务')+btn('manage','folder','项目与权限')+btn('models','code','模型与推理强度')+
+ btn('rootInfo','shield','Root 权限')+
  btn('notifications','wave','任务通知 · '+(window.PixelDevice?.permission()?'已授权':'未授权'))+
  btn("memory" ,"pin","项目记忆")+
  btn('buzz','wave','触觉反馈 <span class="prefValue">'+(state.haptic===false?'关闭':'开启')+'</span>')+
  (toolsList[state.pinnedTool]?btn('unpin','pin','恢复默认底栏'):'')+
- btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 1.2.0</p>');
+ btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 1.3.0</p>');
 }
 function account(){
  panel('账户','<div class="notice"><div class="avatar">'+icon('user')+'</div><strong>'+esc(state.nickname||accountName())+'</strong><p>'+esc(accountName())+'</p></div>'+

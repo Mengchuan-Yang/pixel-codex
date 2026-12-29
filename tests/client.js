@@ -96,3 +96,12 @@ assert.match(run("runtimeLabel({runtime:{contextModel:'a',used:['a'],effort:'max
 assert.match(run("runtimeLabel({})"),/未核实/);
 assert.equal(run("state.model"),undefined);
 console.log('PASS project, model, effort, local /model, request snapshot, incompatible selection');
+let rootDialogs=0;
+context.window.PixelDevice.permission=()=>false;
+context.window.PixelDevice.rootInfo=()=>{rootDialogs++};
+run("preferences()");
+assert.match(run("sheet.innerHTML"),/Root 权限/);
+assert.equal(rootDialogs,0);
+run("dispatchAction('rootInfo')");
+assert.equal(rootDialogs,1);
+console.log('PASS settings only open the native Root information dialog on demand');

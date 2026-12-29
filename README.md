@@ -1,8 +1,36 @@
 # Pixel Codex
 
-Pixel Codex 是 Android 上的个人 Codex 工作台。1.2.0 已在 Pixel 9 Pro XL 上用真实账号环境、独立测试目录和签名 APK 验证。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
+Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 上开发，正式版提供签名 APK 和 Termux 配套服务。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
+
+## 安装 1.3.0
+
+从 [GitHub Releases](https://github.com/Mengchuan-Yang/pixel-codex/releases/latest) 下载。首次安装选择 `PixelCodex-v1.3.0-termux.tar.gz` 和 `SHA256SUMS`。压缩包包含签名 APK、本机服务和配对脚本。已配对的 1.2.0 用户也可以只用 APK 覆盖升级。自行构建的 APK 需要沿用原签名。
+
+适用环境为 Android 13 及以上的主用户、已获 Root 授权的 Termux、Python、OpenSSL 命令行和已登录的 Codex CLI。实测 Android 17、ARM64 和 Codex CLI 0.180.0。需要能够在 Termux 中运行 `codex app-server`。先确认设备满足条件，阅读安装脚本再执行。以下示例在 Termux 的空目录中运行，要求 `~/pixel-codex` 尚不存在。已有源码目录请保留，使用下方构建步骤。
+
+```sh
+set -e
+codex login status
+url=https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v1.3.0
+curl -fLO "$url/PixelCodex-v1.3.0-termux.tar.gz"
+curl -fLO "$url/SHA256SUMS"
+grep '  PixelCodex-v1.3.0-termux.tar.gz$' SHA256SUMS | sha256sum -c -
+test ! -e "$HOME/pixel-codex"
+tar -xzf PixelCodex-v1.3.0-termux.tar.gz -C "$HOME"
+mkdir -p "$HOME/pixel-agent"
+cd "$HOME/pixel-codex"
+cat install
+```
+
+确认脚本后在同一目录执行 `./install`。它会部署本地服务、设置 Termux 登录启动项、安装并配对 APK。初始项目为 `~/pixel-codex` 和 `~/pixel-agent`。保持服务目录私密，不要分享配对文件、证书私钥或 Codex 登录文件。
+
+## 可选的客户端 Root 验证
+
+打开 **设置 → Root 权限 → 请求并验证**。请核对授权提示中的应用名称为 Pixel Codex。授权对象是整个 Android 应用，按需在超级用户管理器中撤销。本次验证只用 `su` 执行固定的 `/system/bin/id -u`，退出码为零且输出为 `0` 才会显示成功。界面记录上一次结果及时间，无法代表当前持续授权状态。
+
+日常聊天仍通过 Termux 服务执行。客户端验证不会改变 Codex 的任务权限，也不能替代安装和配对时所需的 Termux 授权。打开应用或设置页不会自动请求 Root。
 
 ## 文件夹与名称
 
@@ -19,7 +47,7 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。1.2.0 已在 Pixel 9 Pro 
 
 ## 开始使用
 
-1. 点桌面的 **Pixel Codex**。原来的 **Pixel Codex 预览** 仍独立保留。
+1. 点桌面的 **Pixel Codex**。旧版预览应用只供离线界面测试，使用正式版无需安装它。
 2. 从左侧拉开项目树。选择已有会话，或点项目右边的编辑按钮开新对话。新建项目时点「选择文件夹」，逐层进入 Termux 主目录下的普通子目录，点「使用此文件夹」。项目名称会自动填写，可自行修改。也可以只填名称，在 `~/Projects` 下自动创建同名目录。
 3. 新会话里点叠放的卡片展开建议。点建议只会填入草稿。项目记忆由你手动保存。推荐还会参考最近会话标题、置顶和使用次数。Codex 自身的长期记忆继续由 Termux 里的 Codex 管理。
 4. 在对话底部继续上拉并松手，在当前项目新建对话。在顶部继续下拉，按创建时间回到同项目上一条。置顶顺序不会改变时间线。
