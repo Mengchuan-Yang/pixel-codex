@@ -1,0 +1,107 @@
+'use strict';
+function offerShare(){
+ if(!window.PixelDevice?.incoming?.())return;
+ panel('收到分享', '<p>选择接收内容的对话。确认后只加入草稿。</p>'+
+  btn('into','plus','加入当前草稿 · '+esc(current()?.title||proj().name))+
+  state.projects.map((p,i)=>'<h4>'+esc(p.name)+'</h4>'+btn('into:'+i,'edit','新对话')+
+   p.chats.map(c=>btn('into:'+i+':'+c.id,'chat',cut(c.title))).join('')).join('')+btn('declineShare','','取消'));
+}
+function addFiles(owner,value){
+ const list=[...owner.files||[],...value];
+ if(list.length>16||list.reduce((n,f)=>n+(f.size||0),0)>9437184){
+  value.forEach(f=>{if(f.id)PixelLink.discard(f.id)});
+  return toast('最多 16 项，直接发送共 9 MiB。大文件请用本机引用');
+ }
+ owner.files=list;save();
+ if(owner===attachmentOwner()){syncSelection();preview()}
+}
+function preview(){
+ const list=attachmentOwner().files||[];
+ if(!list.length)return closePanel();
+ panel('待发附件',list.map((f,i)=>'<div class="softCard">'+esc(f.name)+
+  '<small>'+esc(f.px||'直接发给模型 · '+Math.ceil(f.size/1024)+' KiB')+'</small><div class="pills">'+
+  (!f.px?btn('peek:'+i,'','预览',''):'')+(i?btn('upFile:'+i,'','上移',''):'')+
+  btn('dropFile:'+i,'','移除','')+'</div></div>').join('')+
+  '<p>本机引用随问题发送编号，后续处理可能会读取原件。移除编号不会删除原件。</p>'+
+  btn('dismiss','check','保留并返回')+btn('moreFiles','plus','继续添加'));
+}
+function fileActions(k,i,id){
+ if(k==='declineShare'){PixelDevice.accept(false);closePanel();return true}
+ if(k==='into'){
+  if(Number.isInteger(i)){state.pid=i;go(id?Number(id):create().id)}
+  else {state.browse=state.hub=false;render()}
+  closePanel();choice={owner:attachmentOwner()};PixelDevice.accept(true);return true;
+ }
+ if(k==='moreFiles'){closePanel();attachments();return true}
+ if(k==='out'){openLocal(proj().outputs[i].path);return true}
+ if(k==='openOut'||k==='shareOut'||k==='playOut'){
+  const f=proj().outputs[i];if(!f)return true;
+  PixelDevice.output(proj().cwd,f.path,k);toast('正在准备只读副本');return true;
+ }
+ if(!['upFile','dropFile','peek'].includes(k))return false;
+ if(current()?.pending&&k!=='peek'){toast('提交完成后再编辑附件');return true}
+ const list=attachmentOwner().files,f=list[i];
+ if(k==='peek'){
+  const data=PixelLink.preview(f.id);
+  panel(f.name,(!data?'附件已失效':f.mime==='image/jpeg'?'<img class="thumb" src="data:image/jpeg;base64,'+data+'">':
+    '<pre>'+esc(new TextDecoder().decode(Uint8Array.from(atob(data),c=>c.charCodeAt(0))).slice(0,2500))+'</pre>')+btn('preview','back','返回'));return true;
+ }
+ if(k==='upFile'&&i>0)[list[i-1],list[i]]=[list[i],list[i-1]];
+ if(k==='dropFile'){list.splice(i,1);if(f.id)PixelLink.discard(f.id)}
+ save();syncSelection();preview();return true;
+}
+function rememberOutputs(p,c){
+ const known=p.outputs??=[];
+ let dirty=false;
+ for(const m of c.messages){
+  if(!m.a||m.status!=='completed')continue;
+  const paths=[...m.a.matchAll(/(?:\x60|\]\()((?:\/|~\/|\.\/)[^\n\x60)]{1,500}\.(?:pdf|epub|png|jpe?g|webp|gif|mp4|mov|webm|m4a|mp3|wav|zip|apk|txt|md|docx|xlsx|csv|pptx|html))(?=\x60|\))/gi)];
+  for(const [,path] of paths){
+   if(!known.some(x=>x.path===path)){
+    known.push({path,turn:m.id,remote:c.remote});dirty=true;
+   }
+  }
+ }
+ if(dirty)save();
+}
+function outputRows(turn){
+ return (proj().outputs||[]).map((f,i)=>!turn||f.turn===turn?btn('out:'+i,'file',cut(f.path.split('/').pop())):'').join('');
+}
+function results(){
+ panel('成果中心 · '+proj().name,'<p>已读回复中提到的本机文件。点按核对文件状态。</p>'+outputRows()+
+  '<input id="outPath" placeholder="添加项目文件或下载目录中的完整路径">'+btn('verifyOut','plus','核对并添加'));
+}
+async function openLocal(path){
+ const p=proj();
+ try{
+  try{path=decodeURI(path)}catch{}
+  const row=await rpc('output',{cwd:p.cwd,path});
+  if(p!==proj())return;
+  const list=p.outputs??=[];let i=list.findIndex(f=>f.path===path);
+  if(i<0){i=list.push({path})-1;save()}
+  const playable=/\.(?:mp4|webm|mov|wav|m4a|mp3)$/i.test(row.name);
+  const picture=/\.(?:png|jpe?g|gif|webp)$/i.test(row.name)&&row.size<=6291456;
+  panel(row.name,(picture?'<div id="imageResult">读取本机图片…</div>':'')+
+    (playable?btn('playOut:'+i,'wave','在应用内播放'):'')+'<p style="overflow-wrap:anywhere">'+esc(row.path)+'</p><p>'+Math.ceil(row.size/1024)+' KiB · 通过系统选择应用</p>'+
+    btn('openOut:'+i,'file','打开只读副本')+btn('shareOut:'+i,'up','分享副本…')+
+    btn('copyOut','folder','复制所在目录')+btn('results','back','成果中心'));
+  if(picture)previewResult(p,row,$('#imageResult'));
+  $('#sheet [data-a="copyOut"]').onclick=()=>Messages.copy(row.path.slice(0,row.path.lastIndexOf('/')));
+ }catch(e){toast(e.error||'文件失效或暂不支持')}
+}
+
+async function previewResult(p,row,el){
+ try{
+  let data='';
+  for(let i=0;i<row.size;i+=393216){
+   if(el!==$('#imageResult')||p!==proj())return;
+   const chunk=await rpc('output',{cwd:p.cwd,path:row.path,offset:i});
+   if(row.stamp!==chunk.stamp||chunk.size!==row.size)throw Error();
+   data+=chunk.data;
+  }
+  const image=new Image();image.className='thumb';
+  image.onerror=()=>{el.textContent='暂时无法显示，请用系统应用打开'};
+  image.src='data:image/'+row.name.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')+';base64,'+data;
+  el.replaceChildren(image);
+ }catch{el.textContent='图片已更改或读取失败'}
+}

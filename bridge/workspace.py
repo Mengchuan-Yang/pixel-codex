@@ -10,6 +10,9 @@ import time
 from pathlib import Path
 from rpc import Codex, Error
 from suggestions import topics
+from journal import Journal
+from files import output, groups
+from usage import account, usage
 
 
 def project(value, create=False):
@@ -149,10 +152,25 @@ class Workspace:
         self.db = sqlite3.connect(root / 'dispatch.sqlite', isolation_level=None)
         self.db.execute('CREATE TABLE IF NOT EXISTS sent(nonce TEXT PRIMARY KEY, thread TEXT, turn TEXT)')
 
+        self.journal = Journal(self.db)
+
+    def monitor(self, nonce):
+        rows = self.journal.items(nonce=nonce)
+        if not rows:
+            return dict(status='absent')
+        row = rows[0]
+        if row['status']=='inProgress':
+            for token,(owner,_,info) in self.approvals.items():
+                if owner == row['remote']:
+                    row.update(status='approval', event=token)
+                    break
+        return row
+
     def lost(self):
         for run in self.runs.values():
             if run['status'] == 'inProgress':
                 run.update(status='failed', error='服务已中断，刷新历史后再决定是否重试')
+                self.journal.record(dict(run, status='unknown'))
         self.approvals.clear()
         self.changes.clear()
 
@@ -194,6 +212,10 @@ class Workspace:
             return
         if method == 'turn/started':
             run['id'] = turn['id']
+        elif method == 'thread/tokenUsage/updated':
+            u=p.get('tokenUsage') or {}
+            run['usage']=dict(window=u.get('modelContextWindow'),context=(u.get('last') or {}).get('totalTokens'),
+                              total=(u.get('total') or {}).get('totalTokens'))
         elif method == 'model/rerouted' and p.get('toModel'):
             run['rerouted'] = p['toModel']
         elif method == 'item/agentMessage/delta':
@@ -213,6 +235,7 @@ class Workspace:
                 run['steps'][item['id']] = desc
         elif method == 'turn/completed':
             run.update(status=turn['status'], error=(turn.get('error') or {}).get('message', '')[:500])
+            self.journal.record(run)
             for key in list(self.changes):
                 if key[0] == tid:
                     del self.changes[key]
@@ -233,7 +256,7 @@ class Workspace:
             r.setdefault('runtime', {}).update(details.get(r['id'], {}))
         if r.get('rerouted'):
             r['runtime']['rerouted'] = r['rerouted']
-        return dict(id=r['id'], remote=tid, runtime=r['runtime'], q=r['q'], a='\n\n'.join(r['parts'].values()),
+        return dict(id=r['id'], remote=tid,usage=r.get('usage'), runtime=r['runtime'], q=r['q'], a='\n\n'.join(r['parts'].values()),
                     status=r['status'], steps=list(r['steps'].values()), error=r.get('error', ''),
                     approval=next((v for t, _, v in self.approvals.values() if t == tid), None))
 
@@ -267,7 +290,7 @@ class Workspace:
         a = account.get('account') or {}
         return dict(version=self.rpc.version, account=a.get('type'), plan=a.get('planType'),
                     **catalog, active=[
-                        dict(remote=t, cwd=r['cwd']) for t, r in self.runs.items() if r['status']=='inProgress'])
+                        dict(remote=t, cwd=r['cwd'], nonce=r.get('nonce')) for t, r in self.runs.items() if r['status']=='inProgress'])
 
     async def check_thread(self, tid, cwd):
         thread = (await self.rpc.call('thread/read', dict(threadId=tid, includeTurns=False)))['thread']
@@ -277,6 +300,14 @@ class Workspace:
 
     async def request(self, d):
         op = d['op']
+        if op == 'output':
+            return await asyncio.to_thread(output,project(d['cwd']),d['path'],d.get('offset'))
+        if op == 'monitor':
+            if not re.fullmatch('[0-9a-f]{32}',d['nonce']):
+                raise Error('无效任务编号')
+            return self.monitor(d['nonce'])
+        if op == 'tasks':
+            return self.journal.items(cwd=project(d['cwd']))
         if op == 'health':
             return dict(active=bool(self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
         if op == 'memoryTopics':
@@ -286,6 +317,8 @@ class Workspace:
         if op == 'project':
             return dict(cwd=project(d['cwd'], d.get('create') is True))
         await self.rpc.connect()
+        if op == 'quota':
+            return await account(self.rpc)
         if op == 'catalog':
             return await self.catalog()
         if op == 'hello':
@@ -296,6 +329,28 @@ class Workspace:
                         starting=d['nonce'] in self.starting)
         cwd = project(d['cwd'])
         tid = d.get('remote')
+        if op == 'compact':
+            t=await self.check_thread(tid,cwd)
+            if tid in self.starting or self.runs.get(tid,{}).get('status')=='inProgress' or t['status']['type']=='active':
+                raise Error('请先等待任务结束')
+            self.starting.add(tid)
+            try:
+                ack=await self.rpc.call('thread/resume',dict(threadId=tid,cwd=cwd,excludeTurns=True,
+                    approvalPolicy='on-request',sandbox='read-only'))
+                if ack['thread']['id']!=tid or ack['cwd']!=cwd:
+                    raise Error('会话不匹配')
+                return await self.rpc.call('thread/compact/start',dict(threadId=tid))
+            finally:
+                self.starting.discard(tid)
+        if op == 'fork':
+            await self.check_thread(tid,cwd)
+            args=dict(threadId=tid, cwd=cwd, sandbox='read-only', excludeTurns=True)
+            if d.get('turn'):
+                args['lastTurnId']=d['turn']
+            t=(await self.rpc.call('thread/fork',args))['thread']
+            if t['cwd']!=cwd or t['id']==tid:
+                raise Error('无法核对分支')
+            return summary(t)
         if op == 'renameThread':
             name = d.get('name')
             if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120 or re.search(r'[\x00-\x1f]', name):
@@ -317,6 +372,28 @@ class Workspace:
             self.skills[cwd] = {s['name']: s['path'] for e in entries['data']
                                 for s in e['skills'] if s.get('enabled', True)}
             return dict(names=sorted(self.skills[cwd]))
+        if op == 'find':
+            await self.check_thread(tid,cwd)
+            q=d['q'].strip().lower()
+            kind=d.get('kind')
+            patterns={'image':r'▧ 图片|\.(?:png|jpe?g|webp|gif)\b','video':r'\.(?:mp4|mov|mkv|webm)\b',
+                      'doc':r'\.(?:pdf|md|txt|epub|docx?|xlsx?|pptx?|csv)\b',
+                      'file':r'附件 |▧ 图片|px-[0-9a-f]{16}|\.[a-z0-9]{2,5}\b'}
+            page=await self.rpc.call('thread/turns/list',dict(threadId=tid,limit=24,
+                cursor=d.get('cursor'),itemsView='full',sortDirection='desc'))
+            hits=[]
+            for turn in page['data']:
+                start=d.get('from')
+                if start and not start<=(turn.get('startedAt') or 0)<start+86400:
+                    continue
+                row=present(turn)
+                text=row['q']+'\n'+row['a']
+                lower=text.lower()
+                at=lower.find(q)
+                if at<0 or (kind and not re.search(patterns[kind],lower)):
+                    continue
+                hits.append(dict(turn=row['id'],snippet=text[max(0,at-36):at+len(q)+94]))
+            return dict(hits=hits,cursor=page['nextCursor'])
         if op == 'read':
             thread = await self.check_thread(tid, cwd)
             page = await self.rpc.call('thread/turns/list', dict(threadId=tid, limit=16,
@@ -328,7 +405,8 @@ class Workspace:
                 run = self.runs.get(tid)
                 if run and run['id'] == message['id']:
                     message['runtime'] = {**run.get('runtime', {}), **message['runtime']}
-            return dict(messages=messages,
+            usage_info=await asyncio.to_thread(usage,thread.get('path'),tid) if not d.get('cursor') else None
+            return dict(messages=messages,usage=usage_info,
                         cursor=page['nextCursor'], **summary(thread))
         if op == 'send':
             return await self.send(d, tid, cwd)
@@ -339,6 +417,21 @@ class Workspace:
             return self.snapshot(tid)
         if not run['id'] or run['id'] != d.get('turn') or run['status'] != 'inProgress':
             raise Error('任务状态已改变')
+        if op == 'steer':
+            nonce=d['nonce']
+            if not re.fullmatch('[a-f0-9]{32}',nonce):
+                raise Error('追加编号无效')
+            inputs=self.inputs(dict(text=d['text']),cwd)
+            try:
+                self.db.execute('INSERT INTO sent VALUES(?,?,?)',(nonce,tid,run['id']))
+            except sqlite3.IntegrityError:
+                raise Error('这条追加已提交，请核对历史')
+            result=await self.rpc.call('turn/steer',dict(threadId=tid,expectedTurnId=d['turn'],
+                clientUserMessageId=nonce,input=inputs))
+            if result['turnId']!=d['turn']:
+                raise Error('请核对追加结果')
+            run['q']+='\n'+d['text']
+            return dict(turn=d['turn'])
         if op == 'stop':
             await self.rpc.call('turn/interrupt', dict(threadId=tid, turnId=run['id']))
             return {}
@@ -365,7 +458,15 @@ class Workspace:
             if not path:
                 raise Error('技能不可用，请在 + 菜单中重新选择')
             files.append(dict(type='skill', name=skill, path=path))
-        if f := d.get('attachment'):
+        attachments=d.get('attachments',[])
+        if d.get('attachment'):
+            attachments=[d['attachment']]
+        text=groups(text,attachments)
+        if sum(len(f.get('data','')) for f in attachments)>12*1024*1024:
+            raise Error('直接发送附件总量超过 9 MiB，请用本机引用')
+        for f in attachments:
+            if 'px' in f:
+                continue
             data = f['data']
             if len(data) > 4*1024*1024:
                 raise Error('附件过大')
@@ -408,6 +509,7 @@ class Workspace:
         run = None
         try:
             readonly = d.get('readonly', True) is not False or bool(d.get('plan'))
+            self.journal.start(nonce,cwd,tid,readonly)
             params = dict(cwd=cwd, approvalPolicy='on-request', approvalsReviewer='user',
                           sandbox='read-only' if readonly else 'workspace-write')
             if model:
@@ -416,6 +518,11 @@ class Workspace:
                 thread = await self.check_thread(tid, cwd)
                 if thread['status']['type'] == 'active':
                     raise Error('对话正在运行，请等待结束')
+                if d.get('after'):
+                    last=(await self.rpc.call('thread/turns/list',dict(threadId=tid,limit=1,
+                         sortDirection='desc',itemsView='summary')))['data']
+                    if not last or last[0]['id']!=d['after'] or last[0]['status']!='completed':
+                        raise Error('已有新消息或上一轮未完成，队列已暂停')
                 response = await self.rpc.call('thread/resume', dict(**params, threadId=tid, excludeTurns=True))
             else:
                 response = await self.rpc.call('thread/start', params)
@@ -424,7 +531,7 @@ class Workspace:
                 raise Error('会话或工作目录发生变化，已停止提交')
             tid = thread['id']
             self.db.execute('UPDATE sent SET thread=? WHERE nonce=?', (tid, nonce))
-            run = self.runs[tid] = dict(id='', cwd=cwd, path=thread.get('path'), parts={}, steps={}, q=d['text'], status='inProgress')
+            run = self.runs[tid] = dict(id='', nonce=nonce, tid=tid, cwd=cwd, path=thread.get('path'), parts={}, steps={}, q=d['text'], status='inProgress')
             options = dict(threadId=tid, input=inputs, clientUserMessageId=nonce,
                            approvalPolicy='on-request', approvalsReviewer='user',
                            sandboxPolicy=dict(type='readOnly', networkAccess=False) if readonly else
@@ -437,10 +544,13 @@ class Workspace:
             result = await self.rpc.call('turn/start', options)
             run['id'] = result['turn']['id']
             self.db.execute('UPDATE sent SET turn=? WHERE nonce=?', (run['id'], nonce))
+            self.journal.record(run)
             return dict(remote=tid, turn=run['id'], created=thread['createdAt'])
         except BaseException:
-            if run:
+            if run and run['status']=='inProgress':
                 run.update(status='failed', error='发送状态未知，请先核对历史记录')
+            self.db.execute("UPDATE tasks SET status=?,ended=? WHERE nonce=? AND status='starting'",
+                            ('unknown' if run else 'failed', int(time.time()),nonce))
             raise
         finally:
             self.starting.discard(nonce)

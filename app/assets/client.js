@@ -1,7 +1,7 @@
 'use strict';
 // Keep drafts and thread references. Rehydrate transcripts from Codex on demand.
 const volatileKeys=new Set(['messages','loading','failure','cursor','older','attachment','running','sending',
- 'loaded','watch','readError','skillNames','refreshing','approval','ticket']);
+ 'loaded','watch','readError','skillNames','refreshing','approval','ticket','steering','usage']);
 let service=null,connecting=false,offline='',sequence=0,choice=null;
 const calls=new Map();
 const nextId=()=>state.serial=Math.max(Date.now(),(state.serial||0)+1);
@@ -61,11 +61,22 @@ async function syncProject(p,older=false){
   for(const a of service?.active||[]){
    if(a.cwd!==cwd)continue;
    const c=linked(p,a.remote);
-   if(c&&!c.running&&!c.pending){c.running=true;watch(p,c)}
+   if(c&&!c.running&&!c.pending){c.running=true;if(a.nonce)window.PixelDevice?.watch?.(a.nonce);watch(p,c)}
   }
   save();
  }catch(e){p.failure=e.error||'无法读取项目'}
  finally{p.refreshing=false;refreshTrees()}
+}
+async function openDispatch(){
+ const id=window.PixelDevice?.dispatch?.();
+ if(!id)return;
+ if(id!=='all')try{
+  const row=await rpc('monitor',{nonce:id});
+  const i=state.projects.findIndex(p=>p.cwd===row.cwd);
+  const c=i>=0&&linked(state.projects[i],row.remote);
+  if(c){jumpToTurn(state.projects[i],c,row.turn);return}
+ }catch{}
+ activity();
 }
 async function reconnect(){
  if(connecting)return;
@@ -77,6 +88,7 @@ async function reconnect(){
   }
   await Promise.all(state.projects.map(p=>syncProject(p)));
   if(current()?.remote)await loadCurrent(true);
+  await openDispatch();
 
  }catch(e){service=null;offline=e.error||'连接失败'}
  finally{connecting=false;connectionLabel()}
@@ -86,7 +98,7 @@ function paint(c,follow=false){
  if(current()!==c)return;
  const end=atEnd(),top=sc.scrollTop;
  const opened=Array.from(flow.querySelectorAll('details'),el=>el.open);
- flow.className='';flow.innerHTML=transcript(c);sizeInput();
+ flow.className='';flow.innerHTML=transcript(c);typeset();sizeInput();
  flow.querySelectorAll('details').forEach((el,i)=>{el.open=!!opened[i]});
  if(end||follow)toEnd();else sc.scrollTop=top;
  if(!drag)feedback(0);
@@ -99,8 +111,11 @@ async function loadCurrent(force=false,older=false){
   const result=await rpc('read',{cwd:p.cwd,remote:c.remote,cursor:older?c.older:null});
   const height=sc.scrollHeight,top=sc.scrollTop;
   const live=c.running&&c.messages.find(m=>m.id===c.turn&&m.status==='inProgress');
-  c.messages=older?[...result.messages,...c.messages]:result.messages;
+  const ids=new Set(c.messages.map(m=>m.id));
+  c.messages=older?[...result.messages.filter(m=>!ids.has(m.id)),...c.messages]:result.messages;
   if(live&&!older)updateMessage(c,live);
+  if(!older){c.usage=result.usage;meter()}
+  rememberOutputs(p,c);
   c.older=result.cursor;c.loaded=true;c.readError='';
   paint(c,!older&&!force);
   if(older&&current()===c)sc.scrollTop=top+sc.scrollHeight-height;
@@ -120,9 +135,18 @@ function bind(p,c,ack){
  c.remote=ack.remote;c.turn=ack.turn;delete c.model;
  c.created=ack.created||c.created;c.running=true;c.sending=false;
  const pending=c.pending;
+ c.dispatchId=pending.nonce;
  c.submitted={turn:ack.turn,model:pending.model,effort:pending.effort};
- if(c.draft===pending.text)c.draft='';
+ if(pending.queued){
+  c.queue=c.queue.filter(x=>x.nonce!==pending.nonce);
+  for(const q of c.queue)if(q.after===pending.after)q.after=ack.turn;
+ }else if(c.draft===pending.text)c.draft='';
  delete c.pending;delete c.attachment;
+ if(!pending.queued){
+  const sent=(c.files||[]).splice(0,pending.fileCount||0);
+  if(!c.files?.length)delete c.files;
+  for(const f of sent)if(f.id)window.PixelLink?.discard?.(f.id);
+ }
  updateMessage(c,{id:c.turn,q:pending.text,a:'',status:'inProgress',steps:[]});
  order(p);save();
  if(current()===c){input.value=c.draft;syncSelection();paint(c,true)}
@@ -139,31 +163,36 @@ async function recover(p,c){
  save();if(current()===c){render(false);toast(c.readError)}
 }
 
-async function send(){
+async function send(confirmed=false){
  const text=input.value.trim();if(!text)return;
- if(text==='/model'&&!attachmentOwner().attachment){
+ if(text==='/model'&&!attachmentOwner().files?.length){
   input.value='';input.oninput();models();return;
  }
  if(!service){connection();return}
+ if(current()?.pending){toast('请先核对上次发送');return}
  const {model,effort,invalid}=selection();
  if(invalid){models();return}
  const p=proj();
+ if(!confirmed&&!p.readonly&&!attachmentOwner().plan&&p.chats.some(x=>x!==current()&&(x.running||x.sending))){
+  panel('同一项目仍有任务执行中','<p>两个任务可能同时修改文件。</p>'+btn('confirmSend','up','确认并行执行')+btn('dismiss','','取消'));return;
+ }
  if(!current()){
   state.browse=state.hub=false;
   const c=create();
-  for(const key of ['plan','plugin','attachment']){c[key]=p[key];delete p[key]}
+  for(const key of ['plan','plugin','files']){c[key]=p[key];delete p[key]}
   p.homeDraft='';
  }
  const c=current();
  if(c.running||c.sending||c.pending){toast('正在确认上一次发送的状态');return}
  if(c.remote&&(!c.loaded||c.loading)){toast('请先加载并核对历史会话');loadCurrent(true);return}
- c.draft=text;c.pending={nonce:nonce(),text,model:model?.name,effort};c.sending=true;
+ c.draft=text;c.pending={nonce:nonce(),text,fileCount:c.files?.length||0,model:model?.name,effort};c.sending=true;
  if(!c.remote&&!c.pendingName)c.title=Array.from(text).slice(0,36).join('');
  if(!save()){delete c.pending;c.sending=false;return}
  render(false);
  try{
+  window.PixelDevice?.watch?.(c.pending.nonce);
   const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,nonce:c.pending.nonce,model:c.pending.model,
-    effort:c.pending.effort,following:!state.model,readonly:p.readonly===true,plan:c.plan,skill:c.plugin,attachment:c.attachment});
+    effort:c.pending.effort,following:!state.model,readonly:p.readonly===true,plan:c.plan,skill:c.plugin,attachments:c.files});
   c.loaded=true;c.readError='';bind(p,c,ack);
  }catch(e){
   c.sending=false;
@@ -180,21 +209,24 @@ async function watch(p,c){
   while(c.running){
    const item=await rpc('status',{cwd:p.cwd,remote:c.remote});
    c.turn=item.id;
+   if(item.usage)c.usage={...c.usage,...item.usage};
    if(item.approval&&item.approval.token!==c.approval?.token){
-    PixelDevice.notifyTask(true);
+
     if(current()!==c)toast(p.name+' · 有操作等待审批');
    }
    const previous=c.messages.at(-1);
-   const changed=!previous||previous.id!==item.id||previous.a!==item.a||previous.status!==item.status||
+   const changed=!previous||previous.q!==item.q||previous.id!==item.id||previous.a!==item.a||previous.status!==item.status||
     JSON.stringify(previous.runtime)!==JSON.stringify(item.runtime)||previous.steps?.length!==item.steps.length||c.approval?.token!==item.approval?.token;
    c.approval=item.approval;
    updateMessage(c,item);
    c.running=item.status==='inProgress';
+   if(c===current()&&changed){syncSelection();sizeInput()}
    if(changed&&!window.getSelection()?.toString())paint(c);
    if(!c.running){
     c.dot=current()!==c;c.loaded=false;save();refreshTrees();
-    PixelDevice.notifyTask(false);
+
     if(current()===c)await loadCurrent(true);
+    if(c.queue?.length)setTimeout(()=>drain(p,c,item),0);
     break;
    }
    await new Promise(r=>setTimeout(r,document.hidden?1800:420));
@@ -213,35 +245,34 @@ async function control(op,allow,token){
   if(op==='approve'){c.approval=null;paint(c)}
  }catch(e){toast(e.error)}
 }
-function markdown(text){
- // No HTML or link targets from conversation content enter the document.
- return String(text||'').split(/^\x60\x60\x60[^\n]*$/gm).map((chunk,i)=>{
-  if(i%2)return '<pre>'+esc(chunk.trimEnd())+'</pre>';
-  return esc(chunk).replace(/^\x23{1,4} (.+)$/gm,'<strong>$1</strong>')
-    .replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/\x60([^\x60\n]+)\x60/g,'<code>$1</code>');
- }).join('');
+const rendered=new WeakMap();
+function markdown(text,owner){
+ const old=owner&&rendered.get(owner);
+ if(old?.text===text&&old)return old.html;
+ let html=esc(text||'');
+ try{if(rich)html=rich.render(String(text||'').replace(/\\([()[\]])/g,'\\\\$1'))}catch{}
+ if(owner)rendered.set(owner,{text,html});
+ return html;
 }
 function transcript(c){
  const prompt=c.approval;
- return (c.older?btn('history','up','查看更早消息','trace'):'')+c.messages.map(m=>{
+ return (c.older?btn('history','up','查看更早消息','trace'):'')+c.messages.map((m,i)=>{
   const steps=m.steps||[];
   const status=m.status==='inProgress'?(c.running?'正在处理…':'状态待核对'):
    m.status==='interrupted'?'已停止':m.status==='failed'?'执行失败':'';
-  return '<div class="turn">'+(m.q?'<div class="user">'+esc(m.q)+'</div>':'')+
+  const long=m.a?.length>4000&&m.status!=='inProgress';
+  return '<div class="turn" data-turn="'+esc(m.id)+'">'+(m.q?'<div class="user">'+esc(m.q)+'</div>':'')+
    (steps.length?'<details><summary>'+steps.length+' 个操作</summary>'+steps.map(x=>'<pre>'+esc(x)+'</pre>').join('')+'</details>':'')+
-   '<div class="reply">'+markdown(m.a)+'</div>'+
-   runtimeTag(c,m)+
+   (long?'<details class="long"><summary>展开长回复 · '+m.a.length+' 字</summary>':'')+
+   '<div class="reply rich">'+markdown(m.a,m)+'</div>'+(long?'</details>':'')+
+   (m.a&&m.status!=='inProgress'?'<div class="replyTools">'+btn('copyReply:'+i,'','复制','')+btn('quoteReply:'+i,'','引用','')+btn('message:'+i,'dots',c.stars?.includes(m.id)?'已收藏':'更多','')+'</div>':'')+
+   outputRows(m.id)+runtimeTag(c,m)+
+   (m.q&&['failed','interrupted'].includes(m.status)?btn('retryText:'+i,'edit','取回问题，核对后重试'):'')+
    (status||m.error?'<div class="meta">'+esc(status)+' '+esc(m.error||'')+'</div>':'')+'</div>';
  }).join('')+(c.sending?'<div class="meta">正在提交…</div>':'')+
  (c.readError?btn('refresh','down',esc(c.readError)+' · 刷新','trace'):!c.messages.length&&!c.sending?'<div class="meta">正在读取会话…</div>':'')+
  (prompt?'<div class="approval"><strong>等待确认 · '+esc(proj().name)+'</strong><p>'+esc(prompt.cwd)+'</p><pre>'+esc(prompt.command)+'</pre>'+esc(prompt.reason)+
  '<p>两分钟内未确认将拒绝此操作</p>'+btn('decision:0:'+prompt.token,'','拒绝','chip')+btn('decision:1:'+prompt.token,'check','仅允许本次','chip')+'</div>':'');
-}
-function activity(){
- panel('任务',state.projects.map((p,i)=>{
-  let active=p.chats.filter(c=>c.running||c.sending||c.pending);
-  return active.length?'<h4>'+esc(p.name)+'</h4>'+chatRows(active,i):'';
- }).join('')||'<p>当前没有执行中的任务。</p>');
 }
 function connection(){
  panel('本机服务','<p>'+esc(service?service.version+' · '+accountName():offline||'尚未连接')+'</p>'+
@@ -417,6 +448,7 @@ function strengthName(value){
  return value?value[0].toUpperCase()+value.slice(1):'默认';
 }
 function syncComposer(){
+ meter();
  const p=proj(),a=$('#workdir'),b=$('#pickModel'),e=$('#pickEffort'),permission=$('#permission');
  a.innerHTML=icon('laptop')+cut(p.name)+icon('chev');
  a.ariaLabel='切换项目，当前为 '+p.name;
@@ -515,17 +547,12 @@ function picked(value,error){
   if(owner===attachmentOwner()){input.value=owner[field];input.oninput()}
   save();
  }else{
-  owner.attachment=value;
-  if(owner===attachmentOwner()){syncSelection();preview()}
+  addFiles(owner,value);
  }
 }
-function preview(){
- const f=attachmentOwner().attachment;if(!f)return;
- const content=f.mime==='image/jpeg'?'<img class="thumb" src="data:image/jpeg;base64,'+f.data+'">':
-  '<pre>'+esc(new TextDecoder().decode(Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))).slice(0,2000))+'</pre>';
- panel(f.name,content+'<p>点发送时将附上图片或文本。退出应用后需要重新选择附件。</p>'+btn('dismiss','check','保留')+btn('removeFile','','移除附件'));
-}
 function clientAction(key,i,id){
+ if(key==='retryText'){appendText(current().messages[i].q);return true}
+ if(usageActions(key)||historyAction(key,i)||taskAction(key,i)||fileActions(key,i,id))return true;
  if(key==='decision'){control('approve',i===1,id);return true}
  if(key==='skill'){selectTool('skill',proj().skillNames[i]);return true}
  if(key==='older'||key==='retry'){syncProject(state.projects[i],key==='older');return true}
@@ -544,6 +571,7 @@ function clientAction(key,i,id){
 }
 const clientActions={
  renameProject:()=>editName(proj()),renameChat:()=>{if(current())editName(proj(),current())},
+ taskOptions,confirmSend:()=>{closePanel();send(true)},results,verifyOut:()=>openLocal($('#outPath').value.trim()),group:()=>filePreview('group'),
  connection,manage,models,activity,preview,workspaces,strength:()=>models(true),
  history:()=>loadCurrent(true,true),
  notifications:()=>window.PixelDevice.permission()?toast('已允许后台任务通知'):PixelDevice.requestNotifications(),

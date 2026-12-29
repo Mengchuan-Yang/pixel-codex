@@ -24,8 +24,8 @@ final class Link {
     private byte[] auth;
     private SSLSocketFactory factory;
 
-    Link(MainActivity a) {
-        activity = a;
+    Link(android.content.Context a) {
+        activity = a instanceof MainActivity ? (MainActivity)a : null;
         pair = new File(a.getApplicationInfo().dataDir, "pixel.pair");
     }
 
@@ -46,7 +46,7 @@ final class Link {
         factory = tls.getSocketFactory();
     }
 
-    private String exchange(String payload) throws Exception {
+    String exchange(String payload) throws Exception {
         initialize();
         try (Socket tcp = new Socket()) {
             tcp.connect(new InetSocketAddress("127.0.0.1", 38561), 2400);
@@ -72,12 +72,38 @@ final class Link {
         }
     }
 
+    @JavascriptInterface public String preview(String id){
+        try{return android.util.Base64.encodeToString(Files.readAllBytes(Picker.draft(activity,id).toPath()),android.util.Base64.NO_WRAP);}
+        catch(Exception ex){return "";}
+    }
+    @JavascriptInterface public void discard(String id){
+        Picker.draft(activity,id).delete();
+    }
+    private String attach(String payload)throws Exception{
+        JSONObject req=new JSONObject(payload);
+        org.json.JSONArray list=req.optJSONArray("attachments");
+        if(!"send".equals(req.optString("op"))||list==null)return payload;
+        long total=0;
+        for(int i=0;i<list.length();i++){
+            JSONObject f=list.getJSONObject(i);
+            if(f.has("px"))continue;
+            String id=f.getString("id");
+            total+=Picker.draft(activity,id).length();
+            if(total>9437184)throw new IOException();
+            String data=preview(id);
+            if(data.isEmpty())throw new IOException();
+            f.put("data",data);
+        }
+        return req.toString();
+    }
     @JavascriptInterface public void call(String id, String payload) {
         if (workers.isShutdown()) return;
         workers.execute(()->{
             String result;
             try {
-                result = exchange(payload);
+                String wire=null;
+                try{wire=attach(payload);}catch(Exception ignored){}
+                result=wire==null?"{\"ok\":false,\"error\":\"附件已失效或超出 9 MiB，请重新选择\"}":exchange(wire);
             } catch (Exception e) {
                 result = "{\"ok\":false,\"offline\":true,\"uncertain\":true,\"error\":\"本机连接中断 · " +
                     e.getClass().getSimpleName() + "\"}";

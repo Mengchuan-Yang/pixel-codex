@@ -1,0 +1,32 @@
+.reply.rich{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.rich p,.rich ul,.rich ol,.rich blockquote{margin:.65em 0}
+.rich ol,.rich ul{padding-left:1.55em}
+.rich h1,.rich h2,.rich h3{font-size:1.16em;line-height:1.45;margin:1.1em 0 .4em}
+.rich blockquote{border-left:3px solid var(--blue);padding-left:12px;color:var(--muted)}
+.rich .tableScroll,.katex-display{overflow:auto;max-width:100%;touch-action:pan-x pan-y}
+.rich table{border-collapse:collapse;font-size:14px;min-width:100%}
+.rich th,.rich td{padding:8px 12px;border:1px solid var(--line);min-width:84px;white-space:nowrap}
+.rich th{background:var(--soft);text-align:left}
+.rich .inlineLink{display:inline;color:var(--blue);text-align:left;text-decoration:underline;overflow-wrap:anywhere}
+.rich .hljs-keyword,.rich .hljs-title{color:#ac89e8}.rich .hljs-string,.rich .hljs-number{color:#2baf91}
+.rich .hljs-comment{opacity:.72}
+.replyTools,.pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.replyTools button,.pills button{min-height:36px;padding:4px 10px;border-radius:14px;color:var(--muted);font-size:13px}
+.replyTools summary,details.long>summary{color:var(--blue);padding:8px 0}
+.pills button,.softCard{background:var(--soft)}
+.softCard{padding:12px;border-radius:16px;margin:10px auto;overflow-wrap:anywhere}
+.softCard small{color:var(--dim);display:block}
+.rich pre code{background:none;padding:0}
+.rich pre{overflow:auto;max-width:100%}
+
+.hit{display:block;border-bottom:1px solid var(--line);padding:14px 4px;text-align:left;white-space:pre-line;width:100%;overflow-wrap:anywhere}
+.hit small{display:block;color:var(--dim);margin-bottom:6px}
+.pills select{font:inherit;padding:8px;border-radius:14px;border:1px solid var(--line);color:var(--ink);background:var(--soft);max-width:52%}
+.located{box-shadow:inset 3px 0 var(--blue);padding-left:10px}
+mark{background:#ffcd53;color:#222;border-radius:3px}
+
+.composerInfo{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.composerInfo #workdir{min-width:0;flex-shrink:1}
+.hub .composerInfo{display:none}
+#meter{border-radius:18px;padding:8px 12px;margin-bottom:8px;font-size:13px;color:var(--muted);background:var(--soft)}
+#quota progress{width:100%;height:7px;accent-color:var(--blue)}

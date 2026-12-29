@@ -12,6 +12,7 @@ public class MainActivity extends Activity {
     WebView page;
     private Link link;
     private Picker picker;
+    private MessageTools messages;
     private RootRequest rootRequest;
     private boolean foreground;
     void js(String script) {
@@ -26,22 +27,29 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy(){
         rootRequest.close();
         link.close();
+        messages.close();
         page.destroy();
         super.onDestroy();
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
-        if (code>=Picker.VOICE && code<=Picker.FILE) picker.result(code,result,data);
+        if (code>=Picker.VOICE && code<=Picker.GROUP) picker.result(code,result,data);
     }
-    private void notifyResult(boolean approval){
-        if (foreground || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return;
-        NotificationManager manager=getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("tasks","任务进度",NotificationManager.IMPORTANCE_DEFAULT));
-        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
-        manager.notify(101,new Notification.Builder(this,"tasks").setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("Pixel Codex").setContentText(approval?"有操作等待确认":"任务已结束，点按查看")
-            .setContentIntent(open).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
+    private volatile String dispatch="";
+    private volatile Intent incoming;
+    private void handle(Intent intent){
+        if(Intent.ACTION_SEND.equals(intent.getAction())||Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()))
+            incoming=intent;
+        String id=intent.getStringExtra("dispatch");
+        if(id!=null && ("all".equals(id)||id.matches("[0-9a-f]{32}"))
+            && (getPackageName()+".task."+id).equals(intent.getAction())){
+            dispatch=id;
+            intent.removeExtra("dispatch");
+        }
+    }
+    @Override public void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);handle(intent);
+        js("window.openDispatch && openDispatch();window.offerShare && offerShare()");
     }
     private static final String HOME="file:///android_asset/index.html";
     private String insetScript="";
@@ -86,7 +94,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void requestNotifications(){
             page.post(()->requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1));
         }
-        @JavascriptInterface public void notifyTask(boolean approval){page.post(()->notifyResult(approval));}
+        @JavascriptInterface public void output(String cwd,String path,String action){
+            page.post(()->{if(foreground&&hasWindowFocus())Outputs.open(MainActivity.this,link,cwd,path,action);});
+        }
+        @JavascriptInterface public boolean incoming(){return incoming!=null;}
+        @JavascriptInterface public void accept(boolean take){
+            Intent i=incoming;incoming=null;
+            if(take&&i!=null)page.post(()->{
+                try{
+                    if("text/plain".equals(i.getType())&&!i.hasExtra(Intent.EXTRA_STREAM)&&i.getStringExtra(Intent.EXTRA_TEXT)!=null){
+                        String s=i.getStringExtra(Intent.EXTRA_TEXT);
+                        js("picked({voice:"+org.json.JSONObject.quote(s.substring(0,Math.min(s.length(),64000)))+"})");
+                    }else picker.group(i);
+                }catch(Exception e){js("picked(null,'无法导入分享内容')");}
+            });
+        }
+        @JavascriptInterface public String dispatch(){String value=dispatch;dispatch="";return value;}
+        @JavascriptInterface public void watch(String nonce){
+            if(!nonce.matches("[0-9a-f]{32}"))return;
+            page.post(()->{
+                try{startForegroundService(new Intent(MainActivity.this,Monitor.class).putExtra("nonce",nonce));}
+                catch(RuntimeException e){js("toast('无法开启后台监控，回到任务中心查看进度')");}
+            });
+        }
         @JavascriptInterface public boolean night(){return getResources().getConfiguration().isNightModeActive();}
         @JavascriptInterface public void tick(){
             page.post(()->page.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK));
@@ -101,6 +131,7 @@ public class MainActivity extends Activity {
     }
     public void onCreate(Bundle state){
         super.onCreate(state);
+        handle(getIntent());
         getWindow().setDecorFitsSystemWindows(false);
         page=new WebView(this);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
@@ -124,11 +155,13 @@ public class MainActivity extends Activity {
         s.setBlockNetworkLoads(true);
         link=new Link(this);
         picker=new Picker(this);
+        messages=new MessageTools(this);
+        page.addJavascriptInterface(messages,"Messages");
         rootRequest=new RootRequest(this);
         page.addJavascriptInterface(link,"PixelLink");
         page.addJavascriptInterface(new Feedback(),"PixelDevice");
         page.setWebViewClient(new WebViewClient(){
-            @Override public void onPageFinished(WebView w,String url){w.evaluateJavascript(insetScript,null);applyMode();}
+            @Override public void onPageFinished(WebView w,String url){w.evaluateJavascript(insetScript,null);applyMode();js("offerShare()");}
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){return true;}
         });
         page.loadUrl(HOME);

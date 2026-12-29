@@ -11,9 +11,9 @@ function querySelector(id){
  return elements[id];
 }
 const context=vm.createContext({document:{querySelector,body:querySelector('body'),addEventListener(){}},
-  window:{getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
+  window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['hub','client','suggestions','ui']){
+for(const file of ['usage','history','tasks','files','reading','hub','client','suggestions','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);
@@ -37,7 +37,7 @@ run("go(null);toggleDeck()");
 assert.match(run('flow.innerHTML'),/收起推荐/);
 run("toggleDeck();proj().memory='<script>bad</script>';toggleDeck()");
 assert.doesNotMatch(run('flow.innerHTML'),/<script>/);
-assert.match(run("markdown('**ok** <img src=x>')"),/<b>ok<\/b> &lt;img/);
+assert.match(run("markdown('**ok** <img src=x>')"),/<strong>ok<\/strong> &lt;img/);
 run("toggleDeck();go(proj().chats[0].id);current().attachment={data:'blob'};current().messages=[{q:'hi',a:'secret reply'}];save()");
 assert.doesNotMatch(saved['pixel-codex-1'],/blob|secret reply/);
 assert.match(saved['pixel-codex-1'],/first draft/);
@@ -135,3 +135,11 @@ run("useIdea(0)");
 assert.match(run("input.value"),/^draft\n/);
 assert.equal(run("window.beforeCount===window.sent.length"),true);
 console.log('PASS local memory, new batches, stability, privacy, draft only');
+
+assert.match(run("markdown('|a|b|\\n|---|---|\\n|1|2|')"),/<table>/);
+assert.match(run("markdown('[example](https://example.org)')"),/data-url="https:\/\/example.org"/);
+assert.doesNotMatch(run("markdown('![img](https://example.org/x.png) <script>alert(1)</script> [bad](javascript:alert)')"),/<img|<script|data-url="javascript:/);
+assert.equal(run("percent({window:200,context:50})"),25);
+assert.equal(run("percent({})"),null);
+assert.match(run("highlight('中文测试<>','测试')"),/<mark>测试<\/mark>&lt;&gt;/);
+console.log("PASS Markdown, tables, link protocol, HTML isolation, meter and highlighting");

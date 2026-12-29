@@ -32,10 +32,10 @@ codex exec --sandbox read-only --skip-git-repo-check --no-read-memories --no-sub
 cd ~/pixel-codex
 ./loop qa
 ./install qa
-su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke local.pixelagent.codexqa/.Check"
+su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke local.pixelagent.codexqa200/.Check"
 ```
 
-检查所有断言输出。将 smoke 改成 names 会在隔离项目内新建一条只读验收会话，发送一条简短消息，并验证项目、草稿和已发送对话改名及重载。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa`。测试副本也有调用本机服务的权限。
+检查所有断言输出。将 smoke 改成 names 会在隔离项目内新建一条只读验收会话，发送一条简短消息，并验证项目、草稿和已发送对话改名及重载。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa200`。测试副本也有调用本机服务的权限。
 
 ## 本地服务
 
@@ -51,8 +51,17 @@ su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke loc
 只在上面的验收目录中使用。安装 QA 包后以 `-e part prepare` 运行同一个测试入口。该轮会发起一次真实的单文件写入审批，保存草稿后退出。确认输出包含 `PASS saved follow-up`，然后在审批过期前执行以下命令。
 
 ```sh
-su -c 'am force-stop local.pixelagent.codexqa'
-su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part reopen local.pixelagent.codexqa/.Check"
+su -c 'am force-stop local.pixelagent.codexqa200'
+su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part reopen local.pixelagent.codexqa200/.Check"
 ```
 
 重启轮次需要找到原会话、之前的回复和草稿，核对审批对象，执行拒绝，并验证没有重复提交。测试不要求关闭系统网络或重启手机。
+
+## 2.0 工作台验收
+
+测试包使用 local.pixelagent.codexqa200，与先前独立测试包分开。配套服务需先更新。隔离目录中保留标题含「安装验收」、首轮回复为 PIXEL_LINK_73 的测试会话及 qa.txt 文本文件。
+
+- workbench 测试渲染、额度、搜索、收藏、草稿和成果路径。
+- flow 使用两轮真实只读任务验证追加、排队、离开会话及完成通知。测试前只给独立测试包开启通知。会消耗账号额度。
+- reference 使用配套应用 3.1 选择专用测试目录的 qa.txt，检查编号回到草稿，不向模型提交。
+- 2.0 升级前的本机 APK 及旧服务副本在 app/build/before-200/，未加入仓库。恢复客户端时先用原签名和更高版本号构建旧源码，避免卸载清除草稿。恢复服务前先确认没有活动任务。

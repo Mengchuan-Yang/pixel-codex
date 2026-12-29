@@ -94,10 +94,10 @@ initTools();
 $('#composer button').innerHTML=icon('plus');$('#jump').innerHTML=icon('down');$('#pull i').innerHTML=icon('up');
 // Chats are prepended at creation. The sidebar builds its own pinned view.
 // Reading a thread or updating its draft never reorders the timeline.
-function hasContent(c){return !!(c&&(c.remote||c.pendingName||c.messages.length||c.attachment||c.draft.trim()||c.plan||c.plugin))}
+function hasContent(c){return !!(c&&(c.remote||c.pendingName||c.messages.length||c.files?.length||c.draft.trim()||c.plan||c.plugin))}
 function previousChat(){
  const list=proj().chats;
- for(let i=list.indexOf(current())+1;i<list.length;i++)if(hasContent(list[i]))return list[i];
+ for(let i=list.indexOf(current())+1;i<list.length;i++)if(!list[i].archived&&hasContent(list[i]))return list[i];
  return null;
 }
 function welcome(home){
@@ -148,6 +148,7 @@ function render(animate=true){
  ++ideaRequest;
  if(empty&&!state.browse&&!state.hub)newIdeas();
  else flow.innerHTML=empty?'':transcript(c);
+ if(!empty)typeset();
  if(animate){void flow.offsetWidth;flow.classList.add('enter')}
  feedback(0);toEnd();save();connectionLabel();
 }
@@ -159,7 +160,7 @@ function create(){
 function fresh(){
  let c=current();
  // Reuse an untouched draft, including when pulling twice from a prior thread.
- const blank=hasContent(proj().chats[0])?null:proj().chats[0];
+ const blank=(proj().chats[0]?.archived||hasContent(proj().chats[0]))?null:proj().chats[0];
  if(blank&&blank!==c){go(blank.id);return}
  if(c&&!hasContent(c)){closePanel();newIdeas();return}
  go(create().id);
@@ -185,7 +186,7 @@ function chatRows(list,pid=state.pid){
 }
 function tree(){
  return state.projects.map((p,i)=>{
-  const ordered=[...p.chats.filter(t=>t.pin),...p.chats.filter(t=>!t.pin)];
+  const ordered=[...p.chats.filter(t=>t.pin),...p.chats.filter(t=>!t.pin)].filter(t=>!t.archived);
   const expanded=!p.collapsed;
   const selected=state.pid===i;
   const limit=7, more=ordered.length>limit;
@@ -254,24 +255,15 @@ function settings(){
  return btn('skin:'+id,'','<span class="swatch" style="background:linear-gradient(135deg,'+['#000 55%,#00a6ed','#171921 55%,#a599ff','#e1efe1 55%,#136b50'][i]+')"></span>'+label+(state.skin===id?icon('check'):''));
  }).join(''));
 }
-function search(){
- panel('搜索项目、标题、草稿和已读消息','<input type="search" placeholder="搜索对话" autocomplete="off"><div id="matches"></div>');
- let field=$('#sheet input');field.oninput=()=>{
- let q=field.value.toLowerCase().trim();$('#matches').innerHTML=state.projects.map((p,i)=>{
- const rows=chatRows(p.chats.filter(c=>[p.name,c.title,c.draft,...c.messages.flatMap(m=>[m.q,m.a])].join(' ').toLowerCase().includes(q)),i);
- return rows?'<h4>'+esc(p.name)+'</h4>'+rows:'';
- }).join('')||'<p>没有匹配的对话</p>'};
- field.oninput();field.focus();
-}
 const actions={
  deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,
  hub:showHub,preferences,account,rename,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),hubVoice:()=>choose('voice',true),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 1.4.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
- more:()=>panel('更多',btn('projects','folder',cut(proj().name))+
-  (current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
+ more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
+  (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},
  plus:attachments,hideMenu,plan:()=>selectTool('plan'),camera:()=>filePreview('camera'),photos:()=>filePreview('photos'),file:()=>filePreview('file'),
@@ -285,6 +277,10 @@ document.addEventListener('click',e=>{
 function dispatchAction(action){
  let [key,arg,id]=action.split(':');
  let index=Number(arg);
+ if(key==='message')return messageMenu(index);
+ if(key==='reply')return replyAction(arg);
+ if(key==='copyReply')return Messages.copy(current().messages[index].a);
+ if(key==='quoteReply')return appendText((String(window.getSelection()||'')||current().messages[index].a).replace(/^/gm,'> ')+'\n');
  if(key==='idea'){useIdea(index);return}
  if(clientAction(key,index,id))return;
  if(key==='tool'){openTool(index);return}

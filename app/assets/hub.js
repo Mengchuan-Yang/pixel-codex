@@ -55,7 +55,7 @@ function preferences(){
 }
 function account(){
  panel('账户','<div class="notice"><div class="avatar">'+icon('user')+'</div><strong>'+esc(state.nickname||accountName())+'</strong><p>'+esc(accountName())+'</p></div>'+
- btn('rename','edit','修改本地昵称')+btn('termux','laptop','打开 Termux')+btn('preferences','settings','设置')+'<p>使用本机 Codex 的登录状态。切换账户请在 Termux 中操作。</p>');
+ btn('usage','wave','上下文与额度')+btn('rename','edit','修改本地昵称')+btn('termux','laptop','打开 Termux')+btn('preferences','settings','设置')+'<p>使用本机 Codex 的登录状态。切换账户请在 Termux 中操作。</p>');
 }
 function rename(){
  panel('修改本地昵称','<form><input placeholder="本地昵称" maxlength="24" required autocomplete="off"><button class="primary">保存</button></form>');
@@ -85,9 +85,9 @@ const attachmentOwner=()=>current()||proj();
 function syncSelection(){
  syncComposer();
  const owner=attachmentOwner();
- $('#context').innerHTML=(owner.plan?btn('plan','','Plan mode ×','chip'):'')+
+ $('#context').innerHTML=(owner.running||owner.queue?.length?btn('taskOptions','wave',owner.running?'追加 / 排队':'队列 '+owner.queue.length,'chip'):'')+(owner.plan?btn('plan','','Plan mode ×','chip'):'')+
   (owner.plugin?btn('clearSkill','',esc(owner.plugin)+' ×','chip'):'')+
-  (owner.attachment?btn('preview','file',cut(owner.attachment.name),'chip'):'');
+  (owner.files?.length?btn('preview','file',cut(owner.files.length+' 个附件 · '+owner.files[0].name),'chip'):'');
 }
 function fitMenu(){
  if(!body.classList.contains('attaching'))return;
@@ -106,9 +106,9 @@ function hideMenu(){
 function attachments(){
  if(hideMenu())return;
  input.blur();const owner=attachmentOwner();
- const items=[['camera','Camera'],['photos','Upload photo'],['file','Upload file'],['plan','Plan mode']];
+ const items=[['camera','拍照预览'],['photos','图片 · 直接发送'],['file','图片或文本 · 直接发送'],['group','本机引用 · 视频、云相册、文件夹'],['plan','Plan mode']];
  $('#attach').innerHTML='<div id="attachList" role="group" aria-label="附件与工具">'+
-  items.map(([a,label])=>btn(a,a,label+(a==='plan'&&owner.plan?icon('check'):''),'option')).join('')+
+  items.map(([a,label])=>btn(a,a==='group'?'folder':a,label+(a==='plan'&&owner.plan?icon('check'):''),'option')).join('')+
   '<hr><div class="pluginTitle">Skills</div><div id="skills">正在读取…</div></div><div id="rail"><b></b></div>';
  fillSkills(proj(),owner);
  body.classList.add('attaching');$('#composer button').ariaExpanded='true';

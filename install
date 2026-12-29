@@ -7,7 +7,7 @@ mode=${1:-release}
 state="$HOME/.local/share/pixel-codex"
 case "$mode" in
   release) apk=app/build/PixelCodex.apk; pkg=local.pixelagent.codex;;
-  qa) apk=app/build/qa/build/PixelCodex.apk; pkg=local.pixelagent.codexqa;;
+  qa) apk=app/build/qa/build/PixelCodex.apk; pkg=local.pixelagent.codexqa200;;
   *) exit 2;;
 esac
 test -s "$apk"

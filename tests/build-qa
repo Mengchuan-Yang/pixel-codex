@@ -5,9 +5,9 @@ t=app/build/qa
 mkdir -p "$t"
 cp -R app/assets app/res "$t/"
 cp tests/Check.java "$t/"
-sed 's/local.pixelagent.codex/local.pixelagent.codexqa/g;s/android:label="Pixel Codex"/android:label="Pixel Codex QA"/;s|<application |<instrumentation android:name=".Check" android:targetPackage="local.pixelagent.codexqa"/><application |' app/AndroidManifest.xml > "$t/AndroidManifest.xml"
+sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g;s/android:label="Pixel Codex"/android:label="Pixel Codex QA"/;s|<application |<instrumentation android:name=".Check" android:targetPackage="local.pixelagent.codexqa200"/><application |' app/AndroidManifest.xml > "$t/AndroidManifest.xml"
 for f in app/*.java; do
-  sed 's/local.pixelagent.codex/local.pixelagent.codexqa/g' "$f" > "$t/$(basename "$f")"
+  sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g' "$f" > "$t/$(basename "$f")"
 done
-sed 's|pixelagent/codex/|pixelagent/codexqa/|' app/build.sh > "$t/build.sh"
+sed 's|pixelagent/codex/|pixelagent/codexqa200/|' app/build.sh > "$t/build.sh"
 PIXEL_SIGNING_DIR="$PWD/$t/build/signing" sh "$t/build.sh"

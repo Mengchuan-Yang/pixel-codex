@@ -59,7 +59,7 @@ async def main():
         raise ValueError('invalid pairing')
     workspace = Workspace(ROOT)
     server = await asyncio.start_server(lambda r, w: handle(r, w, key, workspace),
-        '127.0.0.1', PORT, ssl=ctx, ssl_handshake_timeout=5, limit=5 << 20)
+        '127.0.0.1', PORT, ssl=ctx, ssl_handshake_timeout=5, limit=14 << 20)
     lock.seek(0)
     lock.truncate()
     lock.write(str(os.getpid())+'\n')

@@ -1,4 +1,4 @@
-package local.pixelagent.codexqa;
+package local.pixelagent.codexqa200;
 
 import android.app.Instrumentation;
 import android.content.Intent;
@@ -55,7 +55,10 @@ public class Check extends Instrumentation {
             else if ("reopen".equals(part)) reopen();
             else {
                 openTestThread();
-                if ("names".equals(part)) names();
+                if ("reference".equals(part)) referenceTest();
+                else if ("flow".equals(part)) flowTest();
+                else if ("workbench".equals(part)) workbench();
+                else if ("names".equals(part)) names();
                 else if ("preview".equals(part)) preview();
                 else if ("prepare".equals(part)) prepare();
                 else {
@@ -190,6 +193,88 @@ public class Check extends Instrumentation {
         check("reply routed to first chat","proj().chats.find(c=>c.id===original).messages.slice(before).some(m=>m.a.includes('PIXEL_ANDROID_07')&&m.status==='completed')",75000);
         check("usage and runtime match selection","proj().chats.find(c=>c.id===original).messages.slice(before).some(m=>m.runtime?.used?.includes(state.model)&&m.runtime?.contextModel===state.model&&m.runtime?.effort===state.effort)",5000);
         check("draft still intact","input.value==='keep my draft'&&!flow.innerText.includes('PIXEL_ANDROID_07')",500);
+    }
+
+    android.view.accessibility.AccessibilityNodeInfo findNode(android.view.accessibility.AccessibilityNodeInfo n,String text){
+        if(n==null || !"local.pixelagent.photolink".contentEquals(String.valueOf(n.getPackageName())))return null;
+        if(text.equals("input") ? "android.widget.EditText".contentEquals(n.getClassName()) : text.equals(String.valueOf(n.getText())))return n;
+        for(int j=0;j<n.getChildCount();j++){
+            android.view.accessibility.AccessibilityNodeInfo child=findNode(n.getChild(j),text);
+            if(child!=null)return child;
+        }
+        return null;
+    }
+    void referenceButton(String label) throws Exception {
+        for(int j=0;j<35;j++){
+            SystemClock.sleep(180);
+            android.view.accessibility.AccessibilityNodeInfo n=findNode(getUiAutomation().getRootInActiveWindow(),label);
+            if(n==null)continue;
+            if(label.equals("input")){
+                Bundle val=new Bundle();val.putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,cwd+"/qa.txt");
+                if(n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,val))return;
+            }else if(n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return;
+        }
+        throw new AssertionError("missing reference control "+label);
+    }
+    void referenceTest() throws Exception {
+        js("fresh();choose('group')");
+        referenceButton("粘贴完整路径");
+        referenceButton("input");
+        referenceButton("加入列表");
+        referenceButton("确认并返回 Pixel Codex");
+        check("real PX group returned without sending","current().files?.length===1&&/^PX-[0-9a-f]{16}$/.test(current().files[0].px)&&!current().remote",12000);
+        js("dispatchAction('dropFile:0');closePanel();go(null)");
+    }
+
+    void flowTest() throws Exception {
+        js("closePanel();fresh();proj().readonly=true;state.model=null;state.effort=null;input.value='仅用于只读验收，勿调用工具。简单描述雨后的城市，限三句话。';input.oninput();send()");
+        check("accepted first test task","current()?.running&&current().turn",25000);
+        js("window.first=current().turn;input.value='请把回答改为只写 FLOW_OK。';input.oninput();submitExtra('steer')");
+        check("steer accepted","!current().steering&&!input.value",7000);
+        js("input.value='另一次只读验收，不调用工具，仅回复 QUEUE_OK';input.oninput();submitExtra('enqueue')");
+        check("one waiting turn","current().queue?.length===1",800);
+        check("native monitor tracking","!!current().dispatchId",1000);
+        if(!getTargetContext().getSharedPreferences("watch",0).contains(js("current().dispatchId").replace("\"","")))
+            throw new AssertionError("native task registration");
+        log.append("\nPASS native task registration");
+        js("window.taskOwner=current();go(null)");
+        check("new turn submitted exactly once","taskOwner.turn!==first&&taskOwner.queue.length===0",95000);
+        check("completed outside thread","!taskOwner.running&&taskOwner.messages.some(m=>m.a.includes('QUEUE_OK')&&m.status==='completed')",95000);
+        js("go(taskOwner.id);loadCurrent(true)");
+        check("two distinct turns","!current().loading&&current().messages.filter(m=>m.status==='completed').length===2",10000);
+        js("activity()");
+        check("task history on device","$('#tasksList').textContent.includes('已完成')",8000);
+        SystemClock.sleep(5100);
+        boolean complete=false;
+        for(android.service.notification.StatusBarNotification item:getTargetContext().getSystemService(android.app.NotificationManager.class).getActiveNotifications()){
+            if(item.getTag()!=null && item.getTag().equals(js("taskOwner.dispatchId").replace("\"","")))complete=true;
+        }
+        if(!complete)throw new AssertionError("completion notification");
+        log.append("\nPASS per-task notification");
+    }
+
+    void workbench() throws Exception {
+        check("context from local rollout","percent(current().usage)>0&&$('#meter').innerText.includes('%')",4000);
+        js("usagePanel()");
+        check("account limits","$('#quota progress')&&$('#quota').innerText.includes('Token')",42000);
+        js("closePanel();window.testHtml=markdown('|a|b|\\n|---|---|\\n|1|2|\\n\\n[link](https://example.org)\\n\\n```js\\nconst n=2;\\n```\\n\\n<img src=x>\\n\\n$x^2$');flow.innerHTML='<div class=\"reply rich\">'+testHtml+'</div>';typeset()");
+        check("offline table link syntax math + HTML escaped","flow.querySelector('table')&&flow.querySelector('[data-url]')&&flow.querySelector('.hljs-keyword')&&flow.querySelector('.katex')&&!flow.querySelector('img')",3000);
+        js("render(false);search();$('#searchScope').value=String(state.pid);$('#needle').value='PIXEL_LINK_73';fullSearch()");
+        check("search includes session on disk","hits.some(h=>h.turn)",10000);
+        js("dispatchAction('hit:'+hits.findIndex(h=>h.turn))");
+        check("search opens exact turn","!!flow.querySelector('.located')",3000);
+        js("messageMenu(0);replyAction('star');search();fullSearch('stars')");
+        check("starred turn","hits.length>0",2000);
+        js("closePanel();activity()");
+        check("task ledger","$('#tasksList')&&!$('#tasksList').innerText.includes('正在读取')&&!$('#tasksList').innerText.includes('离线')",5000);
+        js("closePanel();addFiles(current(),[{px:'PX-0000000000000001',name:'A'},{px:'PX-0000000000000002',name:'B'}]);dispatchAction('upFile:1');closePanel();location.reload()");
+        SystemClock.sleep(700);
+        check("ordered reference draft restored","window.reconnect&&service&&current()?.loaded&&current().files[0].name==='B'",16000);
+        js("preview();dispatchAction('dropFile:1');dispatchAction('dropFile:0');results()");
+        check("results access","$('#outPath')&&current().files.length===0",1000);
+        js("closePanel();openLocal('./qa.txt')");
+        check("verified local output","!!$('#sheet [data-a^=openOut]')",4000);
+        js("closePanel();go(null)");
     }
 
     void gestures() throws Exception {

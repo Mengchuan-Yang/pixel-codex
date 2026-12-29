@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self' 'unsafe-inline';script-src 'self';img-src 'self' data:">
-<title>Pixel Codex</title><link rel="stylesheet" href="ui.css"></head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self' 'unsafe-inline';script-src 'self';font-src 'self';img-src 'self' data:">
+<title>Pixel Codex</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="vendor/katex.min.css"><link rel="stylesheet" href="work.css"></head>
 <body>
 <main id="app">
 <div id="catalog"></div>
@@ -14,8 +14,8 @@
 <button id="jump" class="circle" data-a="end" aria-label="回到底部"></button>
 </section>
 <footer>
-<button id="connection" data-a="connection" hidden></button><button id="workdir" data-a="workspaces" aria-haspopup="dialog"></button>
-<div id="context"></div>
+<button id="connection" data-a="connection" hidden></button><div class="composerInfo"><button id="workdir" data-a="workspaces" aria-haspopup="dialog"></button>
+<button id="meter" data-a="usage" aria-label="上下文与额度">用量</button></div><div id="context"></div>
 <div id="composer">
 <textarea id="input" rows="1" placeholder="Ask Codex" aria-label="输入消息"></textarea>
 <div id="composerBar">
@@ -33,4 +33,4 @@
 <aside aria-label="侧栏"></aside>
 <div id="sheet" role="dialog" aria-modal="true"></div>
 <div id="toast" role="status"></div>
-<script src="hub.js"></script><script src="client.js"></script><script src="suggestions.js"></script><script src="ui.js"></script></body></html>
+<script src="vendor/markdown-it.min.js"></script><script src="vendor/highlight.min.js"></script><script src="vendor/katex.min.js"></script><script src="vendor/auto-render.min.js"></script><script src="usage.js"></script><script src="history.js"></script><script src="tasks.js"></script><script src="files.js"></script><script src="reading.js"></script><script src="hub.js"></script><script src="client.js"></script><script src="suggestions.js"></script><script src="ui.js"></script></body></html>

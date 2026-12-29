@@ -1,0 +1,96 @@
+from pathlib import Path
+from unittest.mock import AsyncMock
+import base64
+import json
+import test_workspace as base
+from files import output
+from journal import Journal
+from usage import usage, account
+
+
+class Workbench(base.unittest.IsolatedAsyncioTestCase):
+    setUp=base.TestWorkspace.setUp
+
+    async def test_restart_is_unknown_and_no_replay(self):
+        await self.w.request(self.msg)
+        token=self.msg['nonce']
+        self.assertEqual(self.w.monitor(token)['status'],'inProgress')
+        Journal(self.w.db)
+        self.assertEqual(self.w.monitor(token)['status'],'unknown')
+        self.assertEqual(len(await self.w.request(dict(op='tasks',cwd=self.other))),0)
+
+    async def test_monitor_tracks_approval_and_completion(self):
+        await self.w.request(self.msg)
+        token=self.msg['nonce']
+        self.w.notice(dict(id=3,method='item/commandExecution/requestApproval',
+                           params=dict(threadId='first',turnId='turn-1',command='pwd')))
+        self.assertEqual(self.w.monitor(token)['status'],'approval')
+        self.w.notice(dict(method='turn/completed',params=dict(threadId='first',turn=dict(id='turn-1',status='completed'))))
+        self.assertEqual(self.w.monitor(token)['status'],'completed')
+
+    async def test_steer_checks_turn_and_replay(self):
+        await self.w.request(self.msg)
+        self.w.rpc.call=AsyncMock(return_value={'turnId':'turn-1'})
+        msg=dict(op='steer',remote='first',turn='turn-1',text='extra',cwd=self.cwd,nonce='b'*32)
+        with self.assertRaises(base.Error):
+            await self.w.request(dict(msg,turn='bad'))
+        await self.w.request(msg)
+        self.assertEqual(self.w.rpc.call.call_args.args[1]['expectedTurnId'],'turn-1')
+        with self.assertRaises(base.Error):
+            await self.w.request(msg)
+        self.assertEqual(self.w.rpc.call.await_count,1)
+
+    async def test_queued_guard(self):
+        self.w.rpc.call=AsyncMock(side_effect=[
+            dict(thread=dict(id='first',cwd=self.cwd,status={'type':'idle'})),
+            dict(data=[dict(id='other',status='completed')])])
+        with self.assertRaises(base.Error):
+            await self.w.request(dict(self.msg,remote='first',after='previous'))
+        self.assertEqual(self.w.rpc.call.await_count,2)
+
+    def test_output_and_escape(self):
+        root=Path(self.cwd)
+        (root/'a.pdf').write_bytes(b'123')
+        self.assertEqual(output(self.cwd,'a.pdf',1)['data'],base64.b64encode(b'23').decode())
+        (root/'link.pdf').symlink_to(root/'a.pdf')
+        for name in ('../a.pdf','.private/info.md','link.pdf','/etc/passwd','a.key'):
+            with self.assertRaises((base.Error,OSError)):
+                output(self.cwd,name,0)
+
+    def test_multi(self):
+        image=dict(name='a',data='YQ==',mime='image/png')
+        px='PX-'+'1'*16
+        items=self.w.inputs(dict(text='hi',attachments=[image,dict(px=px),image]),self.cwd)
+        self.assertIn(px,items[0]['text'])
+        self.assertEqual(len(items),3)
+        with self.assertRaises(base.Error):
+            self.w.inputs(dict(text='hi',attachments=[dict(px='invalid')]),self.cwd)
+
+    async def test_fulltext_filtered(self):
+        self.w.rpc.call=AsyncMock(side_effect=[
+            dict(thread=dict(id='first',cwd=self.cwd)),dict(data=[
+                dict(id='abc',status='completed',startedAt=100,
+                     items=[dict(type='agentMessage',text='报告.PDF'),dict(type='commandExecution',command='secret')])],nextCursor='more')])
+        result=await self.w.request(dict(op='find',remote='first',cwd=self.cwd,q='报告',kind='doc',cursor='old'))
+        self.assertEqual(result['hits'][0]['turn'],'abc')
+        self.assertNotIn('secret',str(result))
+        self.assertEqual(result['cursor'],'more')
+
+    async def test_account_subset(self):
+        self.w.rpc.call=AsyncMock(side_effect=[dict(accountId='secret',rateLimits=dict(primary=dict(usedPercent=10))),
+                                             dict(summary=dict(lifetimeTokens=42))])
+        result=await account(self.w.rpc)
+        self.assertNotIn('secret',str(result))
+        self.assertEqual(result['lifetime'],42)
+        self.assertEqual(result['limits'][0]['windows'][0]['usedPercent'],10)
+
+    def test_context(self):
+        d=Path.home()/'.codex/sessions';d.mkdir(parents=True)
+        f=d/'a-first.jsonl'
+        f.write_text(json.dumps(dict(type='event_msg',payload=dict(type='token_count',info=dict(
+            model_context_window=300,last_token_usage=dict(total_tokens=100)))))+'\n')
+        self.assertEqual(usage(f,'first')['context'],100)
+        self.assertEqual(usage(f,'wrong'),{})
+        with f.open('a') as dst:
+            dst.write('{"type":"compacted","payload":{}}\n')
+        self.assertNotIn('context',usage(f,'first'))
