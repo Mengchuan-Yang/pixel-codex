@@ -1,8 +1,15 @@
 # Pixel Codex
 
-Pixel Codex 是 Android 上的个人 Codex 工作台。1.0.1 已在 Pixel 9 Pro XL 上用真实账号环境、独立测试目录和签名 APK 验证。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
+Pixel Codex 是 Android 上的个人 Codex 工作台。1.1.0 已在 Pixel 9 Pro XL 上用真实账号环境、独立测试目录和签名 APK 验证。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
+
+## 聊天框快捷操作
+
+- 输入框上方的项目名对应本次发送的工作目录。轻点查看目录并切换项目。切换后进入目标项目首页，原会话、草稿和待发附件不会带到其他项目。
+- 输入框右下角显示下一次发送的模型与推理强度，例如 **6.3 Astra High**。点模型名换模型，点 **High** 单独改强度。重新选同一模型保留强度。选其他模型时保留兼容档位，不兼容时使用目标模型公布的默认强度。「跟随 Codex」根据本机 Codex 配置及模型列表解析，界面显示具体值。打开菜单和发送前均刷新可用组合。不可用时保留草稿，重新选择后发送。
+- 模型设置由所有项目共用，选择后立即保存，正在执行的任务不受影响。回复下方按轮次显示 Codex 本机记录。「用量记录」中的模型来自该轮 token_usage_record，强度来自同一轮 turn_context。仅有执行配置时显示「本轮配置」。出现差异时标出请求值，无法核实的字段会明确注明。点模型名还可查看本对话上次提交的参数。单独发送 `/model` 且没有附件时只打开本地面板。
+- 加号旁的锁或盾牌表示只读或允许写入项目。点它可以管理权限。Plan mode 开启期间本轮只读。
 
 ## 开始使用
 

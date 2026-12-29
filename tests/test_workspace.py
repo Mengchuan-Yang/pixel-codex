@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 from pathlib import Path
 import sys
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'bridge'))
-from workspace import Error, Workspace, project, present
+from workspace import Error, Workspace, project, present, turn_details
 
 
 class Server:
@@ -23,6 +24,12 @@ class Server:
 
     async def call(self, name, p):
         self.calls.append((name,p))
+        if name == 'model/list':
+            return dict(data=[dict(model='test', displayName='Test', hidden=False, isDefault=True,
+                    supportedReasoningEfforts=[dict(reasoningEffort=v) for v in ('high','max')],
+                    defaultReasoningEffort='high'), dict(hidden=True)])
+        if name == 'config/read':
+            return dict(config={})
         if name == 'turn/start':
             await asyncio.sleep(.01)
             return {'turn':{'id':'turn-1'}}
@@ -70,6 +77,34 @@ class TestWorkspace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((recovered['remote'],recovered['turn']),('first','turn-1'))
         with self.assertRaises(Error):
             await self.w.request(dict(self.msg,remote='first',nonce='b'*32))
+
+    async def test_composer_parameters(self):
+        self.w.models = {'test': {'efforts': ['high', 'max']}}
+        with self.assertRaises(Error):
+            await self.w.request(dict(self.msg, model='test', effort='invalid'))
+        self.assertFalse(any(op.startswith(('thread/', 'turn/')) for op,_ in self.w.rpc.calls))
+        with self.assertRaises(Error):
+            await self.w.request(dict(self.msg, model='test', effort='max', following=True))
+        await self.w.request(dict(self.msg, remote='first', model='test', effort='max'))
+        resume, turn = self.w.rpc.calls[-2:]
+        self.assertEqual((resume[0], resume[1]['cwd'], resume[1]['model']),
+                         ('thread/resume', self.cwd, 'test'))
+        self.assertEqual((turn[0], turn[1]['model'], turn[1]['effort']),
+                         ('turn/start', 'test', 'max'))
+
+    def test_runtime_by_turn(self):
+        folder = Path.home()/'.codex/sessions'
+        folder.mkdir(parents=True)
+        f = folder/'rollout-first.jsonl'
+        f.write_text('\n'.join(json.dumps(dict(type=t, payload=dict(turn_id=i, thread_id=k, model=m,
+                    effort='max', secret='excluded'))) for t,i,k,m in [
+                        ('turn_context','one','first','test'),
+                        ('token_usage_record','one','other','bad'),
+                        ('token_usage_record','one','first','real'),
+                        ('turn_context','two','first','different')]))
+        self.assertEqual(turn_details(f,'first',{'one'}),{'one':dict(contextModel='test',used=['real'],effort='max')})
+        self.assertEqual(turn_details(f,'second',{'one'}),{})
+        self.assertEqual(turn_details(f,'first',{'missing'}),{})
 
     async def test_plan_is_read_only(self):
         await self.w.request(dict(self.msg,plan=True))

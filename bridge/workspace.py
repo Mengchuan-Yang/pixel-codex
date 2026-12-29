@@ -1,5 +1,6 @@
 """Typed operations for the phone. Never forward an arbitrary RPC method."""
 import asyncio
+import json
 import base64
 import re
 import secrets
@@ -66,6 +67,48 @@ def present(turn):
                 status=turn['status'], steps=steps, error=msg[:500])
 
 
+def turn_details(path, tid, ids, limit=8 << 20):
+    """Read only matching local runtime metadata. Never return transcript payloads."""
+    rows = {}
+    if not path or not ids:
+        return rows
+    try:
+        file = Path(path).resolve(strict=True)
+        if not (file.is_relative_to(Path.home()/'.codex/sessions') and file.is_file()
+                and file.name.endswith('-'+tid+'.jsonl')):
+            return rows
+        with file.open('rb') as src:
+            start = max(0, src.seek(0, 2) - limit)
+            src.seek(start)
+            lines = src.read(limit).splitlines()
+        for line in lines[bool(start):]:
+            if not (b'"turn_context"' in line or b'"token_usage_record"' in line):
+                continue
+            try:
+                obj = json.loads(line)
+            except (ValueError, UnicodeError):
+                continue
+            if not isinstance(obj, dict) or not isinstance(obj.get('payload'), dict):
+                continue
+            d = obj['payload']
+            key = d.get('turn_id')
+            model = d.get('model')
+            if not isinstance(key, str) or key not in ids or not isinstance(model, str) or not model:
+                continue
+            if obj.get('type') == 'turn_context':
+                row = rows.setdefault(key, {})
+                row['contextModel'] = model
+                if isinstance(d.get('effort'), str):
+                    row['effort'] = d['effort']
+            elif obj.get('type') == 'token_usage_record' and d.get('thread_id') == tid:
+                used = rows.setdefault(key, {}).setdefault('used', [])
+                if model not in used:
+                    used.append(model)
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return rows
+
+
 class Workspace:
     def __init__(self, root):
         self.root = root
@@ -124,6 +167,8 @@ class Workspace:
             return
         if method == 'turn/started':
             run['id'] = turn['id']
+        elif method == 'model/rerouted' and p.get('toModel'):
+            run['rerouted'] = p['toModel']
         elif method == 'item/agentMessage/delta':
             key = p['itemId']
             run['parts'][key] = run['parts'].get(key, '') + p['delta']
@@ -156,19 +201,45 @@ class Workspace:
 
     def snapshot(self, tid):
         r = self.runs[tid]
-        return dict(id=r['id'], remote=tid, q=r['q'], a='\n\n'.join(r['parts'].values()),
+        if not r.get('runtime') or r['status'] != 'inProgress':
+            details = turn_details(r.get('path'), tid, {r['id']}, 524288 if r['status']=='inProgress' else 8 << 20)
+            r.setdefault('runtime', {}).update(details.get(r['id'], {}))
+        if r.get('rerouted'):
+            r['runtime']['rerouted'] = r['rerouted']
+        return dict(id=r['id'], remote=tid, runtime=r['runtime'], q=r['q'], a='\n\n'.join(r['parts'].values()),
                     status=r['status'], steps=list(r['steps'].values()), error=r.get('error', ''),
                     approval=next((v for t, _, v in self.approvals.values() if t == tid), None))
 
+    async def catalog(self):
+        rows, seen = {}, set()
+        cursor = None
+        while True:
+            page = await self.rpc.call('model/list', dict(cursor=cursor, includeHidden=False))
+            for m in page['data']:
+                if m['hidden']:
+                    continue
+                efforts = [e['reasoningEffort'] for e in m['supportedReasoningEfforts']]
+                default = m.get('defaultReasoningEffort')
+                rows[m['model']] = dict(name=m['model'], label=m['displayName'], efforts=efforts,
+                    defaultEffort=default if default in efforts else None, default=m['isDefault'])
+            cursor = page.get('nextCursor')
+            if not cursor:
+                break
+            if cursor in seen:
+                raise Error('模型列表分页异常，请重新连接')
+            seen.add(cursor)
+        config = (await self.rpc.call('config/read', {'excludeOrigins': True}))['config']
+        name = config.get('model') or next((k for k, v in rows.items() if v['default']), None)
+        effort = config.get('model_reasoning_effort') or rows.get(name, {}).get('defaultEffort')
+        self.models = rows
+        return dict(models=list(rows.values()), followModel=name, followEffort=effort)
+
     async def hello(self):
-        account, models = await asyncio.gather(
-            self.rpc.call('account/read', {'refreshToken': False}), self.rpc.call('model/list', {}))
+        account, catalog = await asyncio.gather(
+            self.rpc.call('account/read', {'refreshToken': False}), self.catalog())
         a = account.get('account') or {}
-        self.models = {m['model']: dict(name=m['model'], label=m['displayName'],
-                       efforts=[e['reasoningEffort'] for e in m['supportedReasoningEfforts']],
-                       default=m['isDefault']) for m in models['data'] if not m['hidden']}
         return dict(version=self.rpc.version, account=a.get('type'), plan=a.get('planType'),
-                    models=list(self.models.values()), active=[
+                    **catalog, active=[
                         dict(remote=t, cwd=r['cwd']) for t, r in self.runs.items() if r['status']=='inProgress'])
 
     async def check_thread(self, tid, cwd):
@@ -184,6 +255,8 @@ class Workspace:
         if op == 'project':
             return dict(cwd=project(d['cwd'], d.get('create') is True))
         await self.rpc.connect()
+        if op == 'catalog':
+            return await self.catalog()
         if op == 'hello':
             return await self.hello()
         if op == 'recover':
@@ -205,7 +278,14 @@ class Workspace:
             thread = await self.check_thread(tid, cwd)
             page = await self.rpc.call('thread/turns/list', dict(threadId=tid, limit=16,
                         cursor=d.get('cursor'), itemsView='full', sortDirection='desc'))
-            return dict(messages=[present(t) for t in reversed(page['data'])],
+            messages = [present(t) for t in reversed(page['data'])]
+            details = await asyncio.to_thread(turn_details, thread.get('path'), tid, {m['id'] for m in messages})
+            for message in messages:
+                message['runtime'] = details.get(message['id'], {})
+                run = self.runs.get(tid)
+                if run and run['id'] == message['id']:
+                    message['runtime'] = {**run.get('runtime', {}), **message['runtime']}
+            return dict(messages=messages,
                         cursor=page['nextCursor'], **summary(thread))
         if op == 'send':
             return await self.send(d, tid, cwd)
@@ -266,8 +346,14 @@ class Workspace:
             raise Error('当前对话仍在执行')
         inputs = self.inputs(d, cwd)
         model, effort = d.get('model'), d.get('effort')
-        if model and (model not in self.models or effort and effort not in self.models[model]['efforts']):
-            raise Error('请重新选择模型和推理强度')
+        if model or effort:
+            catalog = await self.catalog()
+            choices = self.models.get(model)
+            if not choices or (effort and effort not in choices['efforts']) or (
+                    d.get('following') and (model, effort) != (catalog['followModel'], catalog['followEffort'])):
+                raise Error('模型或强度已变化，请重新选择后发送')
+        if tid and (tid in self.starting or self.runs.get(tid, {}).get('status') == 'inProgress'):
+            raise Error('当前对话仍在执行')
         try:
             self.db.execute('INSERT INTO sent VALUES(?,?,NULL)', (nonce, tid))
         except sqlite3.IntegrityError:
@@ -295,7 +381,7 @@ class Workspace:
                 raise Error('会话或工作目录发生变化，已停止提交')
             tid = thread['id']
             self.db.execute('UPDATE sent SET thread=? WHERE nonce=?', (tid, nonce))
-            run = self.runs[tid] = dict(id='', cwd=cwd, parts={}, steps={}, q=d['text'], status='inProgress')
+            run = self.runs[tid] = dict(id='', cwd=cwd, path=thread.get('path'), parts={}, steps={}, q=d['text'], status='inProgress')
             options = dict(threadId=tid, input=inputs, clientUserMessageId=nonce,
                            approvalPolicy='on-request', approvalsReviewer='user',
                            sandboxPolicy=dict(type='readOnly', networkAccess=False) if readonly else
@@ -308,7 +394,7 @@ class Workspace:
             result = await self.rpc.call('turn/start', options)
             run['id'] = result['turn']['id']
             self.db.execute('UPDATE sent SET turn=? WHERE nonce=?', (run['id'], nonce))
-            return dict(remote=tid, turn=run['id'], created=thread['createdAt'], model=response['model'])
+            return dict(remote=tid, turn=run['id'], created=thread['createdAt'])
         except BaseException:
             if run:
                 run.update(status='failed', error='发送状态未知，请先核对历史记录')

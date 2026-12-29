@@ -2,6 +2,8 @@
 const $=s=>document.querySelector(s), body=document.body, input=$('#input'),
   flow=$('#flow'), sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
 const paths={
+ lock:'M5 10H19V21H5ZM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+ shield:'M12 2L3.5 5.5V11Q4 18 12 22Q20 18 20.5 11V5.5ZM8 12l3 3 5-6',
  camera:'M3 8Q3 6 5 6H7L9 3H15L17 6H19Q21 6 21 8V18Q21 20 19 20H5Q3 20 3 18ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
  photos:'M8 7l4-1 3 1 2 12-12 2L3 9Z M9 6l1-4 12 2-2 12-3-1M5 17l4-5 7 5M12 10l.2 0',
  file:'M6 3H14L20 9V19Q20 21 18 21H6Q4 21 4 19V5Q4 3 6 3ZM14 3V8Q14 9 16 9H20',
@@ -153,7 +155,7 @@ function render(animate=true){
  body.classList.toggle('hub',!!state.hub);navBar();
  if(state.hub)setupHub();else $('#hub').innerHTML='';
  body.classList.toggle('home',home);body.classList.toggle('browse',!!state.browse);
- input.placeholder=state.browse?'Ask Codex · '+proj().name:'Ask Codex';
+ input.placeholder='Ask Codex';
  if(state.browse&&!state.hub)displayProjects();else $('#catalog').innerHTML='';
  $('#project').innerHTML=home&&state.pid===0?'':cut(proj().name)+icon('chev');
  let right=$('#right');right.innerHTML=icon('wave');right.dataset.a='voice';right.ariaLabel='语音模式';
@@ -275,7 +277,7 @@ const actions={
  hub:showHub,preferences,account,rename,focusTools:()=>$('#query').focus(),hubVoice:()=>choose('voice',true),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 1.0.1 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 1.1.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('projects','folder',cut(proj().name))+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),

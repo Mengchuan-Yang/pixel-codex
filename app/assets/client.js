@@ -28,6 +28,7 @@ function accountName(){
  return service.account?([service.account,service.plan].filter(Boolean).join(' · ')):'请在 Termux 登录 Codex';
 }
 function connectionLabel(){
+ syncComposer();
  const b=$('#connection');
  b.hidden=!!service;
  b.textContent=connecting?'正在连接本机 Codex…':'本机服务离线 · 点按重连';
@@ -115,9 +116,10 @@ function bind(p,c,ack){
   p.chats.splice(p.chats.indexOf(dup),1);
   if(proj()===p&&state.tid===dup.id)state.tid=c.id;
  }
- c.remote=ack.remote;c.turn=ack.turn;c.model=ack.model||c.model;
+ c.remote=ack.remote;c.turn=ack.turn;delete c.model;
  c.created=ack.created||c.created;c.running=true;c.sending=false;
  const pending=c.pending;
+ c.submitted={turn:ack.turn,model:pending.model,effort:pending.effort};
  if(c.draft===pending.text)c.draft='';
  delete c.pending;delete c.attachment;
  updateMessage(c,{id:c.turn,q:pending.text,a:'',status:'inProgress',steps:[]});
@@ -137,7 +139,12 @@ async function recover(p,c){
 
 async function send(){
  const text=input.value.trim();if(!text)return;
+ if(text==='/model'&&!attachmentOwner().attachment){
+  input.value='';input.oninput();models();return;
+ }
  if(!service){connection();return}
+ const {model,effort,invalid}=selection();
+ if(invalid){models();return}
  const p=proj();
  if(!current()){
   state.browse=state.hub=false;
@@ -148,20 +155,20 @@ async function send(){
  const c=current();
  if(c.running||c.sending||c.pending){toast('正在确认上一次发送的状态');return}
  if(c.remote&&(!c.loaded||c.loading)){toast('请先加载并核对历史会话');loadCurrent(true);return}
- c.draft=text;c.pending={nonce:nonce(),text};c.sending=true;
+ c.draft=text;c.pending={nonce:nonce(),text,model:model?.name,effort};c.sending=true;
  if(!c.remote)c.title=Array.from(text).slice(0,36).join('');
  if(!save()){delete c.pending;c.sending=false;return}
  render(false);
  try{
-  const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,nonce:c.pending.nonce,model:state.model,
-    effort:state.effort,readonly:p.readonly===true,plan:c.plan,skill:c.plugin,attachment:c.attachment});
+  const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,nonce:c.pending.nonce,model:c.pending.model,
+    effort:c.pending.effort,following:!state.model,readonly:p.readonly===true,plan:c.plan,skill:c.plugin,attachment:c.attachment});
   c.loaded=true;c.readError='';bind(p,c,ack);
  }catch(e){
   c.sending=false;
   if(!e.uncertain)delete c.pending;
   c.readError=e.error||'发送失败';
   if(current()===c){render(false);toast(c.readError)}
-  save();if(e.uncertain)reconnect();
+  save();if(e.uncertain||e.error?.includes('重新选择'))reconnect();
  }
 }
 async function watch(p,c){
@@ -177,7 +184,7 @@ async function watch(p,c){
    }
    const previous=c.messages.at(-1);
    const changed=!previous||previous.id!==item.id||previous.a!==item.a||previous.status!==item.status||
-    previous.steps?.length!==item.steps.length||c.approval?.token!==item.approval?.token;
+    JSON.stringify(previous.runtime)!==JSON.stringify(item.runtime)||previous.steps?.length!==item.steps.length||c.approval?.token!==item.approval?.token;
    c.approval=item.approval;
    updateMessage(c,item);
    c.running=item.status==='inProgress';
@@ -221,6 +228,7 @@ function transcript(c){
   return '<div class="turn">'+(m.q?'<div class="user">'+esc(m.q)+'</div>':'')+
    (steps.length?'<details><summary>'+steps.length+' 个操作</summary>'+steps.map(x=>'<pre>'+esc(x)+'</pre>').join('')+'</details>':'')+
    '<div class="reply">'+markdown(m.a)+'</div>'+
+   runtimeTag(c,m)+
    (status||m.error?'<div class="meta">'+esc(status)+' '+esc(m.error||'')+'</div>':'')+'</div>';
  }).join('')+(c.sending?'<div class="meta">正在提交…</div>':'')+
  (c.readError?btn('refresh','down',esc(c.readError)+' · 刷新','trace'):!c.messages.length&&!c.sending?'<div class="meta">正在读取会话…</div>':'')+
@@ -276,14 +284,108 @@ function removeProject(){
  if(p.chats.some(c=>c.running||c.pending)){toast('请先等待项目任务结束');return}
  panel('移除「'+p.name+'」？','<p>会清除此项目在客户端的草稿、置顶和推荐偏好。目录和 Codex 历史仍保留在 Termux。</p>'+btn('dismiss','','取消')+btn('unlink','','移除关联'));
 }
-function models(){
+// The composer always describes the next send. Keep any in-flight request separate.
+function selection(){
+ const name=state.model||service?.followModel;
+ const model=service?.models.find(m=>m.name===name);
+ const effort=state.model?(state.effort||model?.defaultEffort):service?.followEffort;
+ const invalid=!!service&&(!model||(effort?!model.efforts.includes(effort):model.efforts.length>0));
+ return {model,effort,invalid};
+}
+function runtimeLabel(item){
+ const r=item.runtime||{}, used=r.used||[];
+ const name=used.length?used.join(' / '):r.rerouted||r.contextModel;
+ const running=item.status==='inProgress';
+ if(!name)return running?'正在核对本轮配置…':'本轮配置未核实';
+ const label=used.length?'用量记录':r.rerouted?'已改用':'本轮配置';
+ const matched=!r.rerouted&&(!used.length||used.every(v=>v===r.contextModel));
+ return label+' · '+name+' · '+(matched&&r.effort?strengthName(r.effort):'强度未核实');
+}
+function runtimeTag(c,m){
+ const req=c.submitted?.turn===m.id?c.submitted:null;
+ const r=m.runtime||{},names=r.used?.length?r.used:[r.rerouted||r.contextModel];
+ const changed=req&&(names.some(n=>n&&n!==req.model)||(r.effort&&r.effort!==req.effort));
+ const detail=changed?'（请求 '+req.model+' '+strengthName(req.effort)+'）':'';
+ return '<div class="runtime'+(changed?' changed':'')+'">'+esc(runtimeLabel(m)+detail)+'</div>';
+}
+function compactModel(label){
+ return label.replace(/^gpt-(?=\d)/i,'').replaceAll('-',' ');
+}
+function strengthName(value){
+ return value?value[0].toUpperCase()+value.slice(1):'默认';
+}
+function syncComposer(){
+ const p=proj(),a=$('#workdir'),b=$('#pickModel'),e=$('#pickEffort'),permission=$('#permission');
+ a.innerHTML=icon('laptop')+cut(p.name)+icon('chev');
+ a.ariaLabel='切换项目，当前为 '+p.name;
+ const locked=p.readonly||attachmentOwner().plan;
+ permission.innerHTML=icon(locked?'lock':'shield');
+ permission.ariaLabel='项目与权限，'+(locked?'本轮只读':'允许写入项目');
+ const {model,effort,invalid}=selection();
+ const label=!service?'未连接':invalid?'重新选择模型':model.label;
+ b.innerHTML=cut(compactModel(label));
+ b.classList.toggle('invalid',invalid);
+ b.ariaLabel='下次发送的模型，'+label;
+ e.hidden=!model||invalid||!effort;
+ e.textContent=strengthName(effort);
+ e.ariaLabel='下次发送的推理强度，'+e.textContent;
+}
+function workspaces(){
+ panel('切换项目','<p>切换后打开目标项目首页，原对话和草稿保留在原项目。</p>'+
+  state.projects.map((p,i)=>btn('workspace:'+i,'','<span>'+esc(p.name)+'<small>'+esc(p.cwd)+'</small></span>'+
+   (state.pid===i?icon('check'):''),'row choice')).join('')+'<hr>'+btn('make','plus','新建项目'));
+}
+let pickerVersion=0,pickerList=[],pickerModel;
+async function models(onlyEffort=false){
  if(!service){connection();return}
- const chosen=service.models.find(m=>m.name===state.model);
- panel('模型与推理强度','<p>将在下次发送时使用</p>'+
-  btn('model:-1',!chosen?'check':'','跟随 Codex')+service.models.map((m,i)=>
-   btn('model:'+i,chosen===m?'check':'',esc(m.label))).join('')+
-  (chosen?'<hr>'+btn('effort:-1',!state.effort?'check':'','默认强度')+
-   chosen.efforts.map((v,i)=>btn('effort:'+i,state.effort===v?'check':'',esc(v))).join(''):''));
+ const version=++pickerVersion;
+ panel('模型与推理强度','<p id="checkingModels">正在核对可用模型…</p>');
+ const marker=$('#checkingModels');
+ try{
+  const data=await rpc('catalog');
+  if(version!==pickerVersion||$('#checkingModels')!==marker||!body.classList.contains('modal'))return;
+  Object.assign(service,data);syncComposer();showModels(onlyEffort);
+ }catch(e){
+  if($('#checkingModels')===marker)marker.textContent=e.error||'模型列表不可用，请重新连接';
+ }
+}
+function showModels(onlyEffort=false){
+ if(!service){connection();return}
+ const {model,effort,invalid}=selection();
+ pickerList=service.models;pickerModel=model;
+ const options=model?'<div class="chosenModel">'+esc(model.label)+'</div><div class="strengths">'+
+  model.efforts.map((v,i)=>'<button data-a="effort:'+i+'" aria-pressed="'+(effort===v)+'">'+esc(strengthName(v))+'</button>').join('')+'</div>':'';
+ const row=(i,label,chosen)=>btn('model:'+i,'',esc(label)+(chosen?icon('check'):''),'row choice');
+ const currentTurn=current()?.pending||current()?.submitted;
+ const latest=current()?.messages.at(-1);
+ const receipt=currentTurn&&currentTurn.model?'<p>'+(current()?.pending?'正在提交':'本对话上次提交')+' · '+
+   esc(currentTurn.model)+' · '+esc(strengthName(currentTurn.effort))+'</p>':'';
+ panel(onlyEffort&&model?'推理强度':'模型与推理强度',
+  '<p>所有项目共用，从下一条消息生效。</p>'+receipt+(latest?'<p>'+esc(runtimeLabel(latest))+'</p>':'')+
+  (invalid?'<p>当前选择已不可用，请重新选择。</p>':'')+options+
+  (onlyEffort&&model?btn('models','code','切换模型'):
+   '<hr>'+row(-1,'跟随 Codex',!state.model)+service.models.map((m,i)=>row(i,m.label,m.name===state.model)).join('')));
+}
+function changeSelection(key,i){
+ if(!service){connection();return}
+ const prev={model:state.model,effort:state.effort};
+ if(key==='model'){
+  const m=service.models.find(v=>v.name===pickerList[i]?.name);
+  if(i!==-1&&!m){models();return}
+  state.model=m?.name;
+  const last=prev.model?prev.effort:service.followEffort;
+  state.effort=m?.efforts.includes(last)?last:m?.defaultEffort;
+ }else{
+  const model=service.models.find(m=>m.name===pickerModel?.name);
+  const value=pickerModel?.efforts[i];
+  if(!model||!value||!model.efforts.includes(value)){models();return}
+  state.model=model.name;
+  state.effort=value;
+ }
+ if(!save()){Object.assign(state,prev);return}
+ syncComposer();
+ if(key==='model'&&state.model)showModels(true);
+ else closePanel();
 }
 async function fillSkills(p,owner){
  const el=$('#skills');
@@ -325,21 +427,21 @@ function clientAction(key,i,id){
  if(key==='decision'){control('approve',i===1,id);return true}
  if(key==='skill'){selectTool('skill',proj().skillNames[i]);return true}
  if(key==='older'||key==='retry'){syncProject(state.projects[i],key==='older');return true}
- if(key==='model'||key==='effort'){
-  if(!service){connection();return true}
-  if(key==='model'){state.model=service.models[i]?.name;delete state.effort}
-  else state.effort=service.models.find(m=>m.name===state.model)?.efforts[i];
-  save();models();return true;
+ if(key==='workspace'){
+  if(i===state.pid)closePanel();
+  else if(state.projects[i]){state.pid=i;go(null)}
+  return true;
  }
+ if(key==='model'||key==='effort'){changeSelection(key,i);return true}
  return false;
 }
 const clientActions={
- connection,manage,models,activity,preview,
+ connection,manage,models,activity,preview,workspaces,strength:()=>models(true),
  history:()=>loadCurrent(true,true),
  notifications:()=>window.PixelDevice.permission()?toast('已允许后台任务通知'):PixelDevice.requestNotifications(),
  termux:()=>PixelDevice.termux(),stop:()=>control('stop'),
  refresh:async()=>{closePanel();await reconnect();toast(service?'已刷新本机项目':offline||'无法连接')},
  clearSkill:()=>selectTool('skill',null),removeFile:()=>{delete attachmentOwner().attachment;syncSelection();closePanel()},
- access:()=>{proj().readonly=!proj().readonly;save();manage()},
+ access:()=>{proj().readonly=!proj().readonly;save();syncComposer();manage()},
  remove:removeProject,unlink:()=>{if(state.pid>1){state.projects.splice(state.pid,1);state.pid=0;go(null)}}
 };

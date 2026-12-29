@@ -31,11 +31,33 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;pa
 .emoji{font-size:34px;width:39px;text-align:center}
 .suggest strong{font-weight:600}
 .sub{color:var(--muted);white-space:nowrap;mask-image:linear-gradient(90deg,black 83%,transparent 100%)}
-#composer{position:relative;display:flex;align-items:flex-end;min-height:52px;border-radius:var(--pill)}
-#composer button{width:52px;height:52px;border-radius:50%}
-#input{resize:none;min-width:0;flex:1;line-height:24px;font-size:16px;margin:14px 0;height:24px;max-height:130px;outline:none;user-select:text}
+body:not(.hub) footer{padding:0 12px 9px}
+#workdir{max-width:100%;padding:0 12px;gap:8px;color:var(--muted);height:46px;margin-bottom:10px;border-radius:22px}
+#workdir svg{width:16px;height:16px}
+#workdir svg:last-child{width:13px;margin-left:2px;stroke-width:2.6}
+.hub #workdir{display:none}
+#composer{position:relative;border-radius:26px;padding:14px 4px 3px}
+#input{display:block;resize:none;min-width:0;width:calc(100% - 24px);line-height:24px;font-size:16px;margin:0 12px 6px;height:24px;max-height:130px;outline:none;user-select:text}
 #input::placeholder{color:var(--dim);opacity:1}
-.home #input:placeholder-shown:not(:focus){text-align:center}
+#composerBar{display:flex;align-items:center}
+#composerBar button{width:44px;height:46px;border-radius:22px}
+#composerBar #permission{width:40px;color:var(--muted)}
+#permission svg{width:20px;height:20px}
+#composerBar :is(#pickModel,#pickEffort){width:auto;font-size:14px;line-height:18px;font-weight:600;white-space:nowrap;padding:0 3px}
+#composerBar #pickModel{min-width:0;flex-shrink:1;margin-left:auto;padding-left:8px}
+#composerBar #pickEffort{padding-right:10px}
+#composerBar #pickEffort[hidden]{display:none}
+#composerBar #pickModel.invalid{color:var(--blue)}
+#sheet .choice{justify-content:space-between;min-height:48px;overflow-wrap:anywhere}
+#sheet .choice span{min-width:0}
+#sheet .choice svg{color:var(--blue);width:20px}
+#sheet .choice small{font-weight:400}
+#sheet .chosenModel{font-weight:600;margin:4px 12px}
+#sheet .strengths{display:flex;flex-wrap:wrap;gap:6px;margin:10px 8px 18px}
+.strengths button{padding:0 14px;border-radius:22px;min-height:42px;background:var(--soft);font-size:14px}
+.strengths [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+@media(max-height:520px){#workdir{height:36px;margin:0}#composer{padding-top:8px}#input{max-height:64px;margin-bottom:0}}
+@media(max-width:360px){#composerBar :is(#pickModel,#pickEffort){font-size:13px}#composerBar #permission{width:34px}}
 #send.active svg{border-radius:50%;background:var(--ink);color:var(--bg);padding:6px;width:36px;height:36px}
 nav{display:flex;justify-content:center;align-items:center;gap:24px;height:58px;padding-top:5px}
 nav button{height:38px;width:62px;border-radius:var(--pill);color:var(--dim)}
@@ -297,3 +319,5 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .approval p{color:var(--dim);margin:8px 0}
 .approval .chip{margin-right:8px;height:42px}
 .approval .chip:last-child{background:var(--ink);color:var(--bg)}
+.runtime{color:var(--dim);font-size:12px;line-height:18px;margin:8px 0 18px;overflow-wrap:anywhere}
+.runtime.changed{color:var(--blue);font-weight:600}

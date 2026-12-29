@@ -54,9 +54,10 @@ public class Check extends Instrumentation {
             if ("reopen".equals(part)) reopen();
             else {
                 openTestThread();
-                if ("prepare".equals(part)) prepare();
+                if ("preview".equals(part)) preview();
+                else if ("prepare".equals(part)) prepare();
                 else {
-                    if ("live".equals(part)) live();
+                    if ("live".equals(part)||"switch".equals(part)) live();
                     gestures();
                 }
             }
@@ -74,20 +75,60 @@ public class Check extends Instrumentation {
         check("light / hub","body.dataset.mode==='light'&&document.querySelectorAll('.tile').length===9",800);
         js("go(null);attachments()");
         check("live skills","document.querySelectorAll('#skills .plugin').length>0",8000);
-        js("hideMenu();models()");
-        check("models","!!document.querySelector('[data-a=\"model:0\"]')",500);
+        js("hideMenu();$('#workdir').click();$('[data-a=\"workspace:1\"]').click()");
+        check("project switch","proj().name==='Pixel Agent'&&$('#workdir').innerText.includes('Pixel Agent')",800);
+        js("$('#pickModel').click()");
+        check("models","!!document.querySelector('[data-a=\"model:0\"]')",4000);
+        check("all model labels from live catalog","service.models.every((m,i)=>sheet.querySelector('[data-a=\"model:'+i+'\"]').innerText===m.label)&&sheet.querySelectorAll('[data-a^=\"model:\"]').length===service.models.length+1",1500);
+        check("all live effort lists and selections","service.models.every((m,i)=>{showModels();dispatchAction('model:'+i);const buttons=[...sheet.querySelectorAll('.strengths button')];return buttons.length===m.efforts.length&&buttons.every((b,j)=>{if(b.innerText!==strengthName(m.efforts[j]))return false;dispatchAction('effort:'+j);return state.model===m.name&&state.effort===m.efforts[j]&&$('#pickModel').innerText===compactModel(m.label)&&$('#pickEffort').innerText===strengthName(m.efforts[j])})})",3500);
+        js("showModels();dispatchAction('model:-1')");
+        check("follow resolves to actual configuration","!state.model&&selection().model?.name===service.followModel&&$('#pickEffort').innerText===strengthName(service.followEffort)",1200);
+        js("window.idx=service.models.findIndex(m=>m.efforts.includes('high')&&m.efforts.includes('max'));dispatchAction('model:'+idx);dispatchAction('effort:'+selection().model.efforts.indexOf('high'));$('#pickEffort').click()");
+        check("strength menu","!!sheet.querySelector('.strengths')",3500);
+        js("dispatchAction('effort:'+selection().model.efforts.indexOf('max'))");
+        check("model + Max","state.model===service.models[idx].name&&$('#pickEffort').textContent==='Max'&&JSON.parse(readState()).effort==='max'",800);
+        js("input.value='/model';input.oninput();$('#send').click()");
+        check("local picker","!input.value&&sheet.querySelector('.strengths [aria-pressed=true]')?.textContent==='Max'&&!current()",800);
+        js("dispatchAction('effort:'+selection().model.efforts.indexOf('high'));location.reload()");
+        SystemClock.sleep(700);
+        check("saved High on reload","window.reconnect&&service&&!connecting&&selection().model&&$('#pickEffort').textContent==='High'&&$('#pickModel').innerText===compactModel(selection().model.label)",16000);
         js("closePanel();go(null);make();$('#projectName').value='QA';$('#projectPath').value="+JSONObject.quote(cwd)+";$('#sheet form').requestSubmit()");
         check("associate existing directory","proj().name==='QA'&&proj().chats.some(c=>c.remote)&&!proj().refreshing",6000);
         js("proj().readonly=true;go(proj().chats.find(c=>c.remote&&c.title.includes('安装验收')).id)");
         check("resume CLI thread","current()?.loaded&&current().messages[0]?.a.includes('PIXEL_LINK_73')",10000);
     }
 
+    void preview() throws Exception {
+        js("fresh();systemMode(true)");
+        SystemClock.sleep(450);
+        int y=Integer.parseInt(js("Math.round((input.getBoundingClientRect().top+10)*devicePixelRatio)"));
+        long t=SystemClock.uptimeMillis();
+        touch(t,0,w.getWidth()/2,y);
+        SystemClock.sleep(90);
+        touch(t,1,w.getWidth()/2,y);
+        check("keyboard","body.classList.contains('ime')",3800);
+        check("controls fit","['#pickModel','#pickEffort','#workdir'].every(q=>$(q).scrollWidth<=$(q).clientWidth&&$(q).offsetHeight>0)&&$('#composer').getBoundingClientRect().bottom<=innerHeight-parseFloat(getComputedStyle(body).getPropertyValue('--bot'))",1200);
+        SystemClock.sleep(6500);
+    }
+
     void live() throws Exception {
+        if ("switch".equals(part)){
+            js("window.prev=state.model;$('#pickModel').click()");
+            check("new catalog","!!sheet.querySelector('.strengths')",3500);
+            js("window.other=service.models.findIndex(m=>m.name!==prev&&m.efforts.includes('medium'));dispatchAction('model:'+other);dispatchAction('effort:'+selection().model.efforts.indexOf('medium'))");
+            check("different model and effort","state.model!==prev&&state.effort==='medium'&&$('#pickModel').innerText===compactModel(selection().model.label)&&$('#pickEffort').innerText==='Medium'",1200);
+        } else {
+            js("$('#pickEffort').click()");
+            check("effort catalog","!!sheet.querySelector('.strengths')",3500);
+            js("dispatchAction('effort:'+selection().model.efforts.indexOf('max'))");
+        }
         js("window.original=current().id;window.before=current().messages.length;input.value='Pixel Codex Android 测试。不要调用任何工具或读取文件，只回复 PIXEL_ANDROID_07。';input.oninput();send()");
         check("turn accepted","current().running||current().messages.slice(before).some(m=>m.a.includes('PIXEL_ANDROID_07'))",30000);
+        check("accepted selected model and effort","current().submitted.model===state.model&&current().submitted.effort===state.effort",2000);
         js("fresh();input.value='keep my draft';input.oninput()");
         check("second chat isolation","!current().remote&&current().draft==='keep my draft'",500);
         check("reply routed to first chat","proj().chats.find(c=>c.id===original).messages.slice(before).some(m=>m.a.includes('PIXEL_ANDROID_07')&&m.status==='completed')",75000);
+        check("usage and runtime match selection","proj().chats.find(c=>c.id===original).messages.slice(before).some(m=>m.runtime?.used?.includes(state.model)&&m.runtime?.contextModel===state.model&&m.runtime?.effort===state.effort)",5000);
         check("draft still intact","input.value==='keep my draft'&&!flow.innerText.includes('PIXEL_ANDROID_07')",500);
     }
 

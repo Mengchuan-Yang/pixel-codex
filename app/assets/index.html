@@ -14,7 +14,17 @@
 <button id="jump" class="circle" data-a="end" aria-label="回到底部"></button>
 </section>
 <footer>
-<button id="connection" data-a="connection" hidden></button><div id="context"></div><div id="composer"><button data-a="plus" aria-label="添加" aria-expanded="false" aria-controls="attach"></button><textarea id="input" rows="1" placeholder="Ask Codex" aria-label="输入消息"></textarea><button id="send" aria-label="语音"></button><div id="attachShade" data-a="hideMenu"></div><div id="attach"></div></div>
+<button id="connection" data-a="connection" hidden></button><button id="workdir" data-a="workspaces" aria-haspopup="dialog"></button>
+<div id="context"></div>
+<div id="composer">
+<textarea id="input" rows="1" placeholder="Ask Codex" aria-label="输入消息"></textarea>
+<div id="composerBar">
+ <button data-a="plus" aria-label="添加" aria-expanded="false" aria-controls="attach"></button>
+ <button id="permission" data-a="manage" aria-haspopup="dialog"></button>
+ <button id="pickModel" data-a="models" aria-haspopup="dialog"></button>
+ <button id="pickEffort" data-a="strength" aria-haspopup="dialog"></button>
+ <button id="send" aria-label="语音"></button>
+</div><div id="attachShade" data-a="hideMenu"></div><div id="attach"></div></div>
 <div id="toolSearch"><button data-a="focusTools" aria-label="搜索功能"></button><input id="query" type="search" autocomplete="off" placeholder="Search" aria-label="搜索功能"><button data-a="hubVoice" aria-label="语音搜索"></button></div>
 <nav></nav>
 </footer>
