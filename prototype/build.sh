@@ -1,0 +1,21 @@
+#!/data/data/com.termux/files/usr/bin/sh
+set -eu
+cd "$(dirname "$0")"
+umask 077
+tools="$HOME/pixel-agent/photo-link/build"
+d="$tools/deps$PREFIX"
+export LD_LIBRARY_PATH="$d/lib:$PREFIX/lib"
+mkdir -p build/classes
+javac -encoding UTF-8 --release 11 -cp "$tools/android.jar" -d build/classes Preview.java
+java -cp "$HOME/pixel-agent/android-bridge/rename/r8.jar" com.android.tools.r8.D8 --lib "$tools/android.jar" --min-api 33 --output build build/classes/local/pixelagent/codexpreview/*.class
+"$d/bin/aapt" package -f -M AndroidManifest.xml -S res -A assets -I "$tools/android.jar" -F build/base.apk
+(cd build && "$d/bin/aapt" add base.apk classes.dex)
+"$d/bin/zipalign" -f 4 build/base.apk build/aligned.apk
+keys="$HOME/pixel-agent/pixel-preview/build"
+mkdir -p "$keys"
+if [ ! -f "$keys/key.p12" ]; then
+  python -c 'import secrets;print(secrets.token_hex(24))' > "$keys/password"
+  keytool -genkeypair -alias preview -keystore "$keys/key.p12" -storepass:file "$keys/password" -keyalg RSA -keysize 3072 -validity 10000 -dname CN=PixelCodexPreview
+fi
+java -jar "$d/share/java/apksigner.jar" sign --ks "$keys/key.p12" --ks-pass file:"$keys/password" --out PixelCodex-preview.apk build/aligned.apk
+java -jar "$d/share/java/apksigner.jar" verify --verbose PixelCodex-preview.apk
