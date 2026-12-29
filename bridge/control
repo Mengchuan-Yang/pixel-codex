@@ -1,0 +1,41 @@
+#!/data/data/com.termux/files/usr/bin/sh
+set -eu
+umask 077
+base="$HOME/.local/lib/pixel-codex"
+state="$HOME/.local/share/pixel-codex"
+is_running(){
+  [ -f "$state/service.pid" ] || return 1
+  pid=$(cat "$state/service.pid")
+  case "$pid" in *[!0-9]*|'') return 1;; esac
+  [ -r "/proc/$pid/cmdline" ] && tr '\0' '\n' < "/proc/$pid/cmdline" | grep -Fqx "$base/server.py"
+}
+case "$1" in
+  setup)
+    mkdir -p "$base" "$state"
+    if [ ! -s "$state/server.pem" ]; then
+      openssl req -quiet -x509 -newkey rsa:2048 -noenc -days 1825 -subj /CN=PixelCodex \
+        -addext subjectAltName=IP:127.0.0.1 -keyout "$state/server.key" -out "$state/server.pem"
+    fi
+    if [ ! -s "$state/pair.key" ]; then openssl rand -hex 32 > "$state/pair.key"; fi
+    for f in rpc.py server.py workspace.py control; do
+      install -m 700 "$(dirname "$0")/$f" "$base/$f"
+    done
+    ;;
+  start)
+    if is_running; then exit 0; fi
+    cd "$state"
+    setsid -f python "$base/server.py" </dev/null >"$state/service.log" 2>&1
+    ;;
+  status) if is_running; then echo "Pixel Codex running ($pid)"; else echo "Pixel Codex stopped"; exit 1; fi;;
+  stop)
+    if is_running; then
+      kill -TERM "$pid"
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        if ! is_running; then exit 0; fi
+        sleep .5
+      done
+      ! is_running
+    fi
+    ;;
+  *) echo 'control setup | start | stop | status' >&2; exit 2;;
+esac
