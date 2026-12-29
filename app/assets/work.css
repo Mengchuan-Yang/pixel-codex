@@ -38,4 +38,15 @@ mark{background:#ffcd53;color:#222;border-radius:3px}
 #profileView small{font-size:13px;color:var(--dim)}
 #profileView p{margin:6px 0}
 .profileText .cut{display:block}
-#composerBar #permission.fullAccess{color:#e79434}
+#composerBar #permission.fullAccess,.perm-full>svg:first-child{color:#ffc21a}
+body[data-mode="light"] :is(#permission.fullAccess,.perm-full>svg:first-child){color:#ad6700}
+.choosing #attach{bottom:55px;left:clamp(4px,11%,44px);width:min(282px,87%);height:auto;border-radius:21px}
+#permissions{width:100%;overflow-y:auto;overscroll-behavior:contain;padding:5px 0;touch-action:pan-y}
+#permissions button{width:100%;padding:10px 17px 10px 21px;min-height:64px;gap:15px;text-align:left;justify-content:flex-start}
+#permissions button:disabled{opacity:.55}
+#permissions button>span{flex:1;font-size:15px;font-weight:550;line-height:20px}
+#permissions small{display:block;font-size:13.5px;line-height:19px;color:var(--dim);font-weight:400;margin-top:3px}
+#permissions svg,#permission svg{width:21px;height:21px}
+#permissions svg+span{min-width:0}
+#permissions button>svg:last-child{margin-left:auto}
+@media(max-height:510px){#permissions button{min-height:54px;padding-block:7px}}

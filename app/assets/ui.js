@@ -2,6 +2,10 @@
 const $=s=>document.querySelector(s), body=document.body, input=$('#input'),
   flow=$('#flow'), sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
 const paths={
+ hand:'M5 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v6-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v8-2a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a7 7 0 0 1-7-7ZM17 12c-3 0-5 2-5 5',
+ autoCheck:'M12 2 4 6v6a10 10 0 0 0 8 10 10 10 0 0 0 8-10V6ZM8.7 12.2l2.3 2.3 4.6-5.4',
+ readLock:'M12 2 4 6v6a10 10 0 0 0 8 10 10 10 0 0 0 8-10V6ZM9 11h6v5H9ZM10.5 11V9a1.5 1.5 0 0 1 3 0v2',
+ warning:'M10.55 3.9a1.7 1.7 0 0 1 2.9 0l8.4 14.5a1.7 1.7 0 0 1-1.46 2.55H3.6a1.7 1.7 0 0 1-1.46-2.55ZM12 9v4m0 4v.1',
  lock:'M5 10H19V21H5ZM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
  shield:'M12 2L3.5 5.5V11Q4 18 12 22Q20 18 20.5 11V5.5ZM8 12l3 3 5-6',
  camera:'M3 8Q3 6 5 6H7L9 3H15L17 6H19Q21 6 21 8V18Q21 20 19 20H5Q3 20 3 18ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -170,6 +174,7 @@ function closePanel(){
  body.classList.remove('open','drawer','modal');return true;
 }
 function panel(title,html){
+ hideMenu();
  $('#query').blur();input.blur();body.classList.remove('drawer');body.classList.add('open','modal');
  sheet.innerHTML='<h3>'+esc(title)+'</h3>'+html;sheet.scrollTop=0;
 }
@@ -258,15 +263,18 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.2 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.3 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},
- plus:attachments,hideMenu,plan:()=>selectTool('plan'),camera:()=>filePreview('camera'),photos:()=>filePreview('photos'),file:()=>filePreview('file'),
+ permissions:permissionMenu,plus:attachments,hideMenu,plan:()=>selectTool('plan'),camera:()=>filePreview('camera'),photos:()=>filePreview('photos'),file:()=>filePreview('file'),
  ...clientActions
 };
+document.addEventListener('mousedown',e=>{
+ if(e.target.closest('#permission,#permissions,.choosing #attachShade'))e.preventDefault();
+});
 document.addEventListener('click',e=>{
  let el=e.target.closest('[data-a]');if(!el)return;
  dispatchAction(el.dataset.a);

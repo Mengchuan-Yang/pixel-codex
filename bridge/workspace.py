@@ -161,18 +161,38 @@ class Workspace:
         flag = self.root / 'full-access.enabled'
         return flag.is_file() and not flag.is_symlink()
 
-    def permissions(self, d, cwd):
+    async def permissions(self, d, cwd):
         requested = d.get('full', False)
-        if type(requested) is not bool:
+        legacy = 'permissionMode' not in d
+        mode = d.get('permissionMode','full' if requested else 'default')
+        if type(requested) is not bool or mode not in ('default','auto','read','full','custom'):
             raise Error('权限模式无效')
-        readonly = d.get('readonly', True) is not False or bool(d.get('plan'))
-        if readonly:
-            return 'read-only', 'never', dict(type='readOnly', networkAccess=False)
-        if requested:
+        if d.get('plan') or d.get('readonly',True) is not False or mode=='read':
+            approval = 'on-request' if mode=='read' and not d.get('plan') else 'never'
+            return 'read-only', approval, 'user', dict(type='readOnly', networkAccess=False)
+        if not legacy and requested!=(mode=='full'):
+            raise Error('权限设置不一致，请重新选择')
+        if mode=='custom':
+            # Resume can inherit a previous turn's overrides. Ask Codex to resolve
+            # the active config for this cwd without running or saving a turn.
+            probe=await self.rpc.call('thread/start',dict(cwd=cwd,ephemeral=True))
+            try:
+                policy=probe['sandbox']
+                sandbox={'workspaceWrite':'workspace-write','readOnly':'read-only',
+                         'dangerFullAccess':'danger-full-access'}.get(policy['type'])
+                if probe['cwd']!=cwd or not sandbox:
+                    raise Error('当前配置的沙箱暂不支持')
+                if sandbox=='danger-full-access' and not self.full_access_enabled():
+                    raise Error('自定义配置要求完整访问，本机未启用')
+                return sandbox,probe['approvalPolicy'],probe['approvalsReviewer'],policy
+            finally:
+                await self.rpc.call('thread/unsubscribe',dict(threadId=probe['thread']['id']))
+        if mode=='full':
             if not self.full_access_enabled():
                 raise Error('本机未开启完整访问，请刷新并核对权限')
-            return 'danger-full-access', 'never', dict(type='dangerFullAccess')
-        return 'workspace-write', 'on-request', dict(type='workspaceWrite', writableRoots=[cwd],
+            return 'danger-full-access', 'never', 'user', dict(type='dangerFullAccess')
+        reviewer = 'auto_review' if mode=='auto' else 'user'
+        return 'workspace-write', 'on-request', reviewer, dict(type='workspaceWrite', writableRoots=[cwd],
                    networkAccess=False, excludeTmpdirEnvVar=False, excludeSlashTmp=False)
 
     def monitor(self, nonce):
@@ -313,7 +333,7 @@ class Workspace:
         account, catalog = await asyncio.gather(
             self.rpc.call('account/read', {'refreshToken': False}), self.catalog())
         a = account.get('account') or {}
-        return dict(version=self.rpc.version, fullAccess=self.full_access_enabled(), profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
+        return dict(version=self.rpc.version, permissionModes=True, fullAccess=self.full_access_enabled(), profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
                     **catalog, active=[
                         dict(remote=t, turn=r['id'], cwd=r['cwd'], nonce=r.get('nonce')) for t, r in self.runs.items() if r['status']=='inProgress'])
 
@@ -523,7 +543,7 @@ class Workspace:
             raise Error('缺少有效的发送编号')
         if tid and (tid in self.starting or self.runs.get(tid, {}).get('status') == 'inProgress'):
             raise Error('当前对话仍在执行')
-        sandbox, approval, policy = self.permissions(d, cwd)
+        sandbox, approval, reviewer, policy = await self.permissions(d, cwd)
         inputs = self.inputs(d, cwd)
         model, effort = d.get('model'), d.get('effort')
         if model or effort:
@@ -545,7 +565,12 @@ class Workspace:
         run = None
         try:
             self.journal.start(nonce,cwd,tid,sandbox=='read-only')
-            params = dict(cwd=cwd, approvalPolicy=approval, approvalsReviewer='user', sandbox=sandbox)
+            params = dict(cwd=cwd, approvalPolicy=approval, approvalsReviewer=reviewer, sandbox=sandbox)
+            def matches(reply):
+                return (reply.get('approvalPolicy')==approval
+                        and (reply.get('sandbox') or {}).get('type')==policy['type']
+                        and ('permissionMode' not in d or reply.get('approvalsReviewer')==reviewer))
+
             if model:
                 params['model'] = model
             if tid:
@@ -557,21 +582,32 @@ class Workspace:
                          sortDirection='desc',itemsView='summary')))['data']
                     if not last or last[0]['id']!=d['after'] or last[0]['status']!='completed':
                         raise Error('已有新消息或上一轮未完成，队列已暂停')
-                response = await self.rpc.call('thread/resume', dict(**params, threadId=tid, excludeTurns=True))
+                resume = dict(**params, threadId=tid, excludeTurns=True)
+                response = await self.rpc.call('thread/resume', resume)
+                # A loaded writer may ignore changed overrides on resume. Only
+                # release this idle subscription, before submitting any turn.
+                if ('permissionMode' in d or sandbox=='danger-full-access') and not matches(response):
+                    if response.get('cwd')!=cwd or response['thread']['id']!=tid:
+                        raise Error('会话或工作目录发生变化')
+                    if (await self.check_thread(tid,cwd))['status']['type']=='active':
+                        raise Error('对话正在运行，请等待结束')
+                    await self.rpc.call('thread/unsubscribe',dict(threadId=tid))
+                    response = await self.rpc.call('thread/resume', resume)
             else:
                 response = await self.rpc.call('thread/start', params)
             thread = response['thread']
             if response['cwd'] != cwd or (tid and thread['id'] != tid):
                 raise Error('会话或工作目录发生变化，已停止提交')
-            if sandbox=='danger-full-access' and (
-                    not self.full_access_enabled() or response.get('approvalPolicy')!='never'
-                    or (response.get('sandbox') or {}).get('type')!='dangerFullAccess'):
-                raise Error('Codex 未确认完整访问，本轮没有执行。请检查本机策略')
+            if sandbox=='danger-full-access' and not self.full_access_enabled():
+                raise Error('本机已关闭完整访问，本轮没有执行')
+            if 'permissionMode' in d or sandbox=='danger-full-access':
+                if not matches(response):
+                    raise Error('Codex 未确认所选权限，本轮没有执行。请检查本机策略')
             tid = thread['id']
             self.db.execute('UPDATE sent SET thread=? WHERE nonce=?', (tid, nonce))
             run = self.runs[tid] = dict(id='', nonce=nonce, tid=tid, noPrompts=approval=='never', cwd=cwd, path=thread.get('path'), parts={}, steps={}, q=d['text'], status='inProgress')
             options = dict(threadId=tid, input=inputs, clientUserMessageId=nonce,
-                           approvalPolicy=approval, approvalsReviewer='user', sandboxPolicy=policy)
+                           approvalPolicy=approval, approvalsReviewer=reviewer, sandboxPolicy=policy)
             if model:
                 options['model'] = model
                 if effort:
@@ -585,7 +621,7 @@ class Workspace:
                 run['id'] = result['turn']['id']
             self.db.execute('UPDATE sent SET turn=? WHERE nonce=?', (run['id'], nonce))
             self.journal.record(run)
-            return dict(remote=tid, turn=run['id'], created=thread['createdAt'], mode=sandbox, approval=approval)
+            return dict(remote=tid, turn=run['id'], created=thread['createdAt'], mode=sandbox, approval=approval, reviewer=reviewer)
         except BaseException:
             if run and run['status']=='inProgress':
                 run.update(status='failed', error='发送状态未知，请先核对历史记录')

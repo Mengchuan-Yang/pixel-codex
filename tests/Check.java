@@ -66,6 +66,8 @@ public class Check extends Instrumentation {
             else {
                 openTestThread();
                 if ("start202".equals(part)) start202();
+                else if ("modes".equals(part)) modes();
+                else if ("permissions".equals(part)) permissionMenu();
                 else if ("stress".equals(part)) stress();
                 else if ("reference".equals(part)) referenceTest();
                 else if ("flow".equals(part)) flowTest();
@@ -83,21 +85,60 @@ public class Check extends Instrumentation {
         Bundle result=new Bundle();result.putString("stream",log.toString()+"\n");finish(ok?-1:0,result);
     }
 
+    void tapControl(String selector)throws Exception{
+        String box="$("+JSONObject.quote(selector)+").getBoundingClientRect()";
+        int x=Integer.parseInt(js("Math.round(("+box+".left+"+box+".width/2)*devicePixelRatio)"));
+        int y=Integer.parseInt(js("Math.round(("+box+".top+"+box+".height/2)*devicePixelRatio)"));
+        long t=SystemClock.uptimeMillis();
+        touch(t,0,x,y);SystemClock.sleep(70);touch(t,1,x,y);
+    }
+    void permissionMenu()throws Exception{
+        js("go(create().id);setPermission('full');state.mode='dark';theme();input.value='测试草稿';input.oninput()");
+        tapControl("#input");
+        check("keyboard visible","body.classList.contains('ime')",4200);
+        SystemClock.sleep(420);
+        tapControl("#permission");
+        check("five permission options anchored","document.querySelectorAll('#permissions button').length===5&&$('#permissions .perm-full').ariaChecked==='true'&&$('#permissions').getBoundingClientRect().top>=0&&$('#permissions').getBoundingClientRect().bottom<=$('#permission').getBoundingClientRect().top",3000);
+        SystemClock.sleep(550);
+        log.append("\nIME held "+js("body.classList.contains('ime')"));
+        capturePanel(203);
+        tapControl("#permissions .perm-auto");
+        check("auto selected","!body.classList.contains('attaching')&&permissionMode(proj(),current())==='auto'&&input.value==='测试草稿'",1500);
+        js("location.reload()");SystemClock.sleep(900);
+        check("preference and draft survived","window.reconnect&&service&&!connecting&&permissionMode(proj(),current())==='auto'&&input.value==='测试草稿'",18000);
+        js("$('#permission').click();navigateBack()");
+        check("back dismisses permissions","!body.classList.contains('attaching')&&permissionMode(proj(),current())==='auto'",1200);
+        js("current().plan=true;syncComposer();$('#permission').click();dispatchAction('permit:3')");
+        check("plan stays read-only","permissionMode(proj(),current())==='read'&&!fullAccess(proj(),current())",1000);
+    }
+    void modes()throws Exception{
+        js("go(create().id);state.model=null;state.effort=null;syncSelection()");
+        String[] names={"default","auto","read","full","custom"};
+        for(int i:new int[]{3,1,2,0,4}){
+            js("$('#permission').click();dispatchAction('permit:"+i+"');input.value='权限验收 "+i+"，只回复 OK，不要调用任何工具。';input.oninput();$('#send').click()");
+            check("dispatch "+names[i],"!current().sending&&(current().running||current().readError)",35000);
+            log.append("\nState "+names[i]+" "+js("[current().submitted?.mode,current().submitted?.approval,current().submitted?.reviewer, current().readError?.includes('未确认')]"));
+            check("mode acknowledged "+names[i],"current().running&&current().submitted.reviewer==='"+(i==1?"auto_review":"user")+"'",1600);
+            check("completed "+names[i],"!current().running&&current().loaded&&current().messages.at(-1).status==='completed'",60000);
+        }
+        check("five turns same thread","current().messages.length===5",3000);
+    }
+
     void stress() throws Exception {
         js("closePanel();drawer()");
         if("true".equals(js("!!service.profile?.avatar&&!!service.profile?.username")))
             check("cached username and avatar rendered","$('.identity img')?.naturalWidth>0&&$('.identity small').textContent==='@'+service.profile.username",2000);
         js("closePanel();window.ids=proj().chats.filter(c=>c.remote).slice(0,3).map(c=>c.id);for(let i=0;i<30;i++)go(ids[i%ids.length]);go(ids[0])");
         check("30 switches finish on correct thread","ids.length>=2&&current()?.id===ids[0]&&current().loaded&&current().messages.length&&!proj().chats.some(c=>c.loading)",18000);
-        js("go(create().id);dispatchAction('permitWorkspace');closePanel();input.value='中文🧪'.repeat(4000);input.oninput();choice={owner:current()};picked({sharedText:'分享末尾'});addFiles(current(),Array.from({length:16},(_,i)=>({px:'PX-'+String(i).padStart(16,'0'),name:'测试'+i})));addFiles(current(),[{px:'PX-0000000000000016',name:'extra'}]);closePanel();save();location.reload()");
+        js("go(create().id);dispatchAction('permit:0');closePanel();input.value='中文🧪'.repeat(4000);input.oninput();choice={owner:current()};picked({sharedText:'分享末尾'});addFiles(current(),Array.from({length:16},(_,i)=>({px:'PX-'+String(i).padStart(16,'0'),name:'测试'+i})));addFiles(current(),[{px:'PX-0000000000000016',name:'extra'}]);closePanel();save();location.reload()");
         SystemClock.sleep(800);
         check("long draft, shared text, 16 references persist and 17th blocked","window.reconnect&&service&&!connecting&&input.value==='中文🧪'.repeat(4000)+'分享末尾'&&current()?.files?.length===16&&current().files[15].name==='测试15'",18000);
         check("workspace persisted through reload","proj().restricted&&!proj().readonly&&!fullAccess(proj(),current())",1200);
-        js("delete current().files;dispatchAction('permitFull');closePanel();current().plan=true;syncSelection()");
+        js("delete current().files;dispatchAction('permit:3');closePanel();current().plan=true;syncSelection()");
         check("Plan stays locked","!fullAccess(proj(),current())&&!$('#permission').classList.contains('fullAccess')",1000);
         js("current().plan=false;state.model=null;state.effort=null;syncSelection();input.value='隔离测试，只执行 sleep 5 然后回复 DONE。';input.oninput();$('#send').click()");
         check("accepted real unrestricted task","current().running&&current().submitted.approval==='never'&&$('#send').dataset.a==='stop'&&!$('#send').disabled",30000);
-        js("input.value='仅回复 QUEUE_GUARD';input.oninput();dispatchAction('enqueue');dispatchAction('permitRead');closePanel()");
+        js("input.value='仅回复 QUEUE_GUARD';input.oninput();dispatchAction('enqueue');dispatchAction('permit:2');closePanel()");
         check("permission downgraded during run","proj().readonly&&current().queue[0].full",1000);
         check("turn completed","!current().running&&current().loaded&&current().messages.at(-1).status==='completed'",60000);
         SystemClock.sleep(1800);

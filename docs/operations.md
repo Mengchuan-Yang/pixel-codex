@@ -37,6 +37,10 @@ su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke loc
 
 检查所有断言输出。将 smoke 改成 names 会在隔离项目内新建一条只读验收会话，发送一条简短消息，并验证项目、草稿和已发送对话改名及重载。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa200`。测试副本也有调用本机服务的权限。
 
+## 2.0.3 真机回归
+
+在隔离测试包运行 permissions 检查键盘、弹层、单选标记、返回键和重载。运行 modes 在同一条隔离会话内依次提交完整访问、自动审核、只读、默认和自定义五轮短消息，会使用模型额度。运行 reference 检查从加号打开「发给 Codex」并回到原草稿。独立分享需安装正式版 Pixel Codex 和「发给 Codex」3.2，验证选择 Pixel Codex 后只出现接收草稿选择，确认后出现待发附件。
+
 ## 2.0.2 真机回归
 
 - 同时升级服务和 APK。完整访问标记保存在 Termux 的私有目录，升级时保留。仅在确认需要时在项目目录运行 `bridge/control full-access-on`。运行 `bridge/control full-access-off` 可撤销后续完整访问。刷新客户端后核对状态。已启动的任务需单独停止。

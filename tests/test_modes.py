@@ -96,3 +96,63 @@ class Modes(unittest.IsolatedAsyncioTestCase):
                         ('x',[None]),('x',[dict(px=None)]),('x',[{}])]:
             with self.subTest(textLength=len(t or ''),count=len(files)),self.assertRaises(base.Error):
                 inputs(t,files)
+
+    async def test_presets(self):
+        call=self.w.rpc.call
+        async def echo(method,args):
+            value=await call(method,args)
+            if method=='thread/start':
+                value.update(approvalsReviewer=args['approvalsReviewer'],approvalPolicy=args['approvalPolicy'],
+                    sandbox={'type':'readOnly' if args['sandbox']=='read-only' else 'workspaceWrite'})
+            return value
+        self.w.rpc.call=echo
+        for i,(mode,kind,reviewer) in enumerate([('default','workspaceWrite','user'),
+                ('auto','workspaceWrite','auto_review'),('read','readOnly','user')]):
+            await self.w.request(dict(self.msg,nonce=str(i)*32,permissionMode=mode,readonly=mode=='read'))
+            start,turn=[v for _,v in self.w.rpc.calls[-2:]]
+            for args in (start,turn):
+                self.assertEqual(args['approvalPolicy'],'on-request')
+                self.assertEqual(args['approvalsReviewer'],reviewer)
+            self.assertEqual(turn['sandboxPolicy']['type'],kind)
+            self.w.notice(dict(method='turn/completed',params=dict(threadId='first',turn=dict(id='turn-1',status='completed'))))
+
+    async def test_custom_uses_effective_project_config(self):
+        call=self.w.rpc.call
+        policy=dict(type='workspaceWrite',networkAccess=True,writableRoots=[self.cwd],
+                    excludeTmpdirEnvVar=True,excludeSlashTmp=True)
+        async def echo(method,args):
+            value=await call(method,args)
+            if method in ('thread/start','thread/resume'):
+                value.update(approvalsReviewer='auto_review',approvalPolicy='on-request',sandbox=policy)
+                if args.get('ephemeral'):
+                    value['thread']['id']='probe'
+                    self.assertNotIn('sandbox',args)
+            return value
+        self.w.rpc.call=echo
+        await self.w.request(dict(self.msg,remote='first',permissionMode='custom'))
+        self.assertIn(('thread/unsubscribe',dict(threadId='probe')),self.w.rpc.calls)
+        turn=self.w.rpc.calls[-1][1]
+        self.assertEqual(turn['sandboxPolicy'],policy)
+        self.assertEqual(turn['approvalsReviewer'],'auto_review')
+
+    async def test_unrecognized_mode_and_policy_mismatch(self):
+        for mode in ('oops',[],None,'auto'):
+            with self.assertRaises(base.Error):
+                await self.w.request(dict(self.msg,permissionMode=mode))
+        self.assertNotIn('turn/start',[m for m,_ in self.w.rpc.calls])
+
+    async def test_cached_writer_must_reload_before_turn(self):
+        call=self.w.rpc.call
+        async def cached(method,args):
+            value=await call(method,args)
+            if method=='thread/resume':
+                fresh=any(m=='thread/unsubscribe' for m,_ in self.w.rpc.calls)
+                value.update(sandbox=dict(type='workspaceWrite' if fresh else 'dangerFullAccess'),
+                             approvalsReviewer='auto_review' if fresh else 'user',
+                             approvalPolicy='on-request' if fresh else 'never')
+            return value
+        self.w.rpc.call=cached
+        await self.w.request(dict(self.msg,remote='first',permissionMode='auto'))
+        ops=[m for m,_ in self.w.rpc.calls]
+        self.assertEqual(ops[-3:],['thread/unsubscribe','thread/resume','turn/start'])
+        self.assertEqual(ops.count('turn/start'),1)

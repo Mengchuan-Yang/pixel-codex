@@ -125,8 +125,10 @@ function syncSelection(){
 }
 function fitMenu(){
  if(!body.classList.contains('attaching'))return;
- const space=$('#composer').getBoundingClientRect().top-parseFloat(getComputedStyle(body).getPropertyValue('--top')||0)-20;
+ const choosing=body.classList.contains('choosing');
+ const space=$(choosing?'#composerBar':'#composer').getBoundingClientRect().top-parseFloat(getComputedStyle(body).getPropertyValue('--top')||0)-20;
  $('#attach').style.maxHeight=Math.max(80,Math.min(420,space))+'px';
+ if(choosing)return;
  const list=$('#attachList');
  $('#rail').style.display=list.scrollHeight>list.clientHeight?'block':'none';
  const fraction=list.clientHeight/list.scrollHeight;
@@ -135,7 +137,7 @@ function fitMenu(){
 }
 function hideMenu(){
  if(!body.classList.contains('attaching'))return false;
- body.classList.remove('attaching');$('#attach').innerHTML='';$('#composer button').ariaExpanded='false';return true;
+ body.classList.remove('attaching','choosing');$('#attach').innerHTML='';$('#permission').ariaExpanded='false';$('#composer button').ariaExpanded='false';return true;
 }
 function attachments(){
  if(hideMenu())return;

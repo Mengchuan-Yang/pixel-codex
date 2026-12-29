@@ -1,7 +1,7 @@
 'use strict';
 function offerShare(){
  if(!window.PixelDevice?.incoming?.())return;
- panel('收到分享', '<p>选择接收内容的对话。确认后只加入草稿。</p>'+
+ hideMenu();panel('收到分享', '<p>选择接收内容的对话。确认后只加入草稿。</p>'+
   btn('into','plus','加入当前草稿 · '+esc(current()?.title||proj().name))+
   state.projects.map((p,i)=>'<h4>'+esc(p.name)+'</h4>'+btn('into:'+i,'edit','新对话')+
    p.chats.map(c=>btn('into:'+i+':'+c.id,'chat',cut(c.title))).join('')).join('')+btn('declineShare','','取消'));

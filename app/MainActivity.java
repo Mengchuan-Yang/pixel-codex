@@ -100,10 +100,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean incoming(){return incoming!=null;}
         @JavascriptInterface public void accept(boolean take){
             Intent i=incoming;incoming=null;
+            if(i!=null)page.post(()->{
+                if(getIntent()==i)setIntent(new Intent(Intent.ACTION_MAIN));
+            });
             if(take&&i!=null)page.post(()->{
                 try{
                     if("text/plain".equals(i.getType())&&!i.hasExtra(Intent.EXTRA_STREAM)&&i.getStringExtra(Intent.EXTRA_TEXT)!=null){
                         String s=i.getStringExtra(Intent.EXTRA_TEXT);
+                        if(s.matches("PX-[0-9a-f]{16}")&&s.equals(i.getStringExtra("px"))&&i.getIntExtra("count",0)>0){
+                            picker.result(Picker.GROUP,RESULT_OK,i);
+                            return;
+                        }
                         js("picked({sharedText:"+org.json.JSONObject.quote(s.substring(0,Math.min(s.length(),64000)))+"})");
                     }else picker.group(i);
                 }catch(Exception e){js("picked(null,'无法导入分享内容')");}

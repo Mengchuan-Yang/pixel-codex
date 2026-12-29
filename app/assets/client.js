@@ -138,7 +138,7 @@ function bind(p,c,ack){
  c.created=ack.created||c.created;c.running=true;c.sending=false;
  const pending=c.pending;
  c.dispatchId=pending.nonce;
- c.submitted={turn:ack.turn,mode:ack.mode,approval:ack.approval,model:pending.model,effort:pending.effort};
+ c.submitted={turn:ack.turn,mode:ack.mode,approval:ack.approval,reviewer:ack.reviewer,model:pending.model,effort:pending.effort};
  if(pending.queued){
   c.queue=c.queue.filter(x=>x.nonce!==pending.nonce);
   for(const q of c.queue)if(q.after===pending.after)q.after=ack.turn;
@@ -174,6 +174,7 @@ async function send(confirmed=false){
   input.value='';input.oninput();models();return;
  }
  if(!service){connection();return}
+ if(!service.permissionModes&&['auto','custom'].includes(permissionMode(proj(),current()))){toast('请先更新本机服务');return}
  if(current()?.pending){toast('请先核对上次发送');return}
  const {model,effort,invalid}=selection();
  if(invalid){models();return}
@@ -197,7 +198,7 @@ async function send(confirmed=false){
  try{
   window.PixelDevice?.watch?.(c.pending.nonce);
   const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,nonce:c.pending.nonce,model:c.pending.model,
-    effort:c.pending.effort,following:!state.model,readonly:p.readonly===true,full:fullAccess(p,c),plan:c.plan,skill:c.plugin,attachments:c.files});
+    effort:c.pending.effort,following:!state.model,permissionMode:permissionMode(p,c),readonly:p.readonly===true,full:fullAccess(p,c),plan:c.plan,skill:c.plugin,attachments:c.files});
   c.loaded=true;c.readError='';bind(p,c,ack);
  }catch(e){
   c.sending=false;
@@ -412,17 +413,50 @@ function editName(p,c){
   finally{button.disabled=field.disabled=false}
  };
 }
-function fullAccess(p,c){
- return service?.fullAccess===true&&!p.readonly&&!p.restricted&&!c?.plan;
+const permissionModes=[
+ ['default','hand','Default permissions','默认权限，在沙箱内运行命令'],
+ ['auto','autoCheck','Auto-review','自动审核需要提升权限的请求'],
+ ['read','readLock','Read only','只读，修改文件或执行受限命令前需批准'],
+ ['full','warning','Full access','完全访问设备，风险较高'],
+ ['custom','settings','Custom (config.toml)','使用 config.toml 中的权限设置']
+];
+function permissionMode(p,c){
+ if(c?.plan||p.readonly)return 'read';
+ if(p.restricted)return 'default';
+ if(p.permissionMode==='auto'||p.permissionMode==='custom')return p.permissionMode;
+ return service?.fullAccess===true?'full':'default';
+}
+function fullAccess(p,c){return permissionMode(p,c)==='full'}
+function permissionMenu(){
+ if(hideMenu())return;
+ if(!service){connection();return}
+ if(!service.permissionModes){toast('请先更新本机服务');return}
+ const mode=permissionMode(proj(),null);
+ const menu=$('#attach');
+ menu.innerHTML='<div id="permissions" role="menu" aria-label="项目权限">'+permissionModes.map(([id,k,label,description],i)=>{
+  const unavailable=id==='full'&&!service.fullAccess;
+  return '<button role="menuitemradio" data-a="permit:'+i+'" aria-checked="'+(id===mode)+'" class="perm-'+id+'"'+(unavailable?' disabled':'')+'>'+
+    icon(k)+'<span>'+label+'<small>'+(unavailable?'本机服务未启用完整访问':description)+'</small></span>'+(id===mode?icon('check'):'')+'</button>';
+ }).join('')+'</div>';
+ body.classList.add('attaching','choosing');$('#permission').ariaExpanded='true';
+ fitMenu();
+ menu.querySelector('[aria-checked=true]')?.scrollIntoView({block:'nearest'});
+}
+function setPermission(mode){
+ if(!mode||!service||(mode==='full'&&!service.fullAccess))return;
+ const p=proj(),before={readonly:p.readonly,restricted:p.restricted,permissionMode:p.permissionMode};
+ p.readonly=mode==='read';p.restricted=mode==='default';p.permissionMode=mode;
+ if(!save()){Object.assign(p,before);return}
+ hideMenu();syncComposer();
+ if(attachmentOwner().plan)toast('已保存项目权限，Plan 模式下本轮仍只读');
+ else if(current()?.running)toast('新权限从下一轮生效');
 }
 function manage(){
  const p=proj();
  panel(p.name,'<p>当前工作目录</p><pre>'+esc(p.cwd)+'</pre>'+
  btn('renameProject','edit','重命名项目')+
- (service?.fullAccess?btn('permitFull',fullAccess(p,null)?'check':'shield','完整访问 · 免逐次审批'):'')+
- btn('permitWorkspace',!p.readonly&&!fullAccess(p,null)?'check':'folder','项目写入 · 按需审批')+
- btn('permitRead',p.readonly?'check':'lock','只读')+
- '<p>从下一轮开始生效。完整访问允许跨目录读写、联网和使用 Termux 已获授权的 Root。只对可信任务启用。Plan 模式保持只读。</p>'+
+ btn('openPermissions',permissionModes.find(m=>m[0]===permissionMode(p,null))[1],'项目权限 · '+permissionModes.find(m=>m[0]===permissionMode(p,null))[2])+
+ '<p>从下一轮开始生效。完全访问允许跨目录读写、联网和使用 Termux 已获授权的 Root。Plan 模式保持只读。</p>'+
  btn('models','code','模型与推理强度')+btn('refresh','down','刷新项目')+
  btn('make','plus','新建或关联项目')+(state.pid>1?btn('remove','folder','移除项目关联'):''));
 }
@@ -467,11 +501,11 @@ function syncComposer(){
  const p=proj(),a=$('#workdir'),b=$('#pickModel'),e=$('#pickEffort'),permission=$('#permission');
  a.innerHTML=icon('laptop')+cut(p.name)+icon('chev');
  a.ariaLabel='切换项目，当前为 '+p.name;
- const locked=p.readonly||attachmentOwner().plan;
- permission.innerHTML=icon(locked?'lock':'shield');
- const full=fullAccess(p,attachmentOwner());
- permission.classList.toggle('fullAccess',full);
- permission.ariaLabel='项目与权限，'+(locked?'本轮只读':full?'完整访问，免逐次审批':'允许写入项目');
+ const owner=attachmentOwner(),mode=permissionMode(p,owner);
+ const [,glyph,modeLabelText,description]=permissionModes.find(m=>m[0]===mode);
+ permission.innerHTML=icon(glyph);
+ permission.classList.toggle('fullAccess',mode==='full');
+ permission.ariaLabel='项目与权限，'+(owner.plan?'Plan 模式，本轮只读':modeLabelText+'，'+description);
  const {model,effort,invalid}=selection();
  const label=!service?'未连接':invalid?'重新选择模型':model.label;
  b.innerHTML=cut(compactModel(label));
@@ -568,12 +602,8 @@ function picked(value,error){
 }
 function clientAction(key,i,id){
  if(key==='retryText'){appendText(current().messages[i].q);return true}
- if(['permitRead','permitWorkspace','permitFull'].includes(key)){
-  const p=proj();
-  if(key==='permitFull'&&!service?.fullAccess)return true;
-  p.readonly=key==='permitRead';p.restricted=key==='permitWorkspace';
-  save();syncComposer();manage();return true;
- }
+ if(key==='openPermissions'){closePanel();permissionMenu();return true}
+ if(key==='permit'){setPermission(permissionModes[i]?.[0]);return true}
  if(usageActions(key)||historyAction(key,i)||taskAction(key,i)||fileActions(key,i,id))return true;
  if(key==='decision'){control('approve',i===1,id);return true}
  if(key==='skill'){selectTool('skill',proj().skillNames[i]);return true}
