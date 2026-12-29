@@ -77,7 +77,7 @@ async function reconnect(){
   }
   await Promise.all(state.projects.map(p=>syncProject(p)));
   if(current()?.remote)await loadCurrent(true);
-  if(!current()&&!state.browse&&!state.hub&&!deckOpen)flow.innerHTML=welcome(true);
+
  }catch(e){service=null;offline=e.error||'连接失败'}
  finally{connecting=false;connectionLabel()}
 }
@@ -366,7 +366,7 @@ function editName(p,c){
     syncComposer();
     $('#project').innerHTML=!current()&&state.pid===0?'':cut(p.name)+icon('chev');
    }
-   if(!current()&&!state.browse&&!state.hub)flow.innerHTML=welcome(true);
+   if(project&&p===proj())newIdeas();
    toast(project?'已修改项目名称':'已修改对话名称');
   }catch(e){toast(e.error||'修改失败，请刷新后核对')}
   finally{button.disabled=field.disabled=false}

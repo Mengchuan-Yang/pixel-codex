@@ -51,7 +51,8 @@ public class Check extends Instrumentation {
             w=a.page;
             check("paired TLS to Codex","window.reconnect&&service&&!connecting&&service.models.length",20000);
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
-            if ("reopen".equals(part)) reopen();
+            if ("ideas".equals(part)) suggestions();
+            else if ("reopen".equals(part)) reopen();
             else {
                 openTestThread();
                 if ("names".equals(part)) names();
@@ -65,6 +66,26 @@ public class Check extends Instrumentation {
             ok=true;
         } catch(Throwable t){log.append("\nFAIL ").append(t.toString());}
         Bundle result=new Bundle();result.putString("stream",log.toString()+"\n");finish(ok?-1:0,result);
+    }
+
+    void suggestions() throws Exception {
+        js("state.pid=1;delete proj().hideLocalTopics;go(null);toggleDeck()");
+        check("three scoped memory cards","ideas.length===3&&ideas.every(row=>row[3]==='Codex 本地记忆')&&document.querySelectorAll('.idea').length===3",4000);
+        js("window.lastPrompts=ideas.map(x=>x[2]);input.value='keep this';input.oninput();$('.moreIdeas').click()");
+        check("shuffle preserves the draft","input.value==='keep this'&&ideas.length===3&&ideas.every(x=>!lastPrompts.includes(x[2]))",4000);
+        js("window.lastPrompts=ideas.map(x=>x[2]);toggleDeck();toggleDeck()");
+        check("reopening changes suggestions","ideas.length===3&&ideas.every(x=>!lastPrompts.includes(x[2]))",4000);
+        js("window.lastPrompts=ideas.map(x=>x[2]);go(null)");
+        check("new visit","ideas.length===3&&ideas.every(x=>!lastPrompts.includes(x[2]))&&input.value==='keep this'",4000);
+        js("toggleDeck();window.chosenIdea=ideas[1][2];$('.idea[data-a=\"idea:1\"]').click()");
+        check("tap appends without sending","!current()&&input.value.startsWith('keep this')&&input.value.endsWith(chosenIdea)",1000);
+        js("input.value='';input.oninput();input.blur();editMemory();$('#localTopics').checked=false;$('#sheet form').requestSubmit()");
+        check("per-project switch","proj().hideLocalTopics&&ideas.every(x=>x[3]!=='Codex 本地记忆')",1200);
+        js("delete proj().hideLocalTopics;go(null);state.pid=0;go(null);toggleDeck()");
+        check("project switch isolates delayed result","ideas.length===3&&ideas[0][3]==='Codex 本地记忆'&&proj().name==='Pixel Codex'",4500);
+        js("state.pid=1;go(null);toggleDeck()");
+        check("return to memory cards","ideas.length===3&&ideas.every(x=>x[3]==='Codex 本地记忆')",4000);
+        SystemClock.sleep(2000);
     }
 
     void openTestThread() throws Exception {

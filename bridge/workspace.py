@@ -9,6 +9,7 @@ import sqlite3
 import time
 from pathlib import Path
 from rpc import Codex, Error
+from suggestions import topics
 
 
 def project(value, create=False):
@@ -278,6 +279,8 @@ class Workspace:
         op = d['op']
         if op == 'health':
             return dict(active=bool(self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
+        if op == 'memoryTopics':
+            return dict(topics=await asyncio.to_thread(topics, project(d['cwd'])))
         if op == 'folders':
             return await asyncio.to_thread(folders, d.get('parts'))
         if op == 'project':

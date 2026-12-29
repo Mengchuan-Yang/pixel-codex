@@ -100,30 +100,13 @@ function previousChat(){
  for(let i=list.indexOf(current())+1;i<list.length;i++)if(hasContent(list[i]))return list[i];
  return null;
 }
-let deckOpen=false,ideas=[];
-function suggestForProject(p){
- const past=p.chats.filter(c=>c!==current()&&c.remote);
- const last=past[0],pinned=past.find(c=>c.pin&&c!==last);
- const list=[];
- if(p.memory)list.push(['🧠','按我的项目偏好开始',p.memory,'来自你保存的项目记忆']);
- if(last)list.push(['💬','接着聊「'+last.title+'」','接着「'+last.title+'」这个话题，梳理上次没解决的问题，给出下一步建议。','最近的项目对话']);
- if(pinned)list.push(['📌','回顾「'+pinned.title+'」','回顾「'+pinned.title+'」，列出已确认的决定、待办事项和需要核对的信息。','来自置顶对话']);
- const base=[
-  ['💡','从项目概览开始','帮我整理「'+p.name+'」的项目进度，列出接下来的工作。','项目概览'],
-  ['🧭','排一排今天的优先级','结合「'+p.name+'」当前的进展，帮我选出今天最值得做的三件事，说明先后顺序。','工作计划'],
-  ['🔍','检查还有哪些遗漏','帮我检查「'+p.name+'」中还没确认的细节，整理成一份验收清单。','项目复盘']
- ];
- const freq=p.usedIdeas||{};
- base.sort((a,b)=>(freq[b[3]]||0)-(freq[a[3]]||0));
- return [...list,...base].slice(0,3);
-}
 function welcome(home){
  const hour=new Date().getHours(),greeting=hour<12?'Morning! ☕':hour<18?'Good afternoon! ☀️':'Good evening! 🌙';
  const simple=home&&state.pid===0;
  const heading='<div class="welcome">'+(simple?greeting:esc(proj().name))+'<div>'+(simple?'What’s on the agenda today?':'想在这个项目里做什么？')+'</div></div>';
- ideas=suggestForProject(proj());
+ if(!ideas.length)return '<div class="meta" role="status">正在整理本地建议…</div>';
  if(deckOpen){
-  return '<div class="expandedDeck"><div class="deckHead">'+btn('deck','chev','收起推荐','foldDeck')+btn('memory','pin','项目记忆','editMemory')+'</div>'+
+  return '<div class="expandedDeck"><div class="deckHead">'+btn('deck','chev','收起推荐','foldDeck')+btn('moreIdeas','', '换一批','moreIdeas')+btn('memory','pin','项目记忆','editMemory')+'</div>'+
    ideas.map(([emoji,title,prompt,reason],i)=>'<button class="idea" data-a="idea:'+i+'" style="--n:'+i+'"><div class="ideaTitle"><span>'+emoji+'</span><strong>'+esc(title)+'</strong>'+icon('up')+'</div><div class="detail">'+esc(prompt)+'</div><div class="reason">'+esc(reason)+' · '+(input.value.trim()?'追加到草稿':'填入输入框')+'</div></button>').join('')+'</div>';
  }
  const [emoji,title,prompt]=ideas[0];
@@ -131,23 +114,24 @@ function welcome(home){
 }
 function toggleDeck(){
  input.blur();reset();deckOpen=!deckOpen;
- flow.classList.toggle('spread',deckOpen);flow.innerHTML=welcome(!current());
- sc.scrollTop=0;updateJump();
+ flow.classList.toggle('spread',deckOpen);
+ if(deckOpen&&refreshOnExpand){newIdeas();return}
+ if(!deckOpen)refreshOnExpand=true;
+ redrawIdeas();
 }
 function useIdea(i){
  const item=ideas[i];if(!item)return;
- const freq=proj().usedIdeas??={};freq[item[3]]=(freq[item[3]]||0)+1;
  const draft=input.value;
  if(!draft.endsWith(item[2]))input.value=draft+(draft.trim()?'\n':'')+item[2];
  input.oninput();if(deckOpen)toggleDeck();input.focus();
  input.setSelectionRange?.(input.value.length,input.value.length);
 }
 function editMemory(){
- panel('项目记忆','<p>'+esc(proj().name)+' · 只保存在当前项目中</p><form><textarea maxlength="240" placeholder="例如：每次先检查手机上的实际效果，再列出需要调整的细节。">'+esc(proj().memory||'')+'</textarea><p>保存后会优先推荐这条偏好。清空并保存即可移除。</p><button class="primary">保存</button></form>');
+ panel('项目记忆','<p>'+esc(proj().name)+' · 本机处理，点击卡片只会填写草稿。</p><form><textarea maxlength="240" placeholder="例如：每次先检查手机上的实际效果，再列出需要调整的细节。">'+esc(proj().memory||'')+'</textarea><label class="localTopics"><input type="checkbox" id="localTopics" '+(proj().hideLocalTopics?'':'checked')+'>使用本项目的 Codex 本地记忆</label><p>只提取当前项目的主题和分类。记忆不足时参考本项目对话标题，也可在上方填写关注事项。</p><button class="primary">保存</button></form>');
  $('#sheet form').onsubmit=e=>{
-  e.preventDefault();proj().memory=$('#sheet textarea').value.trim();save();closePanel();
-  if(!state.browse&&!state.hub&&flow.classList.contains('empty')){flow.innerHTML=welcome(!current());sc.scrollTop=0}
-  toast(proj().memory?'已更新本项目的推荐':'已移除这条项目记忆');
+  e.preventDefault();proj().memory=$('#sheet textarea').value.trim();proj().hideLocalTopics=!$('#localTopics').checked;save();closePanel();
+  newIdeas();
+  toast('已更新本项目的推荐设置');
  };
 }
 function render(animate=true){
@@ -161,7 +145,9 @@ function render(animate=true){
  let right=$('#right');right.innerHTML=icon('wave');right.dataset.a='voice';right.ariaLabel='语音模式';
  input.value=home?(proj().homeDraft||''):c.draft;sizeInput();
  flow.className=empty?'empty':'';
- flow.innerHTML=empty?welcome(home):transcript(c);
+ ++ideaRequest;
+ if(empty&&!state.browse&&!state.hub)newIdeas();
+ else flow.innerHTML=empty?'':transcript(c);
  if(animate){void flow.offsetWidth;flow.classList.add('enter')}
  feedback(0);toEnd();save();connectionLabel();
 }
@@ -175,7 +161,7 @@ function fresh(){
  // Reuse an untouched draft, including when pulling twice from a prior thread.
  const blank=hasContent(proj().chats[0])?null:proj().chats[0];
  if(blank&&blank!==c){go(blank.id);return}
- if(c&&!hasContent(c)){closePanel();save();toast('当前已是空白对话');return}
+ if(c&&!hasContent(c)){closePanel();newIdeas();return}
  go(create().id);
 }
 function closePanel(){
@@ -278,11 +264,11 @@ function search(){
  field.oninput();field.focus();
 }
 const actions={
- deck:toggleDeck,memory:editMemory,
+ deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,
  hub:showHub,preferences,account,rename,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),hubVoice:()=>choose('voice',true),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 1.3.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 1.4.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('projects','folder',cut(proj().name))+
   (current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
@@ -446,4 +432,7 @@ document.addEventListener('touchcancel',cancelSlide,true);
 window.addEventListener('blur',cancelSlide);
 window.addEventListener('orientationchange',cancelSlide);
 window.addEventListener('resize',fitMenu);
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&!body.classList.contains('open')&&!body.classList.contains('attaching'))newIdeas();
+});
 theme();render(false);reconnect();

@@ -13,7 +13,7 @@ function querySelector(id){
 const context=vm.createContext({document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['hub','client','ui']){
+for(const file of ['hub','client','suggestions','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);
@@ -105,3 +105,33 @@ assert.equal(rootDialogs,0);
 run("dispatchAction('rootInfo')");
 assert.equal(rootDialogs,1);
 console.log('PASS settings only open the native Root information dialog on demand');
+
+// Cards change by entry, stay stable during rendering, and never execute a task.
+run("closePanel();state.pid=0;go(null);window.testProject={name:'My project',chats:[]};window.testTopics=[{title:'Camera setup',cues:['verify','app','recovery']}]");
+const batch=()=>JSON.parse(run("JSON.stringify(suggestForProject(window.testProject,window.testTopics))"));
+let previous=batch();
+for(let n=0;n<14;n++){
+ const next=batch();
+ assert.equal(new Set(next.map(x=>x[2])).size,3);
+ assert.ok(next.every(x=>x[2].includes('Camera setup')&&x[3]==='Codex 本地记忆'));
+ assert.ok(!next.some(x=>previous.some(y=>x[2]===y[2])));
+ previous=next;
+ run("window.testProject=JSON.parse(JSON.stringify(window.testProject))");
+}
+assert.doesNotMatch(run("JSON.stringify(window.testProject)"),/Camera setup/);
+run("window.testTopics=[];window.testProject.memory='偏好一';");
+assert.ok(batch().every(x=>x[3]==='项目记忆'));
+run("window.testProject.memory='';window.testProject.chats=[{remote:'a',title:'secret: abc123'},{remote:'b',title:'你好，请检查一下'}]");
+assert.ok(batch().every(x=>x[3]==='项目起步'));
+run("window.testProject.chats=[{remote:'a',title:'设计方案',pin:true}]");
+assert.ok(batch().every(x=>x[3]==='置顶对话'));
+run("window.originalIdea=JSON.stringify(ideas);toggleDeck()");
+assert.equal(run("JSON.stringify(ideas)===window.originalIdea"),true);
+run("toggleDeck();toggleDeck()");
+assert.equal(run("JSON.stringify(ideas)===window.originalIdea"),false);
+run("input.value='draft';input.oninput();window.beforeCount=window.sent.length;dispatchAction('moreIdeas')");
+assert.equal(run("input.value"),'draft');
+run("useIdea(0)");
+assert.match(run("input.value"),/^draft\n/);
+assert.equal(run("window.beforeCount===window.sent.length"),true);
+console.log('PASS local memory, new batches, stability, privacy, draft only');
