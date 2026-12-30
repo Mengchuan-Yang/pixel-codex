@@ -14,6 +14,7 @@ import org.json.JSONObject;
 final class Viewer {
     static WebView surface(MainActivity a){
         WebView w=new WebView(a);
+        w.setBackgroundColor(Color.TRANSPARENT);
         WebSettings s=w.getSettings();
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);
         s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);
@@ -26,27 +27,37 @@ final class Viewer {
         if(source.length()>16000){a.js("toast('图表内容太长')");return;}
         WebView w=surface(a);
         w.getSettings().setJavaScriptEnabled(true);
+        AppSheet d=new AppSheet(a,"Mermaid 图表",w,84);
+        d.action("关闭",false,d::dismiss);
+        d.onClose=w::destroy;
+        Runnable render=()->{
+            int[] colors=a.colors;
+            String palette=String.format(java.util.Locale.ROOT,"['#%06x','#%06x','#%06x','#%06x','#%06x']",
+                colors[0]&0xffffff,colors[1]&0xffffff,colors[2]&0xffffff,colors[3]&0xffffff,colors[4]&0xffffff);
+            w.evaluateJavascript("draw("+JSONObject.quote(source)+","+a.darkMode+","+palette+")",null);
+        };
         w.setWebViewClient(new WebViewClient(){
-            public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
             public void onPageFinished(WebView view,String url){
-                if(url.equals("file:///android_asset/diagram.html"))
-                    w.evaluateJavascript("draw("+JSONObject.quote(source)+")",null);
+                if(d.isShowing()&&url.equals("file:///android_asset/diagram.html")){
+                    d.onTheme=render;render.run();
+                }
             }
         });
-        AlertDialog d=new AlertDialog.Builder(a).setTitle("Mermaid").setView(w).setPositiveButton("关闭",null).create();
-        d.setOnDismissListener(e->w.destroy());d.show();
+        d.show();
         w.loadUrl("file:///android_asset/diagram.html");
     }
     static void pdf(MainActivity a,File f,String name){
         ExecutorService worker=Executors.newSingleThreadExecutor();
         WebView w=surface(a);
-        AlertDialog d=new AlertDialog.Builder(a).setTitle(name).setView(w)
-            .setNegativeButton("上一页",null).setNeutralButton("下一页",null).setPositiveButton("关闭",null).create();
-        d.setOnDismissListener(e->{worker.shutdownNow();w.destroy();});d.show();
+        AppSheet d=new AppSheet(a,name,w,94);
+        Button previous=d.action("上一页",false,()->{}),next=d.action("下一页",false,()->{});
+        d.action("关闭",false,d::dismiss);
+        d.onClose=()->{worker.shutdownNow();w.destroy();};d.show();
         class Reader {
             int page=0;
             void show(int index){
-                d.getButton(-2).setEnabled(false);d.getButton(-3).setEnabled(false);
+                previous.setEnabled(false);next.setEnabled(false);
                 worker.execute(()->{
                     try(PdfRenderer pdf=new PdfRenderer(ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY));
                         PdfRenderer.Page p=pdf.openPage(index)){
@@ -59,16 +70,16 @@ final class Viewer {
                         String data=android.util.Base64.encodeToString(buffer.toByteArray(),android.util.Base64.NO_WRAP);
                         a.runOnUiThread(()->{
                             if(!d.isShowing())return;
-                            page=index;d.setTitle((page+1)+" / "+count+" · "+name);
-                            d.getButton(-2).setEnabled(page>0);d.getButton(-3).setEnabled(page+1<count);
-                            w.loadDataWithBaseURL(null,"<meta name=viewport content='width=device-width'><img width='100%' src='data:image/jpeg;base64,"+data+"'>","text/html","UTF-8",null);
+                            page=index;d.heading((page+1)+" / "+count+" · "+name);
+                            previous.setEnabled(page>0);next.setEnabled(page+1<count);
+                            w.loadDataWithBaseURL(null,"<meta name=viewport content='width=device-width'><style>body{margin:0;background:transparent}</style><img width='100%' src='data:image/jpeg;base64,"+data+"'>","text/html","UTF-8",null);
                         });
                     }catch(Exception e){a.runOnUiThread(()->{d.dismiss();a.js("toast('无法预览此 PDF，请用其他应用打开')");});}
                 });
             }
         }
         Reader r=new Reader();
-        d.getButton(-2).setOnClickListener(v->r.show(r.page-1));
-        d.getButton(-3).setOnClickListener(v->r.show(r.page+1));r.show(0);
+        previous.setOnClickListener(v->r.show(r.page-1));
+        next.setOnClickListener(v->r.show(r.page+1));r.show(0);
     }
 }

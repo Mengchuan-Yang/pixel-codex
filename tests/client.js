@@ -142,6 +142,9 @@ assert.doesNotMatch(run("markdown('![img](https://example.org/x.png) <script>ale
 assert.equal(run("percent({window:200,context:50})"),25);
 assert.equal(run("percent({})"),null);
 assert.match(run("highlight('中文测试<>','测试')"),/<mark>测试<\/mark>&lt;&gt;/);
+const sourceCode='pattern = /\\(test\\)/';
+assert.ok(run('markdown('+JSON.stringify('~~~text\n'+sourceCode+'\n~~~')+')').includes(sourceCode));
+assert.ok(run('markdown('+JSON.stringify('公式 \\(a+b\\)')+')').includes('\\(a+b\\)'));
 console.log("PASS Markdown, tables, link protocol, HTML isolation, meter and highlighting");
 
 run("service={account:'chatgpt',plan:'prolite',profile:{key:'a',name:'Test <Name>',username:'sample',avatar:'YQ=='}};drawer();account()");

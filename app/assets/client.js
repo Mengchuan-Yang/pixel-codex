@@ -72,6 +72,7 @@ async function syncProject(p,older=false){
  finally{p.refreshing=false;refreshTrees()}
 }
 async function openDispatch(){
+ if(editingDocument()){deferredLaunch=true;return}
  const id=window.PixelDevice?.dispatch?.();
  if(!id)return;
  if(id!=='all')try{
@@ -111,12 +112,11 @@ function paint(c,follow=false){
  const partial=last&&m&&c.running&&!c.approval&&!c.readError&&!c.sending&&last.dataset.turn===m.id&&
   last.dataset.index===String(c.messages.length-1)&&m.status==='inProgress';
  const root=partial?last:flow;
- const opened=new Set([...root.querySelectorAll('details[open]')].map(el=>el.closest('.turn').dataset.turn+'-'+el.className));
+ const reading=captureReading(root);
  flow.className='';
  if(partial)last.outerHTML=transcript(c,true);else flow.innerHTML=transcript(c);
  const updated=partial?flow.lastElementChild:flow;
- updated.querySelectorAll('details').forEach(el=>{el.open=opened.has(el.closest('.turn').dataset.turn+'-'+el.className)});
- typeset(updated);sizeInput();
+ typeset(updated);restoreReading(updated,reading);sizeInput();
  if(end||follow)toEnd();else sc.scrollTop=top;
  if(!drag)feedback(0);
 }
@@ -285,7 +285,7 @@ function markdown(text,owner){
  const old=owner&&rendered.get(owner);
  if(old?.text===text&&old)return old.html;
  let html=esc(text||'');
- try{if(rich)html=rich.render(String(text||'').replace(/\\([()[\]])/g,'\\\\$1'))}catch{}
+ try{if(rich)html=rich.render(String(text||''))}catch{}
  if(owner)rendered.set(owner,{text,html});
  return html;
 }
@@ -546,6 +546,7 @@ function permissionMode(p,c){
 }
 function fullAccess(p,c){return permissionMode(p,c)==='full'}
 function permissionMenu(){
+ ++surfaceVersion;
  if(hideMenu())return;
  if(!service){connection();return}
  if(!service.permissionModes){toast('请先更新本机服务');return}

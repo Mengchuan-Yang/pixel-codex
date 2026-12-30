@@ -49,6 +49,7 @@ public class Check extends Instrumentation {
             MainActivity a=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             w=a.page;
+            runOnMainSync(()->w.setKeepScreenOn(true));
             if ("offline".equals(part)){
                 check("offline at launch","window.reconnect&&!connecting&&!service&&!$('#connection').hidden",7000);
                 js("go(null);input.value='离线草稿🔍';input.oninput();save()");
@@ -59,6 +60,13 @@ public class Check extends Instrumentation {
             check("paired TLS to Codex","window.reconnect&&service&&!connecting&&service.models.length",20000);
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
+            else if(part.equals("native271"))native271(a);
+            else if(part.equals("video271"))video271(a);
+            else if(part.equals("pickers271"))pickers271(a);
+            else if(part.equals("previews271"))previews271(a);
+            else if(part.equals("gif271"))gif271(a);
+            else if(part.equals("split271")||part.equals("lower271")){try{split271(a);}finally{runOnMainSync(SplitPeer::leave);}}
+            else if(part.startsWith("audit"))audit271();
             else if ("probe27".equals(part)){
                 log.append("\nWebView capabilities "+js("JSON.stringify({blur:CSS.supports('backdrop-filter','blur(16px)'),mask:CSS.supports('mask-image','linear-gradient(black,transparent)'),spring:CSS.supports('transition-timing-function','linear(0,1.1,1)'),webgl2:!!document.createElement('canvas').getContext('webgl2'),touch:navigator.maxTouchPoints,animations:!!Element.prototype.animate,transitions:!!document.startViewTransition})"));
                 js("window.frames27=[];requestAnimationFrame(function sample(t){frames27.push(t);if(frames27.length<121)requestAnimationFrame(sample)})");
@@ -103,6 +111,327 @@ public class Check extends Instrumentation {
         Bundle result=new Bundle();result.putString("stream",log.toString()+"\n");finish(ok?-1:0,result);
     }
 
+    // QA only. Resolve DOM hit targets, then send down/up through Android's input dispatcher.
+    void testData271()throws Exception{
+        try(java.io.InputStream f=getTargetContext().getAssets().open("ui271.js")){
+            js(new String(f.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+        }
+        js("theme();go(42)");
+        SystemClock.sleep(500);
+    }
+    boolean sheetFocus(MainActivity a){
+        return a.sheet!=null&&a.sheet.isShowing()&&a.sheet.getWindow().getDecorView().hasWindowFocus();
+    }
+    void inspectSheet(MainActivity a,int number)throws Exception{
+        SystemClock.sleep(550);
+        if(!sheetFocus(a))throw new AssertionError("missing sheet "+number);
+        capturePanel(number);
+        sendKeyDownUpSync(4);SystemClock.sleep(500);
+        if(!w.hasWindowFocus())throw new AssertionError("dismiss "+number);
+        log.append("\nPASS native sheet "+number);
+    }
+    void tapNative(MainActivity a,String label)throws Exception{
+        android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(!sheetFocus(a)||root==null)throw new AssertionError("sheet focus");
+        android.graphics.Rect rect=new android.graphics.Rect();
+        root.findAccessibilityNodeInfosByText(label).get(0).getBoundsInScreen(rect);
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{0,1}){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,rect.centerX(),rect.centerY(),0);
+            e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try{getUiAutomation().injectInputEvent(e,true);}finally{e.recycle();}
+            SystemClock.sleep(66);
+        }
+        log.append("\nPASS tap "+label);
+    }
+    void native271(MainActivity a)throws Exception{
+        testData271();
+        int number=290;
+        for(String skin:new String[]{"codex","ink","pixel"}){
+            for(String mode:new String[]{"dark","light"}){
+                js("state.skin='"+skin+"';state.mode='"+mode+"';theme();PixelDevice.diagram('flowchart TD\\nA[选择项目]-->B{有草稿吗？}\\nB-->|有|C[继续编辑]\\nB-->|无|D[新建对话]')");
+                SystemClock.sleep(1300);verifyGraph();
+                if(a.darkMode!=mode.equals("dark"))throw new AssertionError("appearance "+mode);
+                WebView primary=w;w=Viewer.inspect;
+                check("theme "+skin+" "+mode,"document.documentElement.style.colorScheme==='"+mode+"'&&document.querySelectorAll('#chart .node').length===4",2500);
+                w=primary;inspectSheet(a,number++);
+            }
+        }
+        js("state.skin='codex';state.mode='dark';theme();PixelDevice.rootInfo()");
+        inspectSheet(a,296);
+        js("backupList()");
+        check("snapshot available","$('#backupList [data-do=restore0]')",2000);
+        SystemClock.sleep(520);tapControl("#backupList [data-do=restore0]");inspectSheet(a,297);
+        js("closePanel()");
+        java.io.File dir=Outputs.directory(a);dir.mkdirs();
+        java.io.File file=new java.io.File(dir,java.util.UUID.randomUUID()+".wav");
+        int bytes=16000*6;
+        java.nio.ByteBuffer buf=java.nio.ByteBuffer.allocate(44+bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        buf.put("RIFF".getBytes()).putInt(bytes+36).put("WAVEfmt ".getBytes()).putInt(16).putShort((short)1)
+            .putShort((short)1).putInt(8000).putInt(16000).putShort((short)2).putShort((short)16).put("data".getBytes()).putInt(bytes);
+        java.nio.file.Files.write(file.toPath(),buf.array());
+        android.net.Uri uri=new android.net.Uri.Builder().scheme("content").authority(a.getPackageName()+".outputs").appendPath(file.getName()).build();
+        runOnMainSync(()->Outputs.play(a,uri,"静音测试.wav"));
+        SystemClock.sleep(1000);tapNative(a,"暂停");SystemClock.sleep(450);tapNative(a,"播放");inspectSheet(a,298);
+        js("editDocument(proj(),'test.md',{text:'原文'});$('.sourceEditor').value='编辑中'");
+        runOnMainSync(()->a.onNewIntent(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"模拟分享")));
+        check("share keeps editor","deferredLaunch&&$('.sourceEditor').value==='编辑中'",1800);
+        js("navigateBack();navigateBack()");
+        check("Back keeps document","$('.sourceEditor').value==='编辑中'",1700);
+        js("$('.sourceEditor').value='原文';navigateBack()");
+        check("share destination","body.classList.contains('modal')&&$('#sheet [data-a=into]')",2500);
+        SystemClock.sleep(500);tapControl("#sheet [data-a=into]");
+        check("shared text in draft","input.value.includes('模拟分享')",2500);
+    }
+    // Generate a short muted color clip on-device. No external media is needed.
+    void video271(MainActivity a)throws Exception{
+        testData271();
+        java.io.File dir=Outputs.directory(a);dir.mkdirs();
+        java.io.File file=new java.io.File(dir,java.util.UUID.randomUUID()+".mp4");
+        android.media.MediaFormat format=android.media.MediaFormat.createVideoFormat("video/avc",320,240);
+        format.setInteger("bitrate",200000);format.setInteger("frame-rate",10);format.setInteger("i-frame-interval",1);
+        format.setInteger("color-format",android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+        android.media.MediaCodec codec=android.media.MediaCodec.createEncoderByType("video/avc");
+        android.media.MediaMuxer mux=new android.media.MediaMuxer(file.getPath(),0);
+        try{
+            codec.configure(format,null,null,1);codec.start();
+            android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
+            int index=0,track=-1;
+            long limit=SystemClock.elapsedRealtime()+10000;
+            while(SystemClock.elapsedRealtime()<limit){
+                int slot=index<=50?codec.dequeueInputBuffer(5000):-1;
+                if(slot>=0){
+                    java.nio.ByteBuffer buffer=codec.getInputBuffer(slot);
+                    byte[] bytes=new byte[320*240*3/2];
+                    java.util.Arrays.fill(bytes,(byte)128);
+                    java.util.Arrays.fill(bytes,0,320*240,(byte)(65+index*3));
+                    buffer.put(bytes);
+                    codec.queueInputBuffer(slot,0,bytes.length,index*100000L,index==50?4:0);index++;
+                }
+                int out=codec.dequeueOutputBuffer(info,5000);
+                if(out==-2){track=mux.addTrack(codec.getOutputFormat());mux.start();}
+                if(out>=0){
+                    if((info.flags&2)==0&&info.size>0)mux.writeSampleData(track,codec.getOutputBuffer(out),info);
+                    codec.releaseOutputBuffer(out,false);
+                    if((info.flags&4)!=0)break;
+                }
+            }
+            mux.stop();
+        }finally{codec.release();mux.release();}
+        android.net.Uri uri=new android.net.Uri.Builder().scheme("content").authority(a.getPackageName()+".outputs").appendPath(file.getName()).build();
+        runOnMainSync(()->Outputs.play(a,uri,"视频验收.mp4"));
+        SystemClock.sleep(1200);
+        if(!sheetFocus(a)||Outputs.qaVideo==null||!Outputs.qaVideo.isPlaying()||Outputs.qaVideo.getCurrentPosition()<100)
+            throw new AssertionError("video playback");
+        log.append("\nPASS silent MP4 playback");
+        inspectSheet(a,300);
+    }
+    // Only verify that an external picker opens and can be cancelled. Never read its entries.
+    void cancelPicker(String selector,String label,String allowed)throws Exception{
+        js("$("+JSONObject.quote(selector)+").scrollIntoView({block:'center'})");
+        SystemClock.sleep(480);tapVisibleButton(selector);SystemClock.sleep(1400);
+        if(w.hasWindowFocus())throw new AssertionError(label+" not launched");
+        for(int n=0;n<4&&!w.hasWindowFocus();n++){
+            android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root==null||!root.getPackageName().toString().matches(allowed))throw new AssertionError(label+" unexpected foreground");
+            sendKeyDownUpSync(4);SystemClock.sleep(830);
+        }
+        if(!w.hasWindowFocus())throw new AssertionError(label+" not cancelled");
+        log.append("\nPASS "+label+" launch and cancel");
+    }
+    void pickers271(MainActivity a)throws Exception{
+        testData271();
+        String documents="com\\.(google\\.)?android\\.documentsui";
+        js("showHub()");
+        cancelPicker("#tiles [data-index='2']","Images",documents);
+        check("images cancelled","!choice",2500);
+        js("attachments()");
+        cancelPicker("#attach [data-a=file]","files",documents);
+        check("files cancelled","!choice",2500);
+        js("backupList()");
+        cancelPicker("#sheet [data-do=load]","backup import",documents);
+        cancelPicker("#sheet [data-do=export0]","backup export",documents);
+        js("closePanel();attachments()");
+        cancelPicker("#attach [data-a=group]","references","local.pixelagent.photolink");
+        check("references cancelled","!choice",2500);
+        js("attachments()");
+        cancelPicker("#attach [data-a=camera]","camera","com\\.google\\.android\\.GoogleCamera|com\\.android\\.camera2");
+        check("camera cancelled","!choice",2500);
+    }
+    void previews271(MainActivity a)throws Exception{
+        testData271();
+        Picker picker=new Picker(a);
+        JSONObject txt=picker.pack("测试.txt","text/plain","测试内容".getBytes("UTF-8"));
+        android.graphics.Bitmap sample=android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888);
+        sample.eraseColor(android.graphics.Color.CYAN);
+        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+        sample.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,bytes);sample.recycle();
+        JSONObject jpg=picker.pack("测试.jpg","image/jpeg",bytes.toByteArray());
+        js("current().files=["+txt+","+jpg+"];syncSelection();preview()");
+        SystemClock.sleep(450);tapControl("#sheet [data-a='peek:0']");
+        check("attachment text","$('#sheet pre')?.textContent==='测试内容'",2500);
+        tapControl("#sheet [data-a=preview]");SystemClock.sleep(360);
+        tapControl("#sheet [data-a='peek:1']");
+        check("attachment JPEG","$('#sheet img')?.naturalWidth===32",2500);
+        js("closePanel();current().files=[];syncSelection();toEnd()");
+        SystemClock.sleep(380);
+        int y=Integer.parseInt(js("Math.round(($('.snippet pre').getBoundingClientRect().top+12)*devicePixelRatio)"));
+        long t=SystemClock.uptimeMillis();
+        touch(t,0,750,y);
+        for(int k=1;k<=20;k++){SystemClock.sleep(21);touch(t,2,750-k*24,y);}
+        touch(t,1,270,y);
+        check("horizontal swipe stays in code","$('.snippet pre').scrollLeft>20&&!body.classList.contains('drawer')",2600);
+        SystemClock.sleep(650);
+        js("window.prevX=$('.snippet pre').scrollLeft;go(null);go(42)");
+        check("code scroll restored","Math.abs(prevX-$('.snippet pre').scrollLeft)<2",1500);
+        js("current().messages[0].a='很长的消息'.repeat(900);paint(current())");
+        check("long disclosure","$('details.long')&&!$('details.long').open",1700);
+        tapControl("details.long summary");
+        check("long text expanded","$('details.long').open",1500);
+    }
+    void gif271(MainActivity a)throws Exception{
+        testData271();
+        js("constGIF271()");
+        check("GIF file rendered","$('#imageResult img')?.naturalWidth===1",4000);
+        SystemClock.sleep(400);tapControl("#imageResult img");
+        check("GIF zoom","$('#photoStage img')?.naturalWidth===1",2500);
+        SystemClock.sleep(700);
+        int[] pos=new int[2];runOnMainSync(()->w.getLocationOnScreen(pos));
+        int y=Integer.parseInt(js("Math.round(($('#photoStage').getBoundingClientRect().top+$('#photoStage').offsetHeight/2)*devicePixelRatio)"));
+        boolean red=false,green=false;
+        for(int i=0;i<18&&!(red&&green);i++){
+            if(!w.hasWindowFocus())throw new AssertionError("lost focus");
+            android.graphics.Bitmap bm=getUiAutomation().takeScreenshot();
+            int px=bm.getPixel(pos[0]+w.getWidth()/2,pos[1]+y);bm.recycle();
+            red|=android.graphics.Color.red(px)>200&&android.graphics.Color.green(px)<40;
+            green|=android.graphics.Color.green(px)>200&&android.graphics.Color.red(px)<40;
+            SystemClock.sleep(73);
+        }
+        if(!red||!green)throw new AssertionError("missing frames "+red+" "+green);
+        log.append("\nPASS animated GIF two live frames");
+    }
+    void split271(MainActivity a)throws Exception{
+        testData271();
+        int full=w.getHeight();
+        runOnMainSync(()->a.startActivity(new Intent(a,SplitPeer.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT|Intent.FLAG_ACTIVITY_MULTIPLE_TASK)));
+        for(int i=0;i<120&&!a.isInMultiWindowMode();i++)SystemClock.sleep(250);
+        if(!a.isInMultiWindowMode())throw new AssertionError("no split");
+        SystemClock.sleep(1300);
+        log.append("\nPASS system multiwindow "+js("[innerWidth,innerHeight]"));
+        boolean lower=part.equals("lower271");
+        int[] before=new int[2];runOnMainSync(()->w.getLocationOnScreen(before));
+        boolean bottom=before[1]>a.getWindowManager().getMaximumWindowMetrics().getBounds().height()/3;
+        if(lower!=bottom&&a.isInMultiWindowMode()&&SplitPeer.visible){
+            android.graphics.Rect screen=a.getWindowManager().getMaximumWindowMetrics().getBounds();
+            for(int n=0;n<2;n++){
+                long start=SystemClock.uptimeMillis();
+                for(int action:new int[]{0,1}){
+                    MotionEvent ev=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,screen.width()/2,screen.height()/2,0);
+                    ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);getUiAutomation().injectInputEvent(ev,true);ev.recycle();
+                    SystemClock.sleep(56);
+                }
+            }
+            SystemClock.sleep(1300);
+            int[] origin=new int[2];runOnMainSync(()->w.getLocationOnScreen(origin));
+            if((origin[1]>screen.height()/3)!=lower)throw new AssertionError("wrong pane");
+            log.append("\nPASS swapped panes");
+        }
+        if(!w.hasWindowFocus()){
+            int[] xy=new int[2];runOnMainSync(()->w.getLocationOnScreen(xy));
+            if(!a.isInMultiWindowMode()||!SplitPeer.visible)throw new AssertionError("unrelated task");
+            long t=SystemClock.uptimeMillis();
+            for(int action:new int[]{0,1}){
+                MotionEvent ev=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,xy[0]+40,xy[1]+w.getHeight()/2,0);
+                ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);getUiAutomation().injectInputEvent(ev,true);ev.recycle();
+            }
+            SystemClock.sleep(650);
+        }
+        log.append(lower?"\nPASS bottom split":"\nPASS top split");
+        if(!w.hasWindowFocus()||!SplitPeer.visible)throw new AssertionError("split focus");
+        js("document.querySelector('.turn details').open=false;toEnd()");
+        capturePanel(lower?320:310);
+        tapControl("#threadMore");
+        check("split more","body.classList.contains('modal')&&sheet.scrollWidth<=sheet.clientWidth+1",1800);
+        SystemClock.sleep(450);capturePanel(lower?321:311);
+        sendKeyDownUpSync(4);SystemClock.sleep(430);
+        tapControl("#input");
+        check("split keyboard focus","document.activeElement===input&&!body.classList.contains('modal')",3000);
+        log.append("\nKeyboard "+js("body.classList.contains('ime')"));
+        js("input.value='分屏草稿\\n第二行\\n第三行';input.oninput()");
+        SystemClock.sleep(650);capturePanel(lower?322:312);
+        log.append("\nIME "+js("[innerHeight,getComputedStyle(body).getPropertyValue('--bot'),$('#stage').offsetHeight,$('#send').getBoundingClientRect().bottom]"));
+        check("3 lines visible","input.scrollHeight<=input.clientHeight+1",1500);
+        check("composer clear of IME","$('#send').getBoundingClientRect().bottom<=innerHeight-parseFloat(getComputedStyle(body).getPropertyValue('--bot'))+1",1400);
+        js("input.blur()");SystemClock.sleep(650);
+        if(!a.isInMultiWindowMode()||!SplitPeer.visible)throw new AssertionError("split lost");
+        int[] xy=new int[2];runOnMainSync(()->w.getLocationOnScreen(xy));
+        android.graphics.Rect screen=a.getWindowManager().getMaximumWindowMetrics().getBounds();
+        int x=screen.width()/2,y=screen.height()/2,delta=xy[1]>screen.height()/3?-1:1;
+        long t=SystemClock.uptimeMillis();
+        for(int i=0;i<=24;i++){
+            MotionEvent ev=MotionEvent.obtain(t,SystemClock.uptimeMillis(),i==0?0:i==24?1:2,x,y+delta*i*screen.height()/144,0);
+            ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);getUiAutomation().injectInputEvent(ev,true);ev.recycle();SystemClock.sleep(22);
+        }
+        SystemClock.sleep(1100);
+        log.append("\nResized "+js("[innerWidth,innerHeight]"));
+        if(w.getHeight()<full*.55)throw new AssertionError("divider not moved");
+        if(w.hasWindowFocus()&&SplitPeer.visible)capturePanel(lower?323:313);
+        runOnMainSync(SplitPeer::leave);
+        SystemClock.sleep(1900);
+        check("fullscreen draft restored","input.value.startsWith('分屏草稿')&&innerHeight*devicePixelRatio>"+(full-10),4500);
+    }
+    void audit271() throws Exception{
+        boolean small=part.equals("auditSmall");
+        if(small)runOnMainSync(()->{
+            android.view.ViewGroup.LayoutParams layout=w.getLayoutParams();
+            float d=w.getResources().getDisplayMetrics().density;
+            layout.width=Math.round(320*d);layout.height=Math.round(540*d);
+            w.setLayoutParams(layout);w.getSettings().setTextZoom(125);
+        });
+        SystemClock.sleep(400);
+        String script;
+        try(java.io.InputStream f=getTargetContext().getAssets().open("ui271.js")){
+            script=new String(f.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+        }
+        js(script);
+        check("audit loaded","window.suite271?.length>0",2000);
+        int count=Integer.parseInt(js("suite271.length"));
+        log.append("\nViewport "+js("[innerWidth,innerHeight]"));
+        for(int i=0;i<count;i++){
+            String ref="suite271["+i+"]";
+            JSONObject item=new JSONObject(js(ref));
+            try{
+                String result=js(ref+".run()");
+                if(!"true".equals(result))throw new AssertionError(result);
+                if(item.has("tap")){
+                    SystemClock.sleep(110);
+                    String coords=js(ref+".point()");
+                    if(!coords.startsWith("["))throw new AssertionError(coords);
+                    org.json.JSONArray point=new org.json.JSONArray(coords);
+                    int[] pos=new int[2];
+                    runOnMainSync(()->w.getLocationOnScreen(pos));
+                    if(!w.hasWindowFocus())throw new AssertionError("lost focus");
+                    long t=SystemClock.uptimeMillis();
+                    for(int action:new int[]{0,1}){
+                        MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,
+                            pos[0]+point.getInt(0),pos[1]+point.getInt(1),0);
+                        e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                        try{if(!getUiAutomation().injectInputEvent(e,true))throw new AssertionError("tap failed");}
+                        finally{e.recycle();}
+                        if(action==0)SystemClock.sleep(item.optBoolean("hold")?710:65);
+                    }
+                }
+                SystemClock.sleep(item.optInt("wait",340));
+                String status=js(ref+".verify()");
+                if(!"true".equals(status))throw new AssertionError(status);
+                log.append("\nPASS "+item.getString("name"));
+            }catch(Throwable e){log.append("\nFAIL "+item.getString("name")+" "+e);}
+            if(item.has("shot"))capturePanel(item.getInt("shot")+(small?100:0));
+        }
+        log.append("\nErrors "+js("errors271"));
+        check("no page errors","!errors271.length",500);
+    }
     void tapControl(String selector)throws Exception{
         String box="$("+JSONObject.quote(selector)+").getBoundingClientRect()";
         int x=Integer.parseInt(js("Math.round(("+box+".left+"+box+".width/2)*devicePixelRatio)"));
@@ -188,9 +517,10 @@ public class Check extends Instrumentation {
     }
     void capturePanel(int percent)throws Exception{
         SystemClock.sleep(160);
-        if(!w.hasWindowFocus())throw new AssertionError("test lost foreground");
+        MainActivity host=(MainActivity)w.getContext();
+        if(!w.hasWindowFocus()&&!sheetFocus(host))throw new AssertionError("test lost foreground");
         android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
-        if(bitmap==null||!w.hasWindowFocus())throw new AssertionError("no test screenshot");
+        if(bitmap==null||(!w.hasWindowFocus()&&!sheetFocus(host)))throw new AssertionError("no test screenshot");
         java.io.File dest=new java.io.File(getTargetContext().getCacheDir(),"panel"+percent+".png");
         try(java.io.FileOutputStream f=new java.io.FileOutputStream(dest)){
             android.graphics.Bitmap small=android.graphics.Bitmap.createScaledBitmap(bitmap,360,bitmap.getHeight()*360/bitmap.getWidth(),true);
@@ -491,7 +821,13 @@ public class Check extends Instrumentation {
         WebView primary=w;w=Viewer.inspect;
         runOnMainSync(()->w.getSettings().setJavaScriptEnabled(true));
         check("PDF decoded","document.images[0]?.naturalWidth>100",5000);
-        w=primary;sendKeyDownUpSync(4);SystemClock.sleep(500);
+        w=primary;capturePanel(299);
+        tapNative(a,"下一页");
+        SystemClock.sleep(650);
+        if(getUiAutomation().getRootInActiveWindow().findAccessibilityNodeInfosByText("2 / 2").isEmpty())throw new AssertionError("page 2");
+        log.append("\nPASS second PDF page");
+        tapNative(a,"上一页");
+        SystemClock.sleep(650);sendKeyDownUpSync(4);SystemClock.sleep(500);
         js("zoomImage('data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=','q.png',{outputs:[{path:'q.png'}]})");
         check("photo preview","$('#photoStage img')?.naturalWidth===1",2000);
         js("closePanel()");

@@ -12,17 +12,17 @@ header,footer{padding:0 20px;flex:none}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;padding-bottom:8px}
 .circle,#composer,.tools,.suggest{background:var(--soft);box-shadow:inset 0 0 0 1px var(--line);border-radius:var(--pill)}
 .circle{width:48px;height:48px}
-#project{min-width:0;max-width:67%;font-weight:500;gap:6px;height:44px}
+#project{min-width:0;flex-shrink:1;max-width:67%;font-weight:500;gap:6px;height:44px}
 #project:empty{display:none}
 #project svg,.small svg{width:16px;height:16px}
 .cut{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;min-width:0}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden}
 #scroll{position:absolute;inset:0;overflow-anchor:none;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y}
 ::-webkit-scrollbar{display:none}
-#flow{position:relative;min-height:100%;padding:12px 20px 32px;overflow-wrap:anywhere;transition:transform .27s cubic-bezier(.2,.7,.2,1)}
+#flow{position:relative;min-height:100%;padding:12px 20px 48px;overflow-wrap:anywhere;transition:transform .27s cubic-bezier(.2,.7,.2,1)}
 #flow.enter{animation:arrive .28s ease-out}
 @keyframes arrive{from{opacity:0;transform:translateY(26px)}}
-#flow.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 20px 14px}
+#flow.empty{display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:10px 20px 14px}
 .welcome{text-align:center;font-size:20px;line-height:29px;letter-spacing:.02px;margin-bottom:23px}
 .welcome div{color:var(--dim)}
 .stack{position:relative;width:100%;margin-bottom:10px;max-width:520px}
@@ -56,7 +56,7 @@ body:not(.hub) footer{padding:0 12px 9px}
 #sheet .strengths{display:flex;flex-wrap:wrap;gap:6px;margin:10px 8px 18px}
 .strengths button{padding:0 14px;border-radius:22px;min-height:42px;background:var(--soft);font-size:14px}
 .strengths [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-@media(max-height:520px){#workdir{height:36px;margin:0}#composer{padding-top:8px}#input{max-height:64px;margin-bottom:0}}
+@media(max-height:520px){#workdir{height:36px;margin:0}#composer{padding-top:8px}#input{max-height:72px;margin-bottom:0}}
 @media(max-width:360px){#composerBar :is(#pickModel,#pickEffort){font-size:13px}#composerBar #permission{width:34px}}
 #send.active svg{border-radius:50%;background:var(--ink);color:var(--bg);padding:6px;width:36px;height:36px}
 nav{display:flex;justify-content:center;align-items:center;gap:24px;height:58px;padding-top:5px}
@@ -105,7 +105,7 @@ h4{margin:0;padding:7px 12px 10px;font-weight:600}
 .tools{display:flex;padding:0 3px}
 .tools button{height:48px;width:47px}
 .primary{background:var(--blue);color:var(--on);height:48px;padding:0 16px;border-radius:var(--pill);font-weight:600}
-#sheet{inset:auto 0 0;max-height:calc(100% - var(--top) - var(--bot) - 16px);margin:0 auto;max-width:620px;border-radius:28px 28px 0 0;transform:translateY(101%);padding:10px 16px calc(22px + var(--bot));overflow:auto}
+#sheet{overflow-wrap:anywhere;inset:auto 0 0;max-height:calc(100% - var(--top) - var(--bot) - 16px);margin:0 auto;max-width:620px;border-radius:28px 28px 0 0;transform:translateY(101%);padding:10px 16px calc(22px + var(--bot));overflow:auto}
 /* max-height already excludes the IME. Keep the sheet above it without
    charging the keyboard height a second time as internal padding. */
 .ime #sheet{bottom:var(--bot);padding-bottom:14px}
@@ -191,7 +191,7 @@ body{--softAccent:color-mix(in srgb,var(--blue) 12%,transparent)}
 #hub .bar{flex:none;margin-bottom:30px}
 #hub .bar span{font-size:14px;color:var(--muted)}
 #tiles{overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-content:start;flex:1;padding-bottom:20px}
-.tile{height:104px;padding:20px;flex-direction:column;align-items:flex-start;justify-content:space-between;border-radius:24px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line);position:relative;font-weight:500;line-height:1.45;touch-action:pan-y}
+.tile{min-height:104px;overflow-wrap:anywhere;padding:20px;flex-direction:column;align-items:flex-start;justify-content:space-between;border-radius:24px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line);position:relative;font-weight:500;line-height:1.45;touch-action:pan-y}
 .tile:active{background:var(--line)}
 .tile svg:not(.tileIcon){position:absolute;right:18px;bottom:20px;color:var(--dim)}
 .noTools{grid-column:1/-1;text-align:center;color:var(--dim)}
@@ -220,7 +220,7 @@ nav button[aria-current="page"]:last-child svg{fill:currentColor}
 .notice{display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 0;overflow-wrap:anywhere}
 .notice strong{max-width:100%}
 .notice .tileIcon,.notice .avatar{width:52px;height:52px;margin-bottom:11px}
-@media(max-height:540px){#hub .bar{margin-bottom:10px}#tiles{gap:10px;grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}.tile{height:78px;padding:12px}#list{height:calc(100% - var(--bot) - 70px)}.shortcuts{display:none}.identity{margin-top:0}}
+@media(max-height:540px){#hub .bar{margin-bottom:10px}#tiles{gap:10px;grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}.tile{min-height:78px;padding:12px}#list{height:calc(100% - var(--bot) - 70px)}.shortcuts{display:none}.identity{margin-top:0}}
 @media(max-width:360px){#tiles{gap:12px}.tile{padding:16px;font-size:15px}#hub .bar{margin-bottom:22px}}
 /* Edge-to-edge transcript. Only the scroll layer fades, never the system
    icons, the floating controls or the keyboard. */
@@ -248,8 +248,8 @@ body:not(.home) footer{padding-bottom:5px}
 .attaching #attach{display:flex;position:absolute;bottom:calc(100% + 8px);left:4px;width:min(300px,calc(100% - 8px));height:420px;z-index:4;overflow:hidden;background:var(--soft);border:1px solid var(--line);border-radius:24px;box-shadow:0 8px 32px #0002;transform-origin:bottom left;animation:unfold .17s ease-out}
 @keyframes unfold{from{transform:translateY(6px) scale(.9);opacity:.25}}
 #attachList{width:100%;overscroll-behavior:contain;overflow:auto;padding:7px 0 16px;touch-action:pan-y}
-#attachList .option{width:100%;height:48px;border-radius:0;padding:0 23px;gap:16px;justify-content:flex-start;text-align:left;font-weight:500}
-#attachList .plugin{height:62px}
+#attachList .option{width:100%;min-height:48px;border-radius:0;padding:8px 23px;gap:16px;justify-content:flex-start;text-align:left;font-weight:500}
+#attachList .plugin{min-height:62px}
 #attachList .plugin svg:first-child{width:16px;margin:0 4px}
 #attachList .option svg:nth-of-type(2){margin-left:auto;color:var(--blue)}
 #attachList hr{margin:8px 23px 0}
@@ -258,6 +258,11 @@ body:not(.home) footer{padding-bottom:5px}
 #rail{position:absolute;top:21px;right:1px;bottom:21px;width:4px;pointer-events:none}
 #rail b{position:absolute;width:100%;border-radius:5px;background:var(--dim);opacity:.8}
 #context{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-height:640px){
+ #context{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain}
+ #input{max-height:72px}
+}
+.ime #context{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain}
 .chip{font-size:13px;min-height:30px;padding:0 12px;border-radius:18px;margin:0 0 6px;background:var(--softAccent);color:var(--blue)}
 /* Match the finger while dragging, release into a short deceleration. */
 #catalog,#hub,aside,#shade{touch-action:pan-y pinch-zoom}
@@ -375,3 +380,15 @@ body[data-mode="light"] #folderError{color:#b5261c}
 #sheet .localTopics{display:flex;align-items:center;gap:9px;margin:14px 8px;font-size:15px}
 #sheet #localTopics{width:20px;height:20px;flex:none;padding:0;margin:0;accent-color:var(--blue)}
 .suggest .cut strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Available window height can be much smaller than 100vh above a split-screen IME. */
+.compactHeight #input{max-height:72px}
+.compactHeight #composer{padding-top:6px}
+.compactHeight #context{flex-wrap:nowrap;overflow-x:auto}
+.compactHeight #workdir,.compactHeight #meter{height:34px;margin-bottom:2px;padding-block:0}
+.tinyHeight.ime #input{max-height:24px;margin-bottom:0}
+.tinyHeight.ime header,.tinyHeight.ime .composerInfo,.tinyHeight.ime #pull,.tinyHeight.ime #jump{display:none!important}
+.tinyHeight.ime #flow{padding-block:6px}
+.tinyHeight.ime #scroll{mask-image:none;scroll-padding-top:0}
+.tinyHeight.ime #composerBar button{height:40px}
+.tinyHeight.ime #sheet{padding-top:6px;max-height:calc(100% - var(--top) - var(--bot) - 3px)}

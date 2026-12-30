@@ -15,7 +15,7 @@ class Releases(unittest.TestCase):
             (source/'bridge').mkdir()
             for f in ['app/build/PixelCodex.apk','install','bridge/control','bridge/pixel-codex.sh','bridge/server.py']:
                 (source/f).write_text(f)
-            for v in ('2.0.6','2.7.0','2.11.0'):
+            for v in ('2.0.6',releases.VERSION,'2.11.0'):
                 releases.stage(source,v,'验收')
                 self.assertTrue(releases.verified(v).is_dir())
             self.assertEqual([r['action'] for r in releases.catalog()['items']],['upgrade','repair','rollback'])

@@ -155,8 +155,11 @@ final class Backups {
         },"export").start();
     }
     private void confirm(Uri uri){
-        new AlertDialog.Builder(a).setTitle("恢复工作台？").setMessage("将先备份当前配置和草稿，然后恢复所选备份。Codex 历史及项目文件保持不变。")
-         .setNegativeButton("取消",null).setPositiveButton("备份并恢复",(d,i)->{
+        AppSheet sheet=new AppSheet(a,"恢复工作台？",null,0);
+        sheet.setMessage("将先备份当前配置和草稿，然后恢复所选备份。Codex 历史及项目文件保持不变。");
+        sheet.action("取消",false,sheet::dismiss);
+        sheet.action("备份并恢复",true,()->{
+             sheet.dismiss();
              if(restoring)return;
              restoring=true;
              a.page.setEnabled(false);
@@ -168,6 +171,7 @@ final class Backups {
                     a.page.setEnabled(true);restoring=false;a.js("toast('恢复失败，请检查备份、可用空间与当前安装')");
                 });}
              },"restore").start();
-         }).show();
+         });
+        sheet.show();
     }
 }

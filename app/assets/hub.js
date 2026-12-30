@@ -51,7 +51,7 @@ function preferences(){
  btn("recall" ,"pin","记忆库")+btn("nativeMemory" ,"pin","Codex 记忆设置")+
  btn('buzz','wave','触觉反馈 <span class="prefValue">'+(state.haptic===false?'关闭':'开启')+'</span>')+
  (toolsList[state.pinnedTool]?btn('unpin','pin','恢复默认底栏'):'')+
- btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.7.0</p>');
+ btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.7.1</p>');
 }
 function profilePhoto(){
  const data=service?.profile?.avatar;
@@ -120,7 +120,7 @@ function syncSelection(){
  syncComposer();
  const owner=attachmentOwner();
  $('#context').innerHTML=(owner.running||owner.queue?.length?btn('taskOptions','wave',owner.running?'追加 / 排队':'队列 '+owner.queue.length,'chip'):'')+(owner.plan?btn('plan','','Plan mode ×','chip'):'')+
-  (owner.plugin?btn('clearSkill','',esc(owner.plugin)+' ×','chip'):'')+
+  (owner.plugin?btn('clearSkill','',cut(owner.plugin)+' ×','chip'):'')+
   (owner.files?.length?btn('preview','file',cut(owner.files.length+' 个附件 · '+owner.files[0].name),'chip'):'');
 }
 function fitMenu(){
@@ -140,6 +140,7 @@ function hideMenu(){
  body.classList.remove('attaching','choosing');$('#attach').innerHTML='';$('#permission').ariaExpanded='false';$('#composer button').ariaExpanded='false';return true;
 }
 function attachments(){
+ ++surfaceVersion;
  if(hideMenu())return;
  input.blur();const owner=attachmentOwner();
  const items=[['camera','拍照'],['photos','图片 · 直接发送'],['file','图片或文本 · 直接发送'],['group','本机引用 · 视频、云相册、文件夹'],['plan','Plan mode']];

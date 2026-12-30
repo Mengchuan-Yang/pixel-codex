@@ -104,10 +104,10 @@ body[data-mode="light"] :is(#permission.fullAccess,.perm-full>svg:first-child){c
 #sheet .desk input[type=checkbox]{width:22px;height:22px;margin:0 12px 0 0;flex:none;accent-color:var(--blue)}
 .desk label{display:flex;align-items:center;min-height:46px;word-break:break-word}
 
-.gitRow{display:flex;align-items:center;padding-left:10px}.gitRow .row{min-width:0}
-#interval{border:none;border-radius:20px;padding:12px;background:var(--soft);color:var(--ink);font-size:16px}\n
+.gitRow{display:flex;align-items:center;padding-left:10px}.gitRow .row{flex:1;min-width:0}
+#interval{border:none;border-radius:20px;padding:12px;background:var(--soft);color:var(--ink);font-size:16px}
 #sheet .recallItem{align-items:flex-start;flex-direction:column;padding:14px;gap:6px;border-bottom:1px solid var(--line);border-radius:0}
 .recallItem strong{font-weight:500;font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-#groups{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-#groups button{flex:none}
+#groups{position:relative;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#groups button{flex:none;max-width:100%;overflow-wrap:anywhere}
 #groups button[aria-pressed=true]{background:var(--ink);color:var(--bg)}

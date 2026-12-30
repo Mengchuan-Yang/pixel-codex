@@ -1,6 +1,9 @@
 'use strict';
 function offerShare(){
  if(!window.PixelDevice?.incoming?.())return;
+ if(editingDocument()){
+  deferredLaunch=true;toast('收到分享，请先结束编辑');return;
+ }
  hideMenu();panel('收到分享', '<p>选择接收内容的对话。确认后只加入草稿。</p>'+
   btn('into','plus','加入当前草稿 · '+esc(current()?.title||proj().name))+
   state.projects.map((p,i)=>'<h4>'+esc(p.name)+'</h4>'+btn('into:'+i,'edit','新对话')+
@@ -76,11 +79,15 @@ function results(){
   '<input id="outPath" placeholder="添加项目文件或下载目录中的完整路径">'+btn('verifyOut','plus','核对并添加'));
 }
 async function openLocal(path){
- const p=proj();
+ const p=proj(),request=++surfaceVersion;
+ const live=()=>request===surfaceVersion&&p===proj();
+ if(editingDocument()){
+  toast('请先退出编辑，再打开其他文件');return;
+ }
  try{
   try{path=decodeURI(path)}catch{}
   const row=await rpc('output',{cwd:p.cwd,path});
-  if(p!==proj())return;
+  if(!live())return;
   const list=p.outputs??=[];let i=list.findIndex(f=>f.path===path);
   if(i<0){i=list.push({path})-1;save()}
   const playable=/\.(?:mp4|webm|mov|wav|m4a|mp3)$/i.test(row.name);
@@ -94,19 +101,19 @@ async function openLocal(path){
   if($('#docText'))$('#docText').onclick=async e=>{
    const link=e.currentTarget;
    try{const doc=await rpc('document',{cwd:p.cwd,path});
-    if(link.isConnected)panel(row.name,'<p>文字预览 · 最多 5 万字</p><pre class="docPreview">'+esc(doc)+'</pre>'+btn('dismiss','','关闭'));
+    if(link.isConnected&&body.classList.contains('modal')&&proj()===p)panel(row.name,'<p>文字预览 · 最多 5 万字</p><pre class="docPreview">'+esc(doc)+'</pre>'+btn('dismiss','','关闭'));
    }catch{toast('无法提取文字，请用系统应用打开')}
   };
   if(picture)previewResult(p,row,$('#imageResult'));
   $('#sheet [data-a="copyOut"]').onclick=()=>Messages.copy(row.path.slice(0,row.path.lastIndexOf('/')));
- }catch(e){toast(e.error||'文件失效或暂不支持')}
+ }catch(e){if(live())toast(e.error||'文件失效或暂不支持')}
 }
 
 async function previewResult(p,row,el){
  try{
   let data='';
   for(let i=0;i<row.size;i+=393216){
-   if(el!==$('#imageResult')||p!==proj())return;
+   if(!body.classList.contains('modal')||el!==$('#imageResult')||p!==proj())return;
    const chunk=await rpc('output',{cwd:p.cwd,path:row.path,offset:i});
    if(row.stamp!==chunk.stamp||chunk.size!==row.size)throw Error();
    data+=chunk.data;
@@ -124,7 +131,14 @@ function zoomImage(url,path,p){
  const box=$('#photoStage'),img=box.firstChild;
  const photos=p.outputs.filter(f=>/\.(png|jpe?g|gif|webp)$/i.test(f.path));
  let index=photos.findIndex(f=>f.path===path),scale=1,x=0,y=0,start,serial=0;
- const draw=()=>img.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+ const draw=()=>{
+  const fit=Math.min(box.clientWidth/(img.naturalWidth||1),box.clientHeight/(img.naturalHeight||1));
+  const limit=(v,n,w)=>{const edge=Math.max(0,(n*fit*scale-w)/2);return Math.max(-edge,Math.min(edge,v))};
+  x=limit(x,img.naturalWidth,box.clientWidth);y=limit(y,img.naturalHeight,box.clientHeight);
+  img.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+ };
+ img.onload=draw;
+ box.ontouchcancel=()=>{start=null};
  const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
  img.src=url;img.onerror=()=>toast('图片无法解码');
  box.ontouchstart=e=>{
@@ -140,8 +154,8 @@ function zoomImage(url,path,p){
  };
  box.ontouchend=async e=>{
   if(!start)return;
-  const dx=e.changedTouches[0].clientX-start.x,pinched=start.d;start=null;
-  if(pinched||scale!==1||Math.abs(dx)<55||photos.length<2)return;
+  const dx=e.changedTouches[0].clientX-start.x,pinched=start.d,startY=start.y;start=null;
+  if(pinched||scale!==1||Math.abs(dx)<Math.max(55,Math.abs(e.changedTouches[0].clientY-startY))||photos.length<2)return;
   index=(index+(dx>0?-1:1)+photos.length)%photos.length;
   const id=++serial,path=photos[index].path;
   try{
@@ -149,7 +163,7 @@ function zoomImage(url,path,p){
    if(meta.size>6291456)throw Error();
    for(let i=0;i<meta.size;i+=393216){
     const v=await rpc('output',{cwd:p.cwd,path,offset:i});
-    if(!box.isConnected||serial!==id)return;
+    if(!box.isConnected||!body.classList.contains('modal')||serial!==id)return;
     if(v.stamp!==meta.stamp)throw Error();data+=v.data;
    }
    img.src='data:image/'+meta.name.split('.').pop().toLowerCase().replace('jpg','jpeg')+';base64,'+data;

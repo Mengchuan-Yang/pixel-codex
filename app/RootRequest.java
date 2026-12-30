@@ -1,8 +1,6 @@
 package local.pixelagent.codex;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.widget.Button;
 import java.io.IOException;
@@ -21,7 +19,8 @@ final class RootRequest {
     private static final String WAIT = "等待超级用户管理器响应…";
     private final MainActivity activity;
     private final SharedPreferences history;
-    private AlertDialog dialog;
+    private AppSheet dialog;
+    private Button action;
 
     RootRequest(MainActivity activity) {
         this.activity = activity;
@@ -38,15 +37,11 @@ final class RootRequest {
 
     void show() {
         if (dialog != null && dialog.isShowing()) return;
-        int theme = activity.getResources().getConfiguration().isNightModeActive()
-            ? android.R.style.Theme_Material_Dialog_Alert
-            : android.R.style.Theme_Material_Light_Dialog_Alert;
-        dialog = new AlertDialog.Builder(activity, theme)
-            .setTitle("Pixel Codex · Root 权限").setMessage(message())
-            .setNegativeButton("关闭", null)
-            .setPositiveButton("请求并验证", null).create();
+        dialog = new AppSheet(activity,"Root 权限",null,0);
+        dialog.setMessage(message());
+        dialog.action("关闭",false,dialog::dismiss);
+        action=dialog.action("请求并验证",true,()->{});
         dialog.show();
-        Button action = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
         action.setFilterTouchesWhenObscured(true);
         action.setEnabled(!pending.get());
         action.setOnClickListener(v -> {
@@ -91,7 +86,7 @@ final class RootRequest {
         activity.runOnUiThread(() -> {
             if (!activity.isDestroyed() && dialog != null && dialog.isShowing()) {
                 dialog.setMessage(message());
-                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(true);
+                action.setEnabled(true);
             }
         });
     }

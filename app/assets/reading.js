@@ -4,12 +4,18 @@ const rich=window.markdownit?.({html:false,breaks:true,linkify:true,highlight:(s
  return '';
 }});
 if(rich){
+ // Keep math delimiters in prose. Rewriting raw Markdown also changes code and paths.
+ rich.inline.ruler.before('escape','mathDelimiter',(state,silent)=>{
+  if(state.src[state.pos]!=='\\'||!/[()[\]]/.test(state.src[state.pos+1]||''))return false;
+  if(!silent)state.pending+=state.src.slice(state.pos,state.pos+2);
+  state.pos+=2;return true;
+ });
  const fence=rich.renderer.rules.fence;
  rich.renderer.rules.fence=(ts,i,...args)=>{
   const lang=ts[i].info.split(/\s/)[0];
   return '<section class="snippet"><div><span>'+esc(lang||'代码')+'</span>'+
    (lang==='mermaid'?'<button data-code="graph">查看图表</button>':'')+
-   '<button data-code="copy">复制</button><button data-code="fold">折叠</button></div>'+fence(ts,i,...args)+'</section>';
+   '<button data-code="copy">复制</button><button data-code="fold" aria-expanded="true">折叠</button></div>'+fence(ts,i,...args)+'</section>';
  };
  const open=url=>{
   if(/^https?:\/\//i.test(url))return '<button class="inlineLink" data-url="'+esc(url)+'">';
@@ -74,13 +80,19 @@ async function replyAction(op){
   order(p);go(next.id);
  }catch(e){toast(e.error||'创建分支失败')}
 }
+function setCodeFold(pre,hidden){
+ pre.hidden=hidden;
+ const button=pre.closest('.snippet').querySelector('[data-code=fold]');
+ button.textContent=hidden?'展开':'折叠';
+ button.setAttribute('aria-expanded',String(!hidden));
+}
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-code]');
  if(b){
   const pre=b.closest('.snippet').querySelector('pre');
   if(b.dataset.code==='copy')Messages.copy(pre.textContent);
   if(b.dataset.code==='graph')PixelDevice.diagram(pre.textContent);
-  if(b.dataset.code==='fold'){pre.hidden=!pre.hidden;b.textContent=pre.hidden?'展开':'折叠'}
+  if(b.dataset.code==='fold')setCodeFold(pre,!pre.hidden);
   return;
  }
  const n=e.target.closest('[data-url],[data-local]');

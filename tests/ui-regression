@@ -1,0 +1,26 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Runs locally on the test phone. Only the QA package receives input.
+set -eu
+cd "$(dirname "$0")/.."
+out=app/build/qa/logs
+mkdir -p "$out"
+chmod 700 "$out"
+test -d "$HOME/Projects/pixel-codex-qa-200"
+if [ "$#" -eq 0 ]; then
+  set -- backup27 audit auditSmall native271 gif271 media27 video271 previews271 split271 lower271 long27 panel pan camera27 smoke permissions workbench pickers271
+fi
+for part do
+  case "$part" in
+    backup27|audit|auditSmall|native271|gif271|media27|video271|previews271|split271|lower271|long27|panel|pan|camera27|smoke|permissions|workbench|pickers271) ;;
+    *) echo "Unknown test" >&2; exit 2 ;;
+  esac
+  log="$out/$part.log"
+  su -c "am instrument -w -e cwd $HOME/Projects/pixel-codex-qa-200 -e part $part local.pixelagent.codexqa200/.Check" >"$log"
+  if ! grep -q '^PASS ' "$log" || grep -E 'FAIL|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
+    echo "$part failed, check $log" >&2;exit 1
+  fi
+  case "$part" in
+    audit*) grep -q '^PASS no page errors' "$log";;
+  esac
+  echo "$part $(grep -c '^PASS ' "$log")"
+done

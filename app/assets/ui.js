@@ -72,13 +72,28 @@ function save(){
 }
 function insets(t,b,ime){
  let end=atEnd();body.style.setProperty('--top',t+'px');body.style.setProperty('--bot',b+'px');body.classList.toggle('ime',ime);
+ updateWindowSpace();
  if(end)toEnd();fitMenu();
+}
+function updateWindowSpace(){
+ const css=getComputedStyle(body);
+ const height=innerHeight-parseFloat(css.getPropertyValue('--top'))-parseFloat(css.getPropertyValue('--bot'));
+ body.classList.toggle('compactHeight',height<340);
+ body.classList.toggle('tinyHeight',height<210);
 }
 function theme(){
  const dark=state.mode==='system'?night:state.mode==='dark';
  body.dataset.skin=state.skin;body.dataset.mode=dark?'dark':'light';
  if($('#modeStatus'))$('#modeStatus').textContent=modeLabel();
  window.PixelDevice?.dark(dark);
+ if(window.PixelDevice?.palette){
+  const css=getComputedStyle(body),swatch=document.createElement('canvas').getContext('2d');
+  const color=key=>{
+   swatch.fillStyle=css.getPropertyValue('--'+key).trim();
+   return parseInt(swatch.fillStyle.slice(1),16)|0xff000000;
+  };
+  PixelDevice.palette(dark,...['paper','soft','ink','muted','blue','on'].map(color),parseInt(css.getPropertyValue('--pill')));
+ }
 }
 function atEnd(){return sc.scrollHeight-sc.scrollTop-sc.clientHeight<3}
 function toEnd(){sc.scrollTop=sc.scrollHeight;updateJump()}
@@ -86,13 +101,38 @@ function updateJump(){body.classList.toggle("underBar",sc.scrollTop>22);$('#jump
 const readingPositions=new WeakMap();
 let mountedChat=null;
 sc.onscroll=updateJump;
-function rememberReading(){
- if(!mountedChat?.messages?.length||!flow.querySelectorAll)return;
- const opened=new Set();
- for(const el of flow.querySelectorAll('details[open]')){
+// A streaming update replaces the last turn, a thread switch replaces the whole flow.
+function captureReading(root){
+ const blocks=new Map(),opened=new Set();
+ for(const el of root.querySelectorAll('details[open]')){
   opened.add(el.closest('.turn').dataset.turn+'-'+el.className);
  }
- readingPositions.set(mountedChat,{top:atEnd()?null:sc.scrollTop,opened});
+ for(const turn of root.matches('.turn')?[root]:root.querySelectorAll('.turn')){
+  const nodes=turn.querySelectorAll('.snippet pre,.tableScroll,.katex-display');
+  nodes.forEach((node,i)=>{
+   if(node.hidden||node.scrollLeft)blocks.set(turn.dataset.turn+':'+i,[node.hidden,node.scrollLeft]);
+  });
+ }
+ return {opened,blocks};
+}
+function restoreReading(root,reading){
+ if(!reading)return;
+ for(const el of root.querySelectorAll('details')){
+  el.open=reading.opened.has(el.closest('.turn').dataset.turn+'-'+el.className);
+ }
+ if(!reading.blocks.size)return;
+ for(const turn of root.matches('.turn')?[root]:root.querySelectorAll('.turn')){
+  turn.querySelectorAll('.snippet pre,.tableScroll,.katex-display').forEach((node,i)=>{
+   const saved=reading.blocks.get(turn.dataset.turn+':'+i);
+   if(!saved)return;
+   if(saved[0]&&node.closest('.snippet'))setCodeFold(node,true);
+   node.scrollLeft=saved[1];
+  });
+ }
+}
+function rememberReading(){
+ if(!mountedChat?.messages?.length||!flow.querySelectorAll)return;
+ readingPositions.set(mountedChat,{top:atEnd()?null:sc.scrollTop,...captureReading(flow)});
 }
 function sizeInput(){
  input.style.height='24px';input.style.height=Math.min(input.scrollHeight,130)+'px';
@@ -150,6 +190,7 @@ function editMemory(){
  };
 }
 function render(animate=true){
+ ++surfaceVersion;
  rememberReading();
  deckOpen=false;hideMenu();syncSelection();let c=current(),home=!c,empty=home||(!c.messages.length&&!c.remote&&!c.sending);
  body.classList.toggle('hub',!!state.hub);navBar();
@@ -167,10 +208,7 @@ function render(animate=true){
  mountedChat=c;
  const reading=c&&readingPositions.get(c);
  if(!empty){
-  if(reading?.opened.size)for(const el of flow.querySelectorAll('details')){
-   el.open=reading.opened.has(el.closest('.turn').dataset.turn+'-'+el.className);
-  }
-  typeset();
+  typeset();restoreReading(flow,reading);
  }
  if(animate){void flow.offsetWidth;flow.classList.add('enter')}
  feedback(0);
@@ -190,14 +228,26 @@ function fresh(){
  if(c&&!hasContent(c)){closePanel();newIdeas();return}
  go(create().id);
 }
+let surfaceVersion=0,deferredLaunch=false;
+function editingDocument(){
+ return body.classList.contains('modal')&&!!sheet.querySelector?.('.desk')?.guard;
+}
 function closePanel(){
+ ++surfaceVersion;
  if(slide?.active)finishDrawer(true);
  if(!body.classList.contains('open'))return false;
  if(body.classList.contains('modal')&&sheet.querySelector?.('.desk')?.guard?.())return true;
  if(document.activeElement!==input)document.activeElement?.blur();
- body.classList.remove('open','drawer','modal');return true;
+ body.classList.remove('open','drawer','modal');
+ if(deferredLaunch)setTimeout(()=>{
+  if(!deferredLaunch||body.classList.contains('open'))return;
+  deferredLaunch=false;offerShare();
+  if(!body.classList.contains('open'))openDispatch();
+ },300);
+ return true;
 }
 function panel(title,html){
+ ++surfaceVersion;
  hideMenu();
  $('#query').blur();input.blur();body.classList.remove('drawer');body.classList.add('open','modal');
  sheet.innerHTML='<h3>'+esc(title)+'</h3>'+html;sheet.scrollTop=0;
@@ -288,6 +338,7 @@ function treeHeading(){
  return '<div class="treeHead"><h4>Projects</h4><button aria-label="新建项目" data-a="make">'+icon('plus')+'</button></div>';
 }
 function drawer(){
+ ++surfaceVersion;
  hideMenu();
  $('#query').blur();input.blur();body.classList.remove('modal');body.classList.add('open','drawer');
  $('#list')?.releaseTitles?.();
@@ -314,8 +365,8 @@ function projects(){
  state.hub=false;closePanel();input.blur();state.browse=true;render(false);
 }
 function displayProjects(){
- $('#catalog').innerHTML='<div class="bar">'+btn('back','back','','circle')+
- '<div class="tools">'+btn('search','search','','')+btn('more','dots','','')+'</div></div>'+
+ $('#catalog').innerHTML='<div class="bar"><button class="circle" data-a="back" aria-label="返回">'+icon('back')+'</button>'+
+ '<div class="tools"><button data-a="search" aria-label="搜索">'+icon('search')+'</button><button data-a="more" aria-label="更多">'+icon('dots')+'</button></div></div>'+
  '<div class="sources">'+btn('scope:all','', 'All',state.scope==='all'?'chosen':'')+
  btn('scope:local','laptop','Pixel 9 Pro XL',state.scope!=='all'?'chosen':'')+'</div>'+
  '<div id="catalogScroll">'+treeHeading()+'<div id="fullTree">'+tree()+'</div></div>';
@@ -345,7 +396,7 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.7.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.7.1 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
@@ -480,7 +531,7 @@ function cancelSlide(){finishDrawer(true)}
 document.addEventListener('touchstart',e=>{
  if(slide)cancelSlide();
  if(e.touches.length!==1||body.classList.contains('modal')||body.classList.contains('attaching')||
-    e.target.closest('textarea,input,pre,.tableScroll,.katex-display,[contenteditable]')||window.getSelection()?.toString())return;
+    e.target.closest('textarea,input,pre,.tableScroll,.katex-display,#context,[contenteditable]')||window.getSelection()?.toString())return;
  const t=e.touches[0];
  slide={x:t.clientX,y:t.clientY,previous:t.clientX,wasOpen:body.classList.contains('drawer'),start:e.timeStamp};
 },{capture:true,passive:true});
@@ -513,7 +564,7 @@ document.addEventListener('touchend',e=>{
 document.addEventListener('touchcancel',cancelSlide,true);
 window.addEventListener('blur',cancelSlide);
 window.addEventListener('orientationchange',cancelSlide);
-window.addEventListener('resize',()=>{if(slide?.active&&Math.abs(aside.getBoundingClientRect().width-slide.width)>1)cancelSlide();fitMenu()});
+window.addEventListener('resize',()=>{updateWindowSpace();if(slide?.active&&Math.abs(aside.getBoundingClientRect().width-slide.width)>1)cancelSlide();fitMenu()});
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&!body.classList.contains('open')&&!body.classList.contains('attaching'))newIdeas();
 });

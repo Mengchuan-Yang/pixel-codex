@@ -13,12 +13,18 @@ async function memories(p,filter='',group=''){
  if(!categories.includes(group))group='';
  function update(){
   const q=field.value.trim().toLocaleLowerCase();
+  const left=groups.scrollLeft;
   groups.replaceChildren();records.replaceChildren();
   for(const name of ['',...categories]){
    const choice=document.createElement('button');choice.textContent=name||'全部';
    choice.setAttribute('aria-pressed',String(name===group));
    choice.onclick=()=>{group=name;update()};groups.append(choice);
   }
+  groups.scrollLeft=left;
+  const active=groups.querySelector('[aria-pressed=true]');
+  if(active.offsetLeft<groups.scrollLeft)groups.scrollLeft=active.offsetLeft;
+  else if(active.offsetLeft+active.offsetWidth>groups.scrollLeft+groups.clientWidth)
+   groups.scrollLeft=active.offsetLeft+active.offsetWidth-groups.clientWidth;
   const result=rows.filter(r=>(!group||group===r.group)&&(r.group+' '+r.title+' '+r.date).toLocaleLowerCase().includes(q));
   count.textContent=result.length+' 条 · 本机 Codex 记忆摘要';
   function page(start){

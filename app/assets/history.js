@@ -11,7 +11,11 @@ function search(){
   '<p id="progress">输入时筛选已读内容，点全文搜索查询全部历史。</p><div id="matches"></div>');
  const field=$('#needle');
  field.oninput=()=>{
-  ++queryId;
+  ++queryId;hits=[];
+  if($('#day').value||$('#searchKind').value){
+   $('#matches').innerHTML='';
+   $('#progress').textContent='点全文搜索，按当前条件查询历史。';return;
+  }
   const q=field.value.trim().toLowerCase();
   $('#progress').textContent='本机草稿与已读内容';
   $('#matches').innerHTML=state.projects.map((p,i)=>{
@@ -20,8 +24,9 @@ function search(){
    return rows?'<h4>'+esc(p.name)+'</h4>'+rows:'';
   }).join('');
  };
- field.onkeydown=e=>{if(e.key==='Enter')fullSearch()};
- $('#searchScope').onchange=field.oninput;field.focus();
+ field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229)fullSearch()};
+ for(const sel of ['#searchScope','#searchKind','#day'])$(sel).onchange=field.oninput;
+ field.focus();
 }
 function highlight(s,q){
  const i=q?s.toLowerCase().indexOf(q.toLowerCase()):-1;
@@ -31,7 +36,7 @@ async function fullSearch(mode='all'){
  const id=++queryId,scope=+$('#searchScope').value,q=$('#needle').value.trim(),kind=$('#searchKind').value;
  const date=$('#day').value,from=date?new Date(date+'T00:00:00').getTime()/1000:null;
  const progress=$('#progress'),list=$('#matches');
- const alive=()=>id===queryId&&progress===$('#progress')&&body.classList.contains('open');
+ const alive=()=>id===queryId&&progress===$('#progress')&&body.classList.contains('modal');
  list.innerHTML='';hits=[];let errors=0,num=0;
  function add(p,c,turn,s){
   const pos=hits.push({p,c,turn})-1;
@@ -96,7 +101,7 @@ async function jumpToTurn(p,c,turn){
  if(current()===c)toast('无法定位该轮，请刷新后再试');
 }
 function historyAction(key,i){
- if(key==='hit'){const {p,c,turn}=hits[i];if(state.projects.includes(p))jumpToTurn(p,c,turn);return true}
+ if(key==='hit'){if(!hits[i])return true;const {p,c,turn}=hits[i];if(state.projects.includes(p))jumpToTurn(p,c,turn);return true}
  if(key==='runSearch'||key==='stars'||key==='archives'){fullSearch(key==='runSearch'?'all':key);return true}
  if(key==='archive'){
   const c=current();if(c.running||c.pending)return toast('请先等待任务结束'),true;

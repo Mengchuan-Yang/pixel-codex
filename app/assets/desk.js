@@ -93,8 +93,10 @@ function editDocument(p,path,v,initial=v.text){
  const value=()=>v.text.includes('\r\n')?field.value.replaceAll('\n','\r\n'):field.value;
  function leave(){
   const unsaved=field.value;
-  desk('有未保存的修改','<p>'+esc(path)+'</p>'+toolButton('stay','继续编辑','edit')+toolButton('exit','放弃本次编辑','back'),{
+  const confirm=desk('有未保存的修改','<p>'+esc(path)+'</p>'+toolButton('stay','继续编辑','edit')+toolButton('exit','放弃本次编辑','back'),{
    stay:()=>editDocument(p,path,v,unsaved),exit:()=>browseFiles(p,parentDir(path))});
+  // Back on the confirmation must not implicitly discard the document.
+  confirm.guard=()=>{editDocument(p,path,v,unsaved);return true};
  }
  box.guard=()=>{if(value()===v.text)return false;leave();return true};
  field.oninput=()=>{$('#review').innerHTML=''};

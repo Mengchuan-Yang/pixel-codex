@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 2.7.1 界面修复
+
+图表、PDF、音视频与确认面板沿用应用外观。修复分屏返回、编辑草稿保护、搜索结果过期、长文件名溢出，以及会话刷新后代码展开等问题。具体条件与测试范围见[本机 UI 验收记录](docs/ui-2.7.1.md)。
+
 ## 2.7.0 本机工作台
 
 本轮合并了 2.1 到 2.7 的七个开发方向。请同时更新 Android 应用和 Termux 服务。保留当前操作习惯和侧栏布局。

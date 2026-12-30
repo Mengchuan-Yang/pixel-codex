@@ -45,13 +45,69 @@ public class Outputs extends ContentProvider {
     public int delete(Uri u,String s,String[] a){throw new UnsupportedOperationException();}
     public int update(Uri u,ContentValues v,String s,String[] a){throw new UnsupportedOperationException();}
 
+    private static String clock(int millis){
+        int s=Math.max(0,millis)/1000;
+        return String.format(java.util.Locale.ROOT,"%d:%02d",s/60,s%60);
+    }
+    private static void audio(MainActivity a,Uri uri,String name){
+        android.media.MediaPlayer player=new android.media.MediaPlayer();
+        android.widget.LinearLayout row=new android.widget.LinearLayout(a);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.SeekBar track=new android.widget.SeekBar(a);
+        track.setContentDescription("播放进度");
+        android.widget.TextView time=new android.widget.TextView(a);
+        row.addView(track,new android.widget.LinearLayout.LayoutParams(0,-2,1));row.addView(time);
+        AppSheet sheet=new AppSheet(a,name,row,0);
+        android.widget.Button toggle=sheet.action("播放",true,()->{
+            if(player.isPlaying())player.pause();else player.start();
+        });
+        sheet.action("关闭",false,sheet::dismiss);
+        track.setEnabled(false);toggle.setEnabled(false);
+        sheet.onTheme=()->{
+            time.setTextColor(a.colors[3]);
+            android.content.res.ColorStateList accent=android.content.res.ColorStateList.valueOf(a.colors[4]);
+            track.setThumbTintList(accent);track.setProgressTintList(accent);
+        };
+        Runnable tick=new Runnable(){
+            public void run(){
+                if(!sheet.isShowing())return;
+                int pos=player.getCurrentPosition();
+                time.setText(clock(pos)+" / "+clock(player.getDuration()));
+                if(!track.isPressed())track.setProgress(pos);
+                toggle.setText(player.isPlaying()?"暂停":"播放");
+                track.postDelayed(this,250);
+            }
+        };
+        sheet.onClose=()->{track.removeCallbacks(tick);player.release();};
+        player.setOnPreparedListener(p->{
+            if(!sheet.isShowing())return;
+            track.setMax(p.getDuration());track.setEnabled(true);toggle.setEnabled(true);
+            p.start();tick.run();
+        });
+        track.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(android.widget.SeekBar b,int pos,boolean user){if(user)player.seekTo(pos);}
+            public void onStartTrackingTouch(android.widget.SeekBar b){}
+            public void onStopTrackingTouch(android.widget.SeekBar b){}
+        });
+        Runnable failed=()->{
+            toggle.setEnabled(false);track.setEnabled(false);sheet.dismiss();
+            a.js("toast('无法播放该音频，请用其他应用打开')");
+        };
+        player.setOnErrorListener((p,what,extra)->{failed.run();return true;});
+        sheet.show();
+        try{player.setDataSource(a,uri);player.prepareAsync();}
+        catch(IOException|RuntimeException e){failed.run();}
+    }
     private static void play(MainActivity a,Uri uri,String name){
+        if(name.matches("(?i).*\\.(wav|m4a|mp3)$")){audio(a,uri,name);return;}
         android.widget.VideoView video=new android.widget.VideoView(a);
         android.widget.MediaController controls=new android.widget.MediaController(a);
         video.setMediaController(controls);
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(a)
-            .setTitle(name).setView(video).setPositiveButton("关闭",null).create();
-        dialog.setOnDismissListener(d->video.stopPlayback());
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(a);
+        frame.addView(video,new android.widget.FrameLayout.LayoutParams(-1,-1,android.view.Gravity.CENTER));
+        AppSheet dialog=new AppSheet(a,name,frame,80);
+        dialog.action("关闭",false,dialog::dismiss);
+        dialog.onClose=video::stopPlayback;
         video.setOnErrorListener((player,what,extra)->{
             dialog.dismiss();a.js("toast('系统解码失败，请选择其他应用打开')");return true;
         });

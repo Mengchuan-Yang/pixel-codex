@@ -10,6 +10,9 @@ import android.webkit.*;
 import android.graphics.Insets;
 public class MainActivity extends Activity {
     WebView page;
+    AppSheet sheet;
+    boolean darkMode=true;
+    int[] colors={0xff222222,0xff303030,0xffffffff,0xffc9c9c9,0xff00a6ed,0xffffffff,38};
     private Link link;
     private Picker picker;
     Backups backups;
@@ -26,6 +29,7 @@ public class MainActivity extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy(){
+        if(sheet!=null)sheet.dismiss();
         rootRequest.close();
         link.close();
         messages.close();
@@ -135,6 +139,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void tick(){
             page.post(()->page.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK));
         }
+        @JavascriptInterface public void palette(boolean dark,int paper,int soft,int ink,int muted,int blue,int on,int radius){
+            page.post(()->{
+                darkMode=dark;
+                colors=new int[]{paper,soft,ink,muted,blue,on,Math.max(0,Math.min(48,radius))};
+                if(sheet!=null)sheet.refresh();
+            });
+        }
         @JavascriptInterface public void dark(boolean enabled){
             page.post(()->((View)page.getParent()).setBackgroundColor(enabled?0xff000000:0xfffafafa));
             page.post(()->{
@@ -142,6 +153,13 @@ public class MainActivity extends Activity {
                 getWindow().getInsetsController().setSystemBarsAppearance(enabled?0:mask,mask);
             });
         }
+    }
+    // Physical/keyboard Back can take the legacy path in multi-window mode.
+    @Override public void onBackPressed(){backFromPage();}
+    private void backFromPage(){
+        page.evaluateJavascript("window.navigateBack && navigateBack()",v->{
+            if("false".equals(v))moveTaskToBack(true);
+        });
     }
     public void onCreate(Bundle state){
         super.onCreate(state);
@@ -181,8 +199,6 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){return true;}
         });
         page.loadUrl(HOME);
-        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,()->page.evaluateJavascript("window.navigateBack && navigateBack()",v->{
-            if(!"true".equals(v)) moveTaskToBack(true);
-        }));
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::backFromPage);
     }
 }
