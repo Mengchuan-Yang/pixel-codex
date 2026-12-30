@@ -41,7 +41,7 @@ function accountName(){
  return service.account?([service.account,service.plan].filter(Boolean).join(' · ')):'请在 Termux 登录 Codex';
 }
 function connectionLabel(){
- $('#threadCLI').hidden=!current()?.remote||!service?.cli;
+ $('#threadCLI').hidden=!current()?.remote||!service?.termux;
  if(body.classList.contains('drawer')&&$('.identity .profile'))$('.identity .profile').innerHTML=profileSide();
  if(body.classList.contains('modal')&&$('#profileView'))account();
  syncComposer();
@@ -128,7 +128,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 function paint(c,follow=false){
  if(current()!==c)return;
- $('#threadCLI').hidden=!c.remote||!service?.cli;
+ $('#threadCLI').hidden=!c.remote||!service?.termux;
  $('#threadDirectory').hidden=!c.messages.length;
  const end=atEnd(),top=sc.scrollTop;
  flow.className='';
@@ -214,7 +214,7 @@ async function recover(p,c){
 }
 
 async function send(confirmed=false){
- if(terminalView?.visible)return;
+ if(openingTerminal)return;
  const text=input.value.trim();if(!text)return;
  if(text==='/model'&&!attachmentOwner().files?.length){
   input.value='';input.oninput();models();return;

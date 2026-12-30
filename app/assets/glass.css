@@ -142,7 +142,7 @@ body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools
  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
  /* Only the live backdrop is refracted. Paint the continuous highlight
     on the control so it cannot shrink or get re-composited by the lens. */
- background:transparent;backdrop-filter:var(--lens);filter:var(--warp);
+ background:transparent;backdrop-filter:var(--lens) var(--warp);
  clip-path:inset(0 round var(--glassRadius,999px));
  border-radius:inherit
 }
@@ -253,26 +253,14 @@ body.compactHeight #sheet:is(.fieldFull,:has(.draftEditor)){padding-inline:8px!i
  #sheet .fieldTools button,#sheet .draftEditor .indexActions button{padding-inline:7px;font-size:14px}
 }
 
-#threadCLI{font:600 13px monospace;width:41px;height:44px;border-radius:23px}
-#threadCLI[hidden],.focusRead #threadCLI,#cliView[hidden],#cliRetry[hidden]{display:none}
-body:not(.home) #app:has(#threadCLI:not([hidden])) #project{max-width:calc(100% - 203px)}
-.inCLI #app{visibility:hidden;pointer-events:none}
-#cliView{position:fixed;inset:0;bottom:var(--bot);padding:var(--top) 0 4px;z-index:20;background:#101218;
- display:flex;flex-direction:column;color:var(--ink);--key:var(--soft)}
-body[data-mode=light] #cliView{background:#f7f8fc}
-#cliScreen{min-height:0;flex:1;margin:4px 7px 0;user-select:text}
-#cliScreen .xterm{height:100%}
-.cliTop,.cliKeys{display:flex;flex:none;align-items:center;gap:6px;padding:4px 9px}
-.cliTop strong{font-size:15px;white-space:nowrap}
-.cliTop span{flex:1;font-size:13px;color:var(--dim);text-align:right}
-.cliTop button,.cliKeys button{font-size:14px;min-width:41px;height:42px;padding:0 11px;border-radius:18px;background:var(--key);white-space:nowrap}
-.cliTop button{color:var(--blue);padding-inline:12px;gap:4px;border-radius:22px}
-.cliTop svg{width:18px;height:18px}
-.cliKeys{overflow:auto;overscroll-behavior-x:contain}
-body[data-skin=glass]:not(.reduceGlass) #cliView button{background:var(--glass);box-shadow:var(--lip)}
-#cliView button:active{background:var(--selection,var(--line))}
-body.tinyHeight #cliView button{height:34px}
-body.tinyHeight #cliView :is(.cliTop,.cliKeys){padding-block:1px}
+#threadCLI[hidden],.focusRead #threadCLI{display:none}
+#threadTools:has(#threadCLI:not([hidden])){padding:0 2px}
+#threadTools:has(#threadCLI:not([hidden])) :is(#threadCLI,#threadDirectory,#threadMore){
+ width:44px;height:46px;padding:0;align-items:center;justify-content:center;border-radius:50%
+}
+#threadTools:has(#threadCLI:not([hidden])) :is(#threadCLI,#threadDirectory,#threadMore) svg{width:21px;height:21px}
+#threadCLI[aria-busy=true]{opacity:.55}
+body:not(.home) #app:has(#threadCLI:not([hidden])) #project{max-width:calc(100% - 208px)}
 
 /* The drawer mask clips every pixel outside its border box. Keep all five
    inner shadows, and skip rasterizing the fully clipped exterior shadow. */
@@ -284,3 +272,15 @@ body[data-skin=glass] #shade~aside{
   mask:none;background-clip:border-area;background-origin:border-box;background-repeat:no-repeat;border:1px solid transparent;padding:0
  }
 }
+
+/* Paint only the sharp foreground into the native GPU layer. The underlying
+   document stays in place, including scroll position and accessibility nodes. */
+.preparePanel :is(aside,#sheet,#sheetLens,#shade){visibility:hidden!important;opacity:0!important;transition:none!important;mask:none!important;backdrop-filter:none!important}
+html.nativePanel,html.nativePanel body[data-skin=glass]{background:transparent}
+.nativePanel :is(#app,#shade,#sheetLens){opacity:0!important}
+.nativePanel .modal #sheet,.nativePanel .drawer aside{
+ backdrop-filter:none!important;mask:none!important;transition:none!important;transform:none!important;opacity:1!important
+}
+.nativePanel .drawer aside{--drawer-progress:1!important}
+.endPanel :is(aside,#sheet,#sheetLens,#shade){transition:none!important}
+.settlePanel :is(aside,#sheet,#shade){pointer-events:none!important}

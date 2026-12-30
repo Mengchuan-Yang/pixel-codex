@@ -12,11 +12,15 @@
 
 本机验证 OpenJDK 17、Node 26、Python 3.14、OpenSSL、Git、Termux 原生 aapt 和 zipalign、Android 36 或更高版本的 android.jar、D8、apksigner。安装配对依赖设备的 su、pm 和 restorecon。构建脚本支持环境变量。
 
-### 应用内 CLI
+### Termux 与 Codex CLI
 
-本机验证 Codex CLI 0.180.0。需要支持 Unix 套接字的 App Server 和远程 resume。在 Termux 执行 `python -m pip install --only-binary=:all: websockets==15.0.1` 后再执行安装脚本。缺少该库时，服务保留标准输入输出连接，界面隐藏 CLI 入口。APK 内置 @xterm/xterm 6.0.0 与 @xterm/addon-fit 0.11.0，原始许可证随文件保存在 app/assets/vendor 下。
+本机使用 Termux 0.118.3 和 Codex CLI 0.180.0，需要 Unix 套接字和远程 resume 支持。安装前在 Termux 执行 `python -m pip install --only-binary=:all: websockets==15.0.1`。缺少该库时，服务保留标准输入输出连接，界面隐藏终端入口。
 
-`python tests/cli_roundtrip.py` 启动临时 CODEX_HOME、回环地址上的模拟模型、真实 App Server 和 Codex 终端。核对 Chat、CLI、Chat 各发送一次后的会话编号、问题顺序以及最后一轮模型输入中的先前回答。测试只使用临时项目和模拟回答。
+配对服务核对会话、目录和权限后，以 Termux 自身的 UID 调用 [TermuxService](https://github.com/termux/termux-app/blob/v0.118.3/app/src/main/java/com/termux/app/TermuxService.java) 的执行入口，选择会话动作 2。Android 客户端收到匹配的会话编号后才启动 Termux 界面。固定的启动程序通过私有 Unix 套接字接收服务端确认的路径和会话，直接以参数列表运行 Codex。不会把草稿作为参数传入，不需要启用外部应用执行命令。若将来 Termux 更改内部服务协议，配套服务可能需要更新。
+
+- `python tests/cli_roundtrip.py` 用临时 CODEX_HOME、回环模拟模型、真实 App Server 与 Codex CLI 验证聊天、终端、聊天三轮输入与历史。测试终端由独立 PTY 提供。
+- `python tests/cli_roundtrip.py --device` 在 Termux 已打开的设备验证临时会话的实际启动和复用。只用模拟模型，不输入真实命令。
+- `tests/ui-regression uxTerminalIcons` 验证两个宽度下图标尺寸、中心线、间距及错误会话处理。`tests/ui-regression uxTerminal` 使用配套服务和既有 QA 会话，两次打开 Termux 并用系统返回键回到 QA 包，核对对话编号、历史与草稿。该项会切换前台应用，应先保存未提交的终端输入。
 
 | 变量 | 目录或文件 |
 | --- | --- |

@@ -49,7 +49,8 @@ final class SheetLens {
             }
             if(lens==null){
                 try(InputStream in=host.getAssets().open("vendor/backdrop-lens.agsl")){
-                    lens=new RuntimeShader(new String(in.readAllBytes(),StandardCharsets.UTF_8));
+                    lens=new RuntimeShader(new String(in.readAllBytes(),StandardCharsets.UTF_8)+
+                        "uniform shader content; half4 main(float2 p){return content.eval(lensCoord(p));}");
                 }
             }
             lens.setFloatUniform("size",(float)w,(float)h);

@@ -17,6 +17,7 @@ public class MainActivity extends Activity {
     boolean hasPage(){return !rendererLost&&!isDestroyed()&&!isFinishing();}
     HtmlPreview html;
     AppSheet sheet;
+    final PanelMotion panelMotion=new PanelMotion(this);
     final SheetLens sheetLens=new SheetLens(this);
     boolean darkMode=true;
     boolean liquid;
@@ -123,6 +124,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy(){
         if(sheet!=null)sheet.dismiss();
         sheetLens.clear();
+        panelMotion.destroy();
         rootRequest.close();
         closeReplies();
         link.close();
@@ -199,10 +201,19 @@ public class MainActivity extends Activity {
                 if (foreground && hasWindowFocus() && HOME.equals(page.getUrl())) rootRequest.show();
             });
         }
+        @JavascriptInterface public void preparePanel(int id){page.post(()->panelMotion.prepare(id));}
+        @JavascriptInterface public void armPanel(int id,float w,float h,boolean side){page.post(()->panelMotion.arm(id,w,h,side));}
+        @JavascriptInterface public void movePanel(int id,String action){page.post(()->panelMotion.move(id,action));}
+        @JavascriptInterface public float panelShift(){return panelMotion.position();}
+        @JavascriptInterface public void finishPanel(int id){page.post(()->panelMotion.finish(id));}
         @JavascriptInterface public void termux(){
             page.post(()->{
+                if(!foreground||!hasPage()||!hasWindowFocus()||!HOME.equals(page.getUrl()))return;
                 Intent i=getPackageManager().getLaunchIntentForPackage("com.termux");
-                if (i!=null) startActivity(i);
+                try{
+                    if(i!=null){startActivity(i);return;}
+                }catch(android.content.ActivityNotFoundException|SecurityException ignored){}
+                js("toast('无法打开 Termux，请检查安装状态')");
             });
         }
         @JavascriptInterface public boolean permission(){
@@ -326,12 +337,13 @@ public class MainActivity extends Activity {
         page=new WebView(this){
             @Override public boolean dispatchTouchEvent(MotionEvent event){
                 touchRate(this,event.getActionMasked());
+                panelMotion.touch(event);
                 return super.dispatchTouchEvent(event);
             }
         };
         rendererLost=false;
         frame.addView(page,0);
-        page.setBackgroundColor(darkMode?0xff000000:0xfffafafa);
+        page.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         page.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings s=page.getSettings();
         s.setJavaScriptEnabled(true);
@@ -347,7 +359,7 @@ public class MainActivity extends Activity {
         page.addJavascriptInterface(new Feedback(),"PixelDevice");
         page.setWebViewClient(new WebViewClient(){
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){
-                if(page==w){closeReplies();conversation.reset();html.destroy();}
+                if(page==w){panelMotion.clear();closeReplies();conversation.reset();html.destroy();}
             }
             private boolean notify=restored;
             @Override public void onPageFinished(WebView w,String url){
@@ -360,6 +372,7 @@ public class MainActivity extends Activity {
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
                 if(page!=view||rendererLost)return true;
                 releaseRate();
+                panelMotion.clear();
                 rendererLost=true;
                 closeReplies();
                 frame.removeView(view);

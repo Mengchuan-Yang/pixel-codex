@@ -62,6 +62,7 @@ final class Experience {
         try(InputStream f=host.getAssets().open("ui280.js")){
             js(new String(f.readAllBytes(),StandardCharsets.UTF_8));
         }
+        js("window.lens321=node=>{const style=getComputedStyle(node,'::after');return style.filter+' '+style.backdropFilter}");
         ok("synthetic workspace","window.qa280&&proj().name==='拾光手记'");
         try{switch(t.part){
         case "uxGlass": js("settings()");tap("[data-a=\"skin:glass\"]");ok("glass palette","body.dataset.skin==='glass'");tour(510);break;
@@ -92,9 +93,11 @@ final class Experience {
         case "uxOptics": drawerGlass();break;
         case "uxEditor": editor();break;
         case "uxIdle": idle();break;
+        case "uxTerminalIcons": terminalIcons();break;
         case "uxTerminal": terminal();break;
         case "uxNav": navGeometry();break;
-        case "uxFrames": frames();break;
+        case "uxFrames": frames(false);break;
+        case "uxMoreFrames": frames(true);break;
         case "uxEdges": edgeProbe();break;
         case "uxSheetFade": sheetFade();break;
         case "uxBase": tour(500); break;
@@ -865,7 +868,7 @@ final class Experience {
         js("state.mode='light';theme()");waitMs(350);screen(614);
         js("state.mode='dark';theme()");waitMs(250);
         tap("header [data-a=menu]");
-        ok("glass drawer","parseFloat(getComputedStyle(aside).opacity)>.99&&getComputedStyle(aside).backdropFilter.includes('blur')");
+        ok("glass drawer","parseFloat(getComputedStyle(aside).opacity)>.99&&(nativePanel?.active||getComputedStyle(aside).backdropFilter.includes('blur'))");
         screen(601);
         js("preferences()");screen(602);
         tap("[data-a=settings]");screen(603);
@@ -873,7 +876,7 @@ final class Experience {
         ok("reduce transparency","state.reduceGlass&&getComputedStyle(sheet).backdropFilter==='none'");
         tap("#reduceGlass");
         js("go(42)");waitMs(480);screen(604);
-        ok("refraction loaded","document.querySelectorAll('#liquid-lens feDisplacementMap').length===1&&getComputedStyle($('nav'),'::after').filter.includes('liquid-lens')");
+        ok("refraction loaded","document.querySelectorAll('#liquid-lens feDisplacementMap').length===1&&lens321($('nav')).includes('liquid-lens')");
         tap("nav [data-a=hub]");waitMs(430);screen(605);
         js("$('#tiles').scrollTop=90");waitMs(360);screen(606);
         js("window.band=document.createElement('div');band.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(65deg,#f8a63d 0 23px,#3157da 23px 46px,#39ba9b 46px 69px)';$('#app').append(band)");
@@ -932,42 +935,61 @@ final class Experience {
         js("closePanel();settings()");waitMs(320);screen(625);
     }
 
+    void terminalIcons()throws Exception{
+        js("service.termux=true;state.skin='glass';state.mode='dark';theme();go(42);"+
+           "window.icons321=()=>['#threadCLI','#threadDirectory','#threadMore'].map(k=>{const r=$(k+' svg').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.width,r.height].map(v=>Math.round(v*devicePixelRatio))})");
+        for(int k=0;k<2;k++){
+            if(k==1){resize(320,540,115);js("state.mode='light';theme()");}
+            waitMs(400);
+            t.log.append("\nicons "+k+" "+js("icons321()"));
+            ok("icon glyphs "+k,"!$('#threadCLI').textContent&&$('#threadCLI').ariaLabel.includes('Termux')&&!$('#threadCLI').hidden&&icons321().length===3");
+            ok("aligned tools "+k,"(()=>{const [a,b,c]=icons321();return [b,c].every(q=>q.slice(1).every((v,j)=>Math.abs(a[j+1]-v)<=1))&&Math.abs(b[0]*2-a[0]-c[0])<=1&&$('#threadTools').getBoundingClientRect().right<=innerWidth})()");
+            screen(770+k,true);
+        }
+        js("window.calls321=0;window.fail321=rpc;rpc=(op,d)=>{if(op!=='termuxOpen'||d.remote!==current().remote||'text' in d)throw Error('request');calls321++;return new Promise(resolve=>setTimeout(()=>resolve({thread:'wrong'}),100))};input.value='保留草稿';input.oninput();openTerminal();openTerminal()");
+        waitMs(260);
+        ok("wrong thread blocked and repeated press ignored","calls321===1&&!openingTerminal&&input.value==='保留草稿'&&$('#toast').textContent==='会话核对失败'");
+        js("rpc=fail321;go(null)");
+        ok("hidden on home","$('#threadCLI').hidden");
+    }
     void terminal()throws Exception{
-        // Only select an existing QA conversation, never issue a model turn.
+        // Select an existing QA conversation. Do not inject any terminal input.
         js("rpc=window.real280;state.skin='glass';state.mode='dark';theme();"+
            "window.testCLI=(async()=>{const cwd="+JSONObject.quote(t.cwd)+";const {chats}=await rpc('list',{cwd});"+
            "for(const {remote} of chats){const read=await rpc('read',{cwd,remote});if(!read.messages.length||read.active)continue;"+
            "proj().cwd=cwd;proj().readonly=true;Object.assign(current(),{remote,messages:read.messages,draft:'独立草稿🔍',loaded:true});"+
-           "window.original32=current().messages.map(m=>m.id);window.tid32=remote;render(false);return}})()");
-        t.check("QA thread loaded","!!window.tid32&&service.cli&&!$('#threadCLI').hidden",8000);
-        tap("#threadCLI");
-        t.check("TUI mounted","terminalView?.key&&terminalView.c.remote===tid32&&!terminalView.failed",8000);
-        js("window.termText=()=>{const b=terminalView.term.buffer.active;return Array.from({length:b.length},(_,i)=>b.getLine(i)?.translateToString(true)).join('')}");
-        t.check("real Codex terminal","termText().includes('Codex')&&terminalView.offset>600&&!terminalView.failed",10000);
-        t.check("original question visible","current().messages.some(m=>m.q&&termText().includes(m.q.slice(0,7)))",9000);
-        tap(".cliKeys button");
-        ok("terminal keyboard target","document.activeElement===terminalView.term.textarea");
-        waitMs(950);
-        t.sendStringSync("qaprobe");
-        t.check("keyboard input echoed","termText().includes('qaprobe')",5000);
-        t.runOnMainSync(()->{
-            android.view.inputmethod.InputConnection ic=t.w.onCreateInputConnection(new android.view.inputmethod.EditorInfo());
-            if(ic!=null)ic.commitText("输入法验收",1);
-        });
-        t.check("IME commit echoed","termText().includes('qaprobe输入法验收')",5000);
-        js("cliSend(terminalView,'\\x15');terminalView.term.blur()");
-        waitMs(700);
-        int before=Integer.parseInt(js("terminalView.term.cols"));
-        resize(320,538,100);
-        t.log.append("\nresize cols "+before+" to "+js("[terminalView.term.cols,terminalView.term.rows,!!terminalView.failed]"));
-        ok("PTY resizes","terminalView.term.cols<"+before+"&&!terminalView.failed");
-        tap("#cliBack");
-        ok("chat and its draft preserved","!terminalView.visible&&current().remote===tid32&&input.value==='独立草稿🔍'&&!$('#app').inert");
-        t.check("no duplicate turn","!current().loading&&current().loaded&&JSON.stringify(current().messages.map(m=>m.id))===JSON.stringify(original32)",6000);
-        tap("#threadCLI");
-        ok("same TUI after return","terminalView.visible&&termText().includes('Codex')");
-        js("navigateBack()");
-        ok("back to original chat","current().remote===tid32&&!terminalView.visible");
+           "window.original32=current().messages.map(m=>m.id);window.tid32=remote;render(false);return}})();"+
+           "window.reconnect=()=>loadCurrent(true);window.call32=rpc;rpc=async(op,d)=>{const v=await call32(op,d);if(op==='termuxOpen')window.hand32=v;return v}");
+        t.check("QA thread loaded","!!window.tid32&&service.termux&&!$('#threadCLI').hidden",8000);
+        for(int attempt=0;attempt<2;attempt++){
+            tap("#threadCLI");
+            android.app.UiAutomation ui=t.getUiAutomation();
+            long end=SystemClock.elapsedRealtime()+8500;
+            boolean reached=false;
+            do{
+                waitMs(250);
+                android.view.accessibility.AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+                reached=root!=null&&"com.termux".contentEquals(String.valueOf(root.getPackageName()));
+            }while(!reached&&SystemClock.elapsedRealtime()<end);
+            if(!reached)throw new AssertionError("Termux not in foreground "+js("[$('#toast').textContent,!!window.hand32]"));
+            waitMs(2100);
+            t.log.append("\nPASS real Termux foreground "+attempt);
+            // With a visible IME Android consumes the first Back to dismiss it.
+            for(int back=0;back<2&&!t.w.hasWindowFocus();back++){
+                android.view.accessibility.AccessibilityNodeInfo active=ui.getRootInActiveWindow();
+                if(active==null||!"com.termux".contentEquals(String.valueOf(active.getPackageName())))
+                    throw new AssertionError("foreground changed");
+                if(!ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+                    throw new AssertionError("Back rejected");
+                end=SystemClock.elapsedRealtime()+(back==0?1600:5000);
+                while(!t.w.hasWindowFocus()&&SystemClock.elapsedRealtime()<end)waitMs(150);
+                t.log.append("\nBack ").append(back+1).append(", chat focused ").append(t.w.hasWindowFocus());
+            }
+            if(!t.w.hasWindowFocus())throw new AssertionError("waiting for return");
+            t.check("same thread, no duplicates","window.hand32?.thread===tid32&&!current().loading&&current().loaded&&JSON.stringify(current().messages.map(m=>m.id))===JSON.stringify(original32)",6500);
+            ok("chat and its draft preserved","current().remote===tid32&&input.value==='独立草稿🔍'&&!$('#app').inert");
+            if(attempt>0)ok("same session after return","hand32.reused");
+        }
     }
     void navGeometry()throws Exception{
         js("state.skin='glass';state.mode='dark';delete state.pinTool;theme();go(null);"+
@@ -1062,7 +1084,8 @@ final class Experience {
         android.view.Window.OnFrameMetricsAvailableListener idle=(w,m,d)->frames.addAndGet(1+d);
         t.runOnMainSync(()->host.getWindow().addOnFrameMetricsAvailableListener(idle,new Handler(Looper.getMainLooper())));
         try{
-            for(String name:new String[]{"chat","home","settings"}){
+            for(String name:new String[]{"chat","more","home","settings"}){
+                if(name.equals("more"))t.tapControl("#threadMore");
                 if(name.equals("home"))js("go(null);input.blur()");
                 if(name.equals("settings"))js("settings()");
                 waitMs(1500);
@@ -1120,8 +1143,9 @@ final class Experience {
         waitMs(150);
         ok("duplicate ignored","results31.length===7");
     }
-    void frames()throws Exception{
+    void frames(boolean menus)throws Exception{
         js("qa280.history();current().older=null;state.mode='dark';state.skin='glass';state.reduceMotion=false;theme();go(42);sc.scrollTop=2400");
+        if(menus)js("service.termux=true;render(false);sc.scrollTop=2400;window.follow321=[];document.addEventListener('pointermove',e=>{if(grip)follow321.push([e.timeStamp,performance.now(),e.clientY,grip.y])})");
         waitMs(650);
         android.os.HandlerThread worker=new android.os.HandlerThread("UI measurements");
         worker.start();
@@ -1146,10 +1170,43 @@ final class Experience {
         };
         t.runOnMainSync(()->host.getWindow().addOnFrameMetricsAvailableListener(observer,new Handler(worker.getLooper())));
         try{
-            for(String name:new String[]{"scroll","drawer","tabs"}){
+            for(String name:menus?new String[]{"down","again","last"}:new String[]{"scroll","drawer","tabs"}){
+                if(menus){
+                    if(name.equals("down")){
+                        synchronized(frames){frames.clear();}
+                        t.tapControl("#threadMore");
+                    }
+                    waitMs(650);
+                    ok("opened More","body.classList.contains('modal')&&$('#sheetTitle').textContent==='更多'");
+                    if(name.equals("down")){
+                        synchronized(frames){t.log.append("\nwindow enter "+new org.json.JSONArray(frames));}
+                        screen(761,true);
+                    }
+                    ok("native compositor "+name,"nativePanel?.active&&document.documentElement.classList.contains('nativePanel')");
+                    t.log.append("\nrenderer "+js("[!!nativePanel,nativePanel?.ready,nativePanel?.active]"));
+                    js("follow321.length=0");
+                }
                 synchronized(frames){frames.clear();}
                 js("window.active302=true;window.stamps302=[];requestAnimationFrame(function tick(t){stamps302.push(t);if(active302)requestAnimationFrame(tick)})");
-                if(name.equals("scroll")){
+                if(menus){
+                    org.json.JSONArray rect=new org.json.JSONArray(js("(()=>{let r=sheet.getBoundingClientRect();return [r.x+r.width/2,r.y+19,r.height]})()"));
+                    int x=Math.round((float)rect.getDouble(0)*density),y=Math.round((float)rect.getDouble(1)*density);
+                    int distance=Math.round((float)rect.getDouble(2)*density*.58f);
+                    long down=SystemClock.uptimeMillis();
+                    t.touch(down,0,x,y);
+                    for(int i=1;i<=225;i++){
+                        long target=down+Math.round(i*(1000./120));
+                        long now=SystemClock.uptimeMillis();
+                        if(now>target+7&&i<225)continue;
+                        if(target>now)waitMs(target-now);
+                        t.touch(down,2,x,y+Math.round(distance*i/225f));
+                    }
+                    waitMs(170);
+                    ok("finger position "+name,"grip&&Math.abs(grip.y/grip.height-.58)<.01");
+                    if(!host.panelMotion.ready()||Math.abs(host.panelMotion.position()-distance)>2)
+                        throw new AssertionError("native finger distance "+host.panelMotion.position());
+                    t.log.append("\ninput "+name+" "+js("follow321"));
+                }else if(name.equals("scroll")){
                     for(int i=0;i<4;i++)t.swipe(i%2==0?1050:480,i%2==0?480:1050);
                     ok("scroll settled","!drag&&!slide&&current()===qa280.c&&sc.scrollTop>0");
                 }else if(name.equals("drawer")){
@@ -1161,6 +1218,7 @@ final class Experience {
                         for(int j=1;j<=32;j++){
                             waitMs(14);t.touch(down,2,from+(to-from)*j/32,610);
                         }
+                        t.log.append("\ndrawer renderer "+i+" "+js("[nativePanel?.active,slide?.offset]")+" shift "+host.panelMotion.position());
                         t.touch(down,1,to,610);waitMs(340);
                         ok("drawer released "+i,"!slide&&body.classList.contains('drawer')==="+opening);
                     }
@@ -1180,11 +1238,31 @@ final class Experience {
                 synchronized(frames){
                     t.log.append("\nwindow "+name+" "+new org.json.JSONArray(frames));
                 }
+                if(menus){
+                    t.log.append("\nshift "+host.panelMotion.position()+" active "+host.panelMotion.ready());
+                    if(name.equals("down"))screen(762,true);
+                    t.touch(SystemClock.uptimeMillis(),3,300,500);
+                }
                 waitMs(390);
             }
         }finally{
             t.runOnMainSync(()->host.getWindow().removeOnFrameMetricsAvailableListener(observer));
             worker.quitSafely();
+        }
+        if(menus){
+            drag(".sheetHead",0,162,false);
+            ok("native release to closed","!nativePanel&&!body.classList.contains('open')&&!grip");
+            js("state.mode='light';theme()");
+            tap("#threadMore");waitMs(250);
+            ok("light native surface","nativePanel?.active");
+            screen(763,true);
+            drag(".sheetHead",0,56,true);
+            if(Math.abs(host.panelMotion.position())>1)throw new AssertionError("cancel did not settle");
+            js("$('#flow').append(document.createTextNode(' '))");
+            ok("content change releases surface","!nativePanel&&body.classList.contains('modal')");
+            tap(".sheetClose");
+            ok("still dismisses","!body.classList.contains('open')");
+            return;
         }
         ok("restored controls","$('nav [data-a=home]').getAttribute('aria-current')==='page'&&!$('#stage').inert&&$('#pull span').textContent==='上拉新建对话'");
         ok("frame run retained draft","input.value==='散步清单 · 不应被覆盖'&&!current().pending");
@@ -1234,7 +1312,7 @@ final class Experience {
            "window.field303=$('#liquid-lens-motion feImage')");
         screen(642,true);
         js("act303('pointerdown',.06)");
-        ok("live glass","getComputedStyle($('#composer'),'::after').filter.includes('liquid-lens-motion')&&!$('nav').classList.contains('liquidMotion')");
+        ok("live glass","lens321($('#composer')).includes('liquid-lens-motion')&&!$('nav').classList.contains('liquidMotion')");
         screen(643,true);
         t.log.append("\nleft "+js("[field303.getAttribute('x'),field303.getAttribute('width'),$('#liquid-lens-motion feDisplacementMap').getAttribute('scale'),$('#composer').getBoundingClientRect().toJSON()]"));
         js("window.left303=parseFloat(field303.getAttribute('x'));act303('pointermove',.94)");
@@ -1244,7 +1322,7 @@ final class Experience {
         js("band303.style.backgroundPosition='32px 0'");
         screen(645,true);
         js("act303('pointercancel',.94);band303.style.backgroundPosition='0 0'");
-        ok("restored original filter","!$('.liquidMotion')&&getComputedStyle($('#composer'),'::after').filter.includes('liquid-lens')");
+        ok("restored original filter","!$('.liquidMotion')&&lens321($('#composer')).includes('liquid-lens')");
         screen(646,true);
         js("band303.remove();testStyle303.remove();state.reduceMotion=true;updateAppearance();act303('pointerdown',.5)");
         waitMs(220);
@@ -1264,7 +1342,7 @@ final class Experience {
            "window.fx304=$('#sheetLens');window.alpha304=n=>Number(getComputedStyle(n).opacity);"+
            "window.trace304=[];for(const type of ['transitionstart','transitionend'])sheet.addEventListener(type,e=>{if(e.target===sheet&&e.propertyName==='opacity'){let a=trace304;requestAnimationFrame(function sample(){let v=alpha304(sheet);a.push(v);if(a.length<50&&e.type==='transitionstart'&&v!==Number(body.classList.contains('modal')))requestAnimationFrame(sample)})}})");
         waitMs(460);
-        tap("#threadMore");
+        js("morePanel()");waitMs(450);
         ok("more sheet fades in","$('#sheetTitle').textContent==='更多'&&alpha304(sheet)===1&&trace304.some(a=>a>0&&a<1)");
         screen(650);
         org.json.JSONArray rect=new org.json.JSONArray(js("(()=>{const r=sheet.getBoundingClientRect();return [r.x+r.width*.5,r.y+18,r.height]})()"));
@@ -1294,7 +1372,7 @@ final class Experience {
         tap(".sheetClose");
         ok("fade out and release hit testing","alpha304(sheet)===0&&alpha304(fx304)===0&&getComputedStyle(sheet).visibility==='hidden'&&getComputedStyle(sheet).pointerEvents==='none'&&trace304.some(a=>a>0&&a<1)");
         js("state.mode='light';theme()");
-        tap("#threadMore");
+        js("morePanel()");waitMs(450);
         tap("#sheet [data-a=preferences]");
         ok("settings visible","$('#sheetTitle').textContent==='设置'&&alpha304(sheet)===1");
         drag(".sheetHead",0,176,false);

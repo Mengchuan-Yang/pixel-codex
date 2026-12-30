@@ -1,245 +1,204 @@
-"""A bounded PTY for the official Codex client on the private app-server socket."""
+"""Use Termux's own terminal, IME, shortcuts and font with the paired server."""
 import asyncio
-import base64
-import fcntl
+import json
 import os
-import pty
+from pathlib import Path
 import secrets
-import struct
 import sys
-import termios
+
+
+def run_in_termux(path):
+    """The Termux session owns the TTY. The private socket only controls lifetime."""
+    import signal
+    import socket
+    import subprocess
+    import threading
+    if not os.isatty(0):
+        return
+    with socket.socket(socket.AF_UNIX) as link:
+        link.settimeout(8)
+        link.connect(path)
+        with link.makefile('rb') as f:
+            config = json.loads(f.readline(32768))
+        link.settimeout(None)
+        env = os.environ.copy()
+        for key in ('CODEX_THREAD_ID', 'CODEX_SESSION_ID', 'CODEX_TOOL_CALL_ID', 'NO_COLOR'):
+            env.pop(key, None)
+        if config['home']:
+            env['CODEX_HOME'] = config['home']
+        cmd = [config['codex'], 'resume', '--remote', 'unix://' + config['server'],
+               config['thread']]
+        with subprocess.Popen(cmd, cwd=config['cwd'], env=env) as tui:
+            # Ctrl+C belongs to the foreground TUI, never to this supervisor.
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            link.sendall(b'ready\n')
+
+            def disconnected():
+                try:
+                    link.recv(1)
+                except OSError:
+                    pass
+                if tui.poll() is None:
+                    tui.terminate()
+                    try:
+                        tui.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        tui.kill()
+
+            threading.Thread(target=disconnected, daemon=True).start()
+            tui.wait()
+
+
+if __name__ == '__main__':
+    try:
+        run_in_termux(sys.argv[1])
+    except (OSError, ValueError):
+        print('本机连接已结束，请从 Pixel Codex 重新打开。')
+    sys.exit(0)
+
+
 from rpc import Error
 
 
-def dimensions(d):
-    cols, rows = d['cols'], d['rows']
-    if type(cols) is not int or type(rows) is not int or not (12 <= cols <= 400 and 3 <= rows <= 240):
-        raise Error('终端尺寸无效')
-    return struct.pack('HHHH', rows, cols, 0, 0)
-
-
 class Terminal:
-    def __init__(self, owner, thread, cwd):
-        self.owner = owner
-        self.thread = thread
-        self.cwd = cwd
-        self.key = secrets.token_hex(16)
-        self.fd = self.proc = self.timer = None
-        self.output = bytearray()
-        self.first = self.sequence = self.idle_errors = 0
-        self.ready = asyncio.Event()
-        self.writing = asyncio.Lock()
-        self.loop = asyncio.get_running_loop()
+    def __init__(self, owner, thread, cwd, mode):
+        self.owner, self.thread, self.cwd, self.mode = owner, thread, cwd, mode
+        self.connected = asyncio.Event()
+        self.done = asyncio.Event()
+        self.server = self.writer = self.timer = None
 
-    async def start(self, d):
-        size = dimensions(d)
-        env = {k: v for k, v in os.environ.items() if k not in
-               ('CODEX_THREAD_ID','CODEX_SESSION_ID','CODEX_TOOL_CALL_ID','NO_COLOR')}
-        env.update(TERM='xterm-256color', COLORTERM='truecolor')
-        self.fd, slave = pty.openpty()
+    @property
+    def alive(self):
+        return not self.done.is_set()
+
+    async def launch(self, path):
+        # Called under Termux's own UID. No RUN_COMMAND grants, shell strings,
+        # arbitrary commands or app-provided arguments cross the Intent boundary.
+        prefix = Path(sys.executable).parent
+        args = ['-I', '-S', str(Path(__file__).resolve()), path]
+        if any(',' in arg for arg in args):
+            raise Error('终端服务路径不能含有逗号')
+        proc = await asyncio.create_subprocess_exec(
+            prefix / 'am', 'startservice', '-n', 'com.termux/.app.TermuxService',
+            '-a', 'com.termux.service_execute', '-d', 'com.termux.file:' + sys.executable,
+            '--esa', 'com.termux.execute.arguments', ','.join(args),
+            '--es', 'com.termux.execute.cwd', str(Path.home()),
+            '--es', 'com.termux.execute.session_action', '2',
+            '--ez', 'com.termux.execute.background', 'false',
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         try:
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, size)
-            os.set_blocking(self.fd, False)
-            # openpty() ran in the parent. Acquire the slave in the new
-            # session so the kernel delivers SIGWINCH after IME/split resize.
-            # Exec in a fresh interpreter, avoiding preexec_fn in a threaded host.
-            self.proc = await asyncio.create_subprocess_exec(
-                sys.executable,'-I','-S','-c',
-                'import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);os.execvp(sys.argv[1],sys.argv[1:])',
-                'codex','resume','--remote','unix://'+self.owner.rpc.socket,
-                '--no-alt-screen',self.thread,stdin=slave,stdout=slave,stderr=slave,
-                cwd=self.cwd,env=env,start_new_session=True)
-            self.loop.add_reader(self.fd,self.drain)
-            self.renew()
-            asyncio.create_task(self.reap())
+            msg, _ = await asyncio.wait_for(proc.communicate(), 6)
+        except BaseException:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+            raise
+        if proc.returncode or b'Error' in msg or b'Exception' in msg:
+            raise Error('无法启动 Termux 会话，请检查本机 Termux 版本')
+
+    async def start(self):
+        rpc = self.owner.rpc
+        self.socket = rpc.socket
+        path = str(Path(self.socket).with_name('tty-' + secrets.token_hex(8)))
+        try:
+            self.server = await asyncio.start_unix_server(self.attach, path)
+            self.timer = asyncio.get_running_loop().call_later(15, self.close)
+            await self.launch(path)
+            if not self.alive:
+                raise Error('终端已退出，请重试')
         except BaseException:
             self.close()
             raise
-        finally:
-            os.close(slave)
 
-    async def reap(self):
-        await self.proc.wait()
-        if self.fd is not None:
-            self.drain()
-        self.close()
-
-    def drain(self):
+    async def attach(self, reader, writer):
+        if not self.alive or self.writer or self.socket != self.owner.rpc.socket:
+            writer.close()
+            return
+        self.writer = writer
+        self.server.close()
         try:
-            chunk = os.read(self.fd,65536)
-        except BlockingIOError:
-            return
-        except OSError:
-            chunk = b''
-        if not chunk:
-            self.loop.remove_reader(self.fd)
-            return
-        self.output.extend(chunk)
-        extra = len(self.output) - 2097152
-        if extra > 0:
-            del self.output[:extra]
-            self.first += extra
-        self.ready.set()
-
-    def renew(self):
-        if self.timer:
+            config = dict(thread=self.thread, cwd=self.cwd, server=self.socket,
+                          home=os.getenv('CODEX_HOME'), codex=str(Path(sys.executable).with_name('codex')))
+            writer.write(json.dumps(config).encode() + b'\n')
+            if await reader.readline() != b'ready\n' or not self.alive:
+                return
             self.timer.cancel()
-        if self.fd is not None:
-            self.timer = self.loop.call_later(120,self.expire)
-
-    def expire(self):
-        asyncio.create_task(self.check_idle())
-
-    async def check_idle(self):
-        timer = self.timer
-        if self.fd is None:
-            return
-        try:
-            state = await self.owner.check_thread(self.thread,self.cwd)
-        except Exception:
-            if timer is self.timer:
-                self.idle_errors += 1
-                if self.idle_errors >= 2:
-                    self.close()
-                else:
-                    self.renew()
-            return
-        if timer is self.timer:
-            self.idle_errors = 0
-            if state['status']['type']=='active':
-                self.renew()
-            else:
-                self.close()
+            self.connected.set()
+            await reader.read(1)
+        except OSError:
+            pass
+        finally:
+            self.close()
 
     def close(self):
         if self.timer:
             self.timer.cancel()
-            self.timer = None
-        if self.fd is not None:
-            self.loop.remove_reader(self.fd)
-            self.loop.remove_writer(self.fd)
-            os.close(self.fd)
-            self.fd = None
-        if self.proc and self.proc.returncode is None:
-            try:
-                self.proc.terminate()
-            except ProcessLookupError:
-                pass
-        self.ready.set()
-
-    async def poll(self, d):
-        offset = d['offset']
-        if type(offset) is not int or offset<0 or offset>self.first+len(self.output):
-            raise Error('终端位置已失效')
-        if offset==self.first+len(self.output) and self.fd is not None:
-            self.ready.clear()
-            try:
-                await asyncio.wait_for(self.ready.wait(),20)
-            except TimeoutError:
-                pass
-        if offset<self.first:
-            raise Error('终端输出超过缓冲区，请重新打开')
-        start = offset-self.first
-        chunk = self.output[start:start+65536]
-        return dict(data=base64.b64encode(chunk).decode(),offset=offset+len(chunk),
-                    exited=self.fd is None and start+len(chunk)==len(self.output))
-
-    async def input(self,d):
-        text=d['text']
-        if not isinstance(text,str) or len(text)>65536 or type(d['sequence']) is not int:
-            raise Error('终端输入无效')
-        async with self.writing:
-            if d['sequence']!=self.sequence:
-                raise Error('输入已发送或次序发生变化，请核对终端')
-            self.sequence+=1
-            data=memoryview(text.encode())
-            while data:
-                if self.fd is None:
-                    raise Error('终端已退出')
-                try:
-                    data=data[os.write(self.fd,data):]
-                except BlockingIOError:
-                    resume=asyncio.Event()
-                    self.loop.add_writer(self.fd,resume.set)
-                    try:
-                        await asyncio.wait_for(resume.wait(),3)
-                    finally:
-                        if self.fd is not None:
-                            self.loop.remove_writer(self.fd)
-        return {}
+        if self.server:
+            self.server.close()
+        if self.writer:
+            self.writer.close()
+        self.done.set()
 
 
 class Console:
     def __init__(self, owner):
-        self.owner=owner
-        self.session=None
-        self.guard=asyncio.Lock()
+        self.owner = owner
+        self.session = None
+        self.guard = asyncio.Lock()
 
     def close(self):
         if self.session:
             self.session.close()
-            self.session=None
+            self.session = None
 
-    async def release(self,tid):
+    def owns(self, tid):
+        return self.session and self.session.alive and self.session.thread == tid
+
+    async def release(self, tid):
         async with self.guard:
-            s=self.session
-            if not s or s.thread!=tid:
+            if not self.owns(tid):
                 return
-            status=await self.owner.check_thread(tid,s.cwd)
-            if status['status']['type']=='active':
-                raise Error('CLI 正在执行，请返回 CLI 查看进度')
+            status = await self.owner.check_thread(tid, self.session.cwd)
+            if status['status']['type'] == 'active':
+                raise Error('Termux 正在执行，请返回终端查看进度')
             self.close()
 
-    async def open(self,d,tid,cwd):
-        w=self.owner
+    async def open(self, d, tid, cwd):
+        w = self.owner
         if not w.rpc.socket:
             raise Error('本机服务缺少 websockets 支持，请更新服务')
-        if not isinstance(tid,str) or not tid or tid.startswith('-'):
+        if not isinstance(tid, str) or not tid or tid.startswith('-'):
             raise Error('请先打开已保存的会话')
         async with self.guard:
             if tid in w.starting or w.titles.busy(tid):
                 raise Error('会话正在初始化，请稍后重试')
-            state=await w.check_thread(tid,cwd)
-            if self.session and self.session.fd is not None:
-                old=self.session
-                if old.thread!=tid and (await w.check_thread(old.thread,old.cwd))['status']['type']=='active':
-                    raise Error('另一个 CLI 任务仍在执行')
-            if state['status']['type']!='active':
-                sandbox,approval,reviewer,policy=await w.permissions(d,cwd)
-                options=dict(threadId=tid,cwd=cwd,excludeTurns=True,sandbox=sandbox,
-                             approvalPolicy=approval,approvalsReviewer=reviewer)
+            state = await w.check_thread(tid, cwd)
+            active = state['status']['type'] == 'active'
+            mode = None if active else await w.permissions(d, cwd)
+            old = self.session
+            if old and old.alive:
+                if old.thread == tid and old.cwd == cwd and (active or old.mode == mode):
+                    return dict(thread=tid, reused=True)
+                if old.thread != tid and (await w.check_thread(old.thread, old.cwd))['status']['type'] == 'active':
+                    raise Error('另一个终端任务仍在执行')
+                self.close()
+            if not active:
+                sandbox, approval, reviewer, policy = mode
+                options = dict(threadId=tid, cwd=cwd, excludeTurns=True, sandbox=sandbox,
+                               approvalPolicy=approval, approvalsReviewer=reviewer)
                 for attempt in range(2):
-                    reply=await w.rpc.call('thread/resume',options)
-                    if reply.get('cwd')!=cwd or reply['thread']['id']!=tid:
+                    reply = await w.rpc.call('thread/resume', options)
+                    if reply.get('cwd') != cwd or reply['thread']['id'] != tid:
                         raise Error('会话与项目不一致')
-                    if (reply.get('approvalPolicy')==approval and reply.get('approvalsReviewer')==reviewer
-                            and reply['sandbox']['type']==policy['type']):
+                    if (reply.get('approvalPolicy') == approval and reply.get('approvalsReviewer') == reviewer
+                            and reply['sandbox']['type'] == policy['type']):
                         break
-                    if attempt or (await w.check_thread(tid,cwd))['status']['type']=='active':
-                        raise Error('会话权限不一致，请在 Chat 核对')
-                    await w.rpc.call('thread/unsubscribe',dict(threadId=tid))
+                    if attempt or (await w.check_thread(tid, cwd))['status']['type'] == 'active':
+                        raise Error('会话权限不一致，请在对话中核对')
+                    await w.rpc.call('thread/unsubscribe', dict(threadId=tid))
             if tid in w.starting:
                 raise Error('正在提交，请稍后再试')
-            self.close()
-            s=Terminal(w,tid,cwd)
-            await s.start(d)
-            self.session=s
-            return dict(key=s.key,thread=tid)
-
-    async def request(self,d,tid,cwd):
-        if d['op']=='cliOpen':
-            return await self.open(d,tid,cwd)
-        s=self.session
-        if not s or s.thread!=tid or s.cwd!=cwd or d.get('key')!=s.key:
-            raise Error('终端已断开，请重新打开')
-        s.renew()
-        if d['op']=='cliRead':
-            return await s.poll(d)
-        if s.fd is None:
-            raise Error('终端已退出')
-        if d['op']=='cliResize':
-            fcntl.ioctl(s.fd,termios.TIOCSWINSZ,dimensions(d))
-            return {}
-        if d['op']=='cliInput':
-            return await s.input(d)
-        raise Error('无效的终端操作')
+            s = Terminal(w, tid, cwd, mode)
+            await s.start()
+            self.session = s
+            return dict(thread=tid, reused=False)
