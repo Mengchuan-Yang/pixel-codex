@@ -196,6 +196,13 @@ console.log('PASS full access requires paired service opt-in and honors project 
  console.log('PASS cyclic history pagination and delayed recovery responses');
 })().catch(error=>{console.error(error);process.exitCode=1});
 
+run("window.tick={id:'x',steps:['开始'],a:'答',q:'问',status:'inProgress'}");
+assert.equal(run("statusChanged(window.tick,{...window.tick,steps:['开始']})"),false);
+for(const update of ["steps:['完成']","steps:[]","error:'重试'","runtime:{effort:'high'}","a:'更新'","status:'completed'"]){
+ assert.equal(run("statusChanged(window.tick,{...window.tick,"+update+"})"),true);
+}
+console.log('PASS status updates include same-length step and error edits');
+
 // Literal queries must stay literal even inside highlighted source code.
 for(const q of ['🌱','[]*{}\\|/()^.$?+','𝔄𝔅C','a-b','<img onerror=alert(1)>']){
  context.literal=q;

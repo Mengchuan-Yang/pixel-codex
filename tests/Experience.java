@@ -76,6 +76,7 @@ final class Experience {
         case "uxFiles": files();break;
         case "uxWalk": readingCycles(40);break;
         case "uxProbe": readingCycles(3);break;
+        case "uxUndo": undoClear();break;
         case "uxDrafts": drafts();break;
         case "uxPersist": persist();break;
         case "uxRecovery": recoverRenderer();break;
@@ -84,6 +85,7 @@ final class Experience {
         case "uxSplit": split();break;
         case "uxBench": benchmark();break;
         case "uxTimeline": timeline();break;
+        case "uxStream": streaming();break;
         case "uxAnchor": anchor();break;
         case "uxJournal": journal();break;
         case "uxCompare": compare();break;
@@ -445,6 +447,38 @@ final class Experience {
         }
         t.log.append("\nPASS reading cycles="+rounds+" elapsedMs="+(SystemClock.elapsedRealtime()-begin)+" slowestLoopMs="+worst);
     }
+    void undoClear()throws Exception{
+        js("qa280.drafts();state.mode='dark';theme();go(42);window.note330='一条很长的草稿🍁\\n雨后散步，先去河边看清晨的第一缕阳光。';"+
+           "window.type330=v=>{input.value=v;input.oninput()};window.erase330=()=>{input.value='';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward'}))};"+
+           "type330(note330);window.natural330=[];input.addEventListener('input',e=>natural330.push(e.inputType));input.focus();input.select()");
+        waitMs(550);
+        t.runOnMainSync(()->{
+            t.w.dispatchKeyEvent(new android.view.KeyEvent(0,android.view.KeyEvent.KEYCODE_DEL));
+            t.w.dispatchKeyEvent(new android.view.KeyEvent(1,android.view.KeyEvent.KEYCODE_DEL));
+        });
+        waitMs(450);
+        t.log.append("\nbulk delete "+js("natural330"));
+        ok("Android delete offers undo","input.value===''&&current().draft===''&&!$('#undoClear').hidden&&$('#expandDraft').hidden");
+        ok("removed text not in workspace","!JSON.stringify(state).includes('一条很长的草稿')&&!$('#send').classList.contains('active')");
+        ok("clear target avoids model and send","$('#undoClear').getBoundingClientRect().bottom<=$('#composerBar').getBoundingClientRect().top+1");
+        screen(850);
+        tap("#undoClear");
+        ok("tap restores and focuses","input.value===note330&&current().draft===note330&&document.activeElement===input&&input.selectionStart===note330.length&&!erasedDraft&&$('#undoClear').hidden");
+        js("input.blur();erase330();type330('新文字');undoErasure()");
+        ok("new input wins","input.value==='新文字'&&!erasedDraft");
+        js("erase330();go(201);undoErasure()");
+        ok("no transfer","!erasedDraft&&input.value!==note330&&input.value!=='新文字'&&qa280.c.draft===''");
+        js("go(null);type330(note330);erase330();undoErasure()");
+        ok("home draft without chat","!current()&&proj().homeDraft===note330&&qa280.c.draft===''");
+        js("input.blur();type330('')");
+        ok("programmatic clear never arms","!erasedDraft&&$('#undoClear').hidden");
+        js("type330('🍁');erase330();proj().homeDraft='其他窗口更新';undoErasure()");
+        ok("owner changed out of band","!input.value&&!erasedDraft&&proj().homeDraft==='其他窗口更新'");
+        js("go(42);type330(note330);erase330()");
+        ok("temporary only","!!erasedDraft");
+        waitMs(15300);
+        ok("expires with field empty","!input.value&&!erasedDraft&&$('#undoClear').hidden");
+    }
     void drafts()throws Exception{
         js("qa280.drafts()");
         tap("header [data-a=menu]");
@@ -735,6 +769,54 @@ final class Experience {
         ok("expired while away","!recentTimeline&&!$('#stage').inert&&!flow.childElementCount");
         js("go(42);projects();go(201)");
         ok("switch while parked","current().id===201&&!$('#stage').inert&&!flow.querySelector('[data-turn=r9]')");
+    }
+    void streaming()throws Exception{
+        js("qa280.streamFixture()");
+        waitMs(350);
+        js("window.br=stream330;window.old330=flow.querySelector('[data-turn=r20]');window.origin330=sc.scrollTop;window.left330=br.left();window.oldRows=mountedTurns.rows;"+
+            "br.row().querySelector('details').open=true;br.send({steps:['已准备好']});");
+        ok("same count step update","br.row().querySelector('details').open&&br.row().textContent.includes('已准备好')&&!br.row().textContent.includes('正在准备')");
+        ok("untouched history","oldRows===mountedTurns.rows&&old330===flow.querySelector('[data-turn=r20]')&&Math.abs(origin330-sc.scrollTop)<2");
+        js("window.stepRow=br.row();br.send({usage:{context:4,window:10}})");
+        ok("usage without redraw","stepRow===br.row()&&$('#meter').textContent.includes('40%')");
+        js("br.send({error:'正在重试'})");
+        ok("error without text change","br.row().textContent.includes('正在重试')&&!hasNewAnswer");
+        js("br.select(old330.querySelector('.reply'));window.selected330=String(getSelection());br.send({a:'第一段更新',error:''})");
+        ok("selection in earlier row remains","!pendingPaint&&selected330.length>0&&String(getSelection())===selected330&&br.row().textContent.includes('第一段更新')");
+        t.log.append("\narrival "+js("[hasNewAnswer,!!$('#jump.newAnswer'),left330,br.left(),origin330,sc.scrollTop,$('#meter').offsetWidth]"));
+        ok("arrival indicator stays in place","hasNewAnswer&&$('#jump.newAnswer')&&Math.abs(br.left()-left330)<1&&Math.abs(origin330-sc.scrollTop)<2");
+        js("getSelection().removeAllRanges()");
+        screen(840);
+        js("br.select(br.row().querySelector('.reply'));br.send({a:'第二段更新'});br.send({a:'第三段更新'})");
+        ok("active selection held","pendingPaint===current()&&String(getSelection())==='第一段更新'&&br.row().textContent.includes('第一段更新')");
+        js("getSelection().removeAllRanges()");
+        ok("selection release coalesces without poll","!pendingPaint&&br.row().textContent.includes('第三段更新')");
+        js("focusReading(true)");
+        ok("focus cue","$('#readerEnd.newAnswer')?.offsetWidth>0");
+        tap("#readerEnd");
+        ok("follow latest resets both cues","atEnd()&&!hasNewAnswer&&!$('.newAnswer')");
+        js("focusReading(false);toEnd();br.send({a:'第三段更新，加一行。'})");
+        ok("end follows stream","atEnd()&&!hasNewAnswer");
+        js("sc.scrollTop=4500;br.select(br.row().querySelector('.reply'));br.send({a:'审批不能被选区阻挡',approval:{command:'模拟操作',token:'mock'}})");
+        ok("approval bypasses selection","!pendingPaint&&$('.approval')?.textContent.includes('模拟操作')");
+        js("getSelection().removeAllRanges();br.send({approval:null});br.send({a:'新的答复'});");
+        ok("approval clears and index rebuilds","!$('.approval')&&mountedTurns.chat===br.c&&br.row().textContent.includes('新的答复')");
+        js("turnDirectory();qa280.filter('新的答复');$('#turnList [data-result]').click();br.send({a:'新的答复，新的答复'})");
+        ok("search survives live updates","$('#findCount').textContent==='1 / 2'&&CSS.highlights.get('found-text').values().next().value.startContainer.isConnected");
+        js("endFinding(true);br.select(br.row().querySelector('.reply'));br.send({a:'另一轮刷新'});go(201);getSelection().removeAllRanges();br.send({a:'后台更新'})");
+        ok("background cannot repaint foreground","current().id===201&&!pendingPaint&&!flow.textContent.includes('后台更新')&&!hasNewAnswer");
+        js("go(42);sc.scrollTop=4500");
+        ok("latest recovered on return","br.row().textContent.includes('后台更新')&&input.value===qa280.c.draft");
+        js("window.slow330=[];window.fast330=[]");
+        for(int round=0;round<12;round++){
+            js("for(let i=0;i<8;i++){let fast=i%2===0;(fast?fast330:slow330).push(br.time(fast,"+round+"*8+i))}");
+            waitMs(160);
+        }
+        t.log.append("\nstreaming ms "+js("[slow330,fast330].map(a=>a.slice(4).sort((a,b)=>a-b).map(x=>+x.toFixed(2)))"));
+        js("br.c.messages[3].a='前面一起改';br.c.messages.unshift({id:'earlier',a:'最早一轮'});br.send({a:'稍后答复'})");
+        ok("prepend forces full reconciliation","flow.querySelector('[data-turn=r3]').textContent.includes('前面一起改')&&br.row().textContent.includes('稍后答复')&&mountedTurns.nodes.length===366");
+        js("br.send({status:'completed',a:'结束'})");
+        ok("completion unlocks controls","!br.c.running&&$('#send').dataset.a==='send'&&br.row().querySelector('.replyTools')&&input.value===qa280.c.draft");
     }
     void anchor()throws Exception{
         js("qa280.history();state.skin='glass';state.reduceMotion=true;theme();go(42);qa280.pages();"+

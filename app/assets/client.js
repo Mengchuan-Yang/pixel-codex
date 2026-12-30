@@ -130,14 +130,31 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){clearTimeout(retryConnection);retryConnection=0;backgroundSince=Date.now();return}
  if(!service||Date.now()-backgroundSince>30000)reconnect();
 });
-function paint(c,follow=false){
+// Avoid detaching a selected answer while the reader is copying text.
+// Updates to other rows can be displayed immediately. The next selection
+// change flushes the latest state even if the server sends no more packets.
+let pendingPaint=null;
+function selectedIn(node){
+ const selection=window.getSelection();
+ return !!selection?.rangeCount&&!selection.isCollapsed&&selection.getRangeAt(0).intersectsNode(node);
+}
+document.addEventListener('selectionchange',()=>{
+ if(!pendingPaint)return;
+ if(pendingPaint!==current())pendingPaint=null;
+ else if(!selectedIn(flow))paint(pendingPaint);
+});
+function paint(c,follow=false,latest=null){
  if(current()!==c)return;
  $('#threadCLI').hidden=!c.remote||!service?.termux;
  $('#threadDirectory').hidden=!c.messages.length;
+ if(!follow&&!c.approval&&!c.readError&&(latest||pendingPaint===c)&&selectedIn(streamingRow(c,latest)||flow)){
+  pendingPaint=c;sizeInput();return;
+ }
+ pendingPaint=null;
  if(follow)endFinding();
  const position=follow?null:readPosition();
  flow.className='';
- if(!patchTranscript(c)){
+ if(!patchTranscript(c,latest)){
   const reading=captureReading(flow);
   flow.innerHTML=transcript(c);
   indexTranscript(c);typeset();restoreReading(flow,reading);
@@ -173,7 +190,7 @@ async function loadCurrent(force=false,older=false){
  }
 }
 function updateMessage(c,item){
- const i=c.messages.findIndex(m=>m.id===item.id);
+ const i=c.messages.at(-1)?.id===item.id?c.messages.length-1:c.messages.findIndex(m=>m.id===item.id);
  if(i<0)c.messages.push(item);else c.messages[i]=item;
 }
 function bind(p,c,ack){
@@ -260,6 +277,28 @@ async function send(confirmed=false){
   save();if(e.uncertain||e.error?.includes('重新选择'))reconnect();
  }
 }
+function statusChanged(previous,item){
+ const before=previous?.steps||[],after=item.steps||[];
+ return !previous||previous.id!==item.id||previous.q!==item.q||previous.a!==item.a||
+  previous.error!==item.error||previous.status!==item.status||
+  before.length!==after.length||before.some((step,i)=>step!==after[i])||
+  JSON.stringify(previous.runtime)!==JSON.stringify(item.runtime);
+}
+function receiveStatus(c,item){
+ const previous=c.messages.at(-1),active=item.status==='inProgress';
+ const changed=c.running!==active||statusChanged(previous,item)||
+  JSON.stringify(c.approval)!==JSON.stringify(item.approval);
+ if(item.usage)c.usage={...c.usage,...item.usage};
+ if(!changed){if(item.usage&&c===current())meter();return}
+ const runningChanged=c.running!==active;
+ c.approval=item.approval;
+ updateMessage(c,item);
+ c.running=active;
+ if(c!==current())return;
+ if(runningChanged)syncSelection();else if(item.usage)meter();
+ if(item.a&&item.a!==previous?.a&&!atEnd())markNewAnswer(true);
+ paint(c,false,item);
+}
 async function watch(p,c){
  const turn=c.turn;
  if(c.watch!==undefined&&c.watch===turn)return;
@@ -270,22 +309,8 @@ async function watch(p,c){
    if(c.turn!==turn)return;
    if(!turn&&item.id){c.turn=item.id;watch(p,c);return}
    if(item.id!==turn)throw {error:'轮次发生变化，请刷新会话'};
-   if(item.usage)c.usage={...c.usage,...item.usage};
-   if(item.approval&&item.approval.token!==c.approval?.token){
-
-    if(current()!==c)toast(p.name+' · 有操作等待审批');
-   }
-   const previous=c.messages.at(-1);
-   const changed=!previous||previous.q!==item.q||previous.id!==item.id||previous.a!==item.a||previous.status!==item.status||
-    JSON.stringify(previous.runtime)!==JSON.stringify(item.runtime)||previous.steps?.length!==item.steps.length||c.approval?.token!==item.approval?.token;
-   c.approval=item.approval;
-   updateMessage(c,item);
-   c.running=item.status==='inProgress';
-   if(c===current()&&changed)syncSelection();
-   if(changed){
-    if(!window.getSelection()?.toString())paint(c);
-    else if(c===current())sizeInput();
-   }
+   if(item.approval&&item.approval.token!==c.approval?.token&&current()!==c)toast(p.name+' · 有操作等待审批');
+   receiveStatus(c,item);
    if(!c.running){
     rememberOutputs(p,c);
     c.dot=current()!==c;c.loaded=false;save();refreshTrees();

@@ -131,8 +131,19 @@ function theme(){
 }
 function atEnd(){return sc.scrollHeight-sc.scrollTop-sc.clientHeight<3}
 function toEnd(){sc.scrollTop=sc.scrollHeight;updateJump()}
+let hasNewAnswer=false;
+function markNewAnswer(on){
+ if(hasNewAnswer===on)return;
+ hasNewAnswer=on;
+ for(const id of ['#jump','#readerEnd']){
+  const button=$(id);
+  button.classList.toggle('newAnswer',on);
+  button.ariaLabel=on?'有新回复，回到底部':id==='#jump'?'回到底部':'阅读到底部';
+ }
+}
 function updateJump(){
  const end=atEnd(),under=sc.scrollTop>22,reader=$('#readerEnd'),jump=$('#jump');
+ if(end)markNewAnswer(false);
  const display=end||!current()||deckOpen?'none':'flex';
  if(reader.hidden!==end)reader.hidden=end;
  if(body.classList.contains("underBar")!==under)body.classList.toggle("underBar",under);
@@ -210,8 +221,9 @@ function sizeInput(){
  const disabled=!!current()?.sending||(!busy&&!yes);
  if(send.disabled!==disabled)send.disabled=disabled;
 }
-input.oninput=()=>{
+input.oninput=e=>{
  const c=current(),end=c&&atEnd();
+ recordErasure(e,c||proj(),c?c.draft:proj().homeDraft);
  if(c)c.draft=input.value;else proj().homeDraft=input.value;
  (c||proj()).draftTouched=Date.now();
  sizeInput();
@@ -219,6 +231,8 @@ input.oninput=()=>{
  feedback(0);return persistEdit(c||proj());
 };
 $('#expandDraft').innerHTML=icon('expand');
+$('#undoClear').onpointerdown=e=>e.preventDefault();
+$('#undoClear').onclick=undoErasure;
 $('#leaveReading').innerHTML=icon('collapse');$('#readerEnd').innerHTML=icon('down');
 $('header button').innerHTML=icon('menu');$('#threadMore').innerHTML=icon('dots');$('#threadDirectory').innerHTML=icon('outline');$('#threadCLI').innerHTML=icon('terminal');
 initTools();
@@ -267,6 +281,8 @@ function editMemory(){
 }
 function render(animate=true){
  ++surfaceVersion;
+ pendingPaint=null;forgetErasure();
+ if(mountedChat!==current())markNewAnswer(false);
  endFinding();clearFound();
  rememberReading();
  if(mountedChat!==current())body.classList.remove('focusRead');

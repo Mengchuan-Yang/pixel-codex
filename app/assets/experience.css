@@ -333,3 +333,20 @@ body[data-skin=glass]:not(.reduceGlass) #findBar{
  #findBar:not([hidden]){width:calc(100% - 20px)}
 }
 body.compactHeight.ime #findBar:not([hidden]){display:none}
+
+/* A reply arrived below the current reading point. Keep the scroll
+   position, with a quiet cue on both versions of the jump button. */
+#app #jump.newAnswer{position:relative;inset:auto}
+:is(#jump,#readerEnd).newAnswer::after{
+ content:"";position:absolute;top:1px;right:1px;width:9px;height:9px;
+ border-radius:50%;background:var(--blue);box-shadow:0 0 0 2px var(--paper);pointer-events:none
+}
+
+#undoClear[hidden]{display:none}
+#undoClear{
+ position:absolute;right:9px;top:1px;min-width:84px;height:42px;padding-inline:10px;
+ color:var(--blue);font-size:14px;font-weight:500;border-radius:var(--pill)
+}
+#composer:has(#undoClear:not([hidden])) #input{width:calc(100% - 118px)}
+@media(max-height:520px){#undoClear{height:32px;top:0}}
+body.compactHeight #undoClear{height:30px;top:0}

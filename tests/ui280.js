@@ -118,3 +118,27 @@ qa280.findFixture=()=>{
   turnDirectory();qa280.filter(q);$('#turnList [data-result="'+n+'"]')?.click();
  };
 };
+
+qa280.streamFixture=()=>{
+ qa280.history();state.skin='glass';state.mode='dark';state.reduceMotion=true;theme();
+ const c=qa280.c;
+ c.older=null;c.running=true;c.turn='r364';
+ c.messages[364]={q:'和之前一样，慢慢走。',a:'清晨的水边',status:'inProgress',steps:['正在准备'],id:c.turn};
+ go(42);sc.scrollTop=4500;
+ const row=()=>flow.lastElementChild;
+ window.stream330={
+  row,c,send:patch=>receiveStatus(c,{...c.messages.at(-1),...patch}),
+  select:node=>{
+   const range=new Range();
+   range.selectNodeContents(node);
+   getSelection().removeAllRanges();getSelection().addRange(range);
+  },
+  left:()=>$('#jump').getBoundingClientRect().left,
+  time:(fast,i)=>{
+   const update={...c.messages.at(-1),a:'水渠边的脚印 '+i};
+   const t=performance.now();
+   updateMessage(c,update);paint(c,false,fast?update:null);
+   return performance.now()-t;
+  }
+ };
+};

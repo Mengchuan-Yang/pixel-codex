@@ -54,9 +54,31 @@ function indexTranscript(c){
  if(!reusablePage(c)||!flow.querySelectorAll)return;
  const nodes=[...flow.querySelectorAll(':scope > .turn')];
  if(nodes.length!==c.messages.length||flow.childElementCount!==nodes.length+(c.older?1:0))return;
- mountedTurns={chat:c,nodes,rows:c.messages.map(m=>turnSnapshot(c,m)),older:!!c.older};
+ mountedTurns={chat:c,list:c.messages,nodes,rows:c.messages.map(m=>turnSnapshot(c,m)),older:!!c.older};
 }
-function patchTranscript(c){
+function replaceTurn(c,nodes,i){
+ const reading=captureReading(nodes[i]);
+ const replacement=turnElement(c,i);
+ nodes[i].replaceWith(replacement);nodes[i]=replacement;
+ restoreReading(replacement,reading);
+}
+// Only a status packet can opt in. A history read, prepend, star, change of
+// chat or approval must always take the general reconciliation path.
+function streamingRow(c,item){
+ const old=mountedTurns;
+ if(!item||!old||old.chat!==c||!reusablePage(c)||old.list!==c.messages||
+    old.older!==!!c.older||old.rows.length!==c.messages.length||
+    old.rows.at(-1).id!==item.id||c.messages.at(-1)!==item||
+    old.nodes.at(-1)!==flow.lastElementChild)return null;
+ return old.nodes.at(-1);
+}
+function patchTranscript(c,latest=null){
+ if(streamingRow(c,latest)){
+  const i=c.messages.length-1;
+  replaceTurn(c,mountedTurns.nodes,i);
+  mountedTurns.rows[i]=turnSnapshot(c,latest);
+  return true;
+ }
  const old=mountedTurns;
  if(!old||old.chat!==c||!reusablePage(c)||old.nodes[0].parentNode!==flow)return false;
  const start=c.messages.findIndex(m=>m.id===old.rows[0].id),end=start+old.rows.length;
@@ -88,13 +110,8 @@ function patchTranscript(c){
  insert(0,start,old.nodes[0]);insert(end,c.messages.length,null);
  if(old.older&&!c.older)flow.firstElementChild.remove();
  if(!old.older&&c.older)flow.insertAdjacentHTML('afterbegin',historyButton());
- for(const i of changed){
-  const reading=captureReading(nodes[i]);
-  const replacement=turnElement(c,i);
-  nodes[i].replaceWith(replacement);nodes[i]=replacement;
-  restoreReading(replacement,reading);
- }
- mountedTurns={chat:c,rows,nodes,older:!!c.older};
+ for(const i of changed)replaceTurn(c,nodes,i);
+ mountedTurns={chat:c,list:c.messages,rows,nodes,older:!!c.older};
  return true;
 }
 function turnElement(c,index){
