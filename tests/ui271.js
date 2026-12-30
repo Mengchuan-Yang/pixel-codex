@@ -109,7 +109,7 @@
  page('昵称',rename,'#sheet input');
  page('外观',settings,'.modes');
  for(const mode of ['light','dark','system'])page('外观 '+mode,s('mode:'+mode),()=>state.mode===mode);
- for(const skin of ['ink','pixel','codex']){page('选择皮肤 '+skin,settings,'.modes');page('皮肤 '+skin,s('skin:'+skin),()=>state.skin===skin)}
+ for(const skin of ['glass','ink','pixel','codex']){page('选择皮肤 '+skin,settings,'.modes');page('皮肤 '+skin,s('skin:'+skin),()=>state.skin===skin)}
  page('关于',actions.about,s('connection'));
  page('本机服务',s('connection'),s('refresh'));
  page('模型',()=>{chat();models()},'.choice');

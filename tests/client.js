@@ -13,7 +13,7 @@ function querySelector(id){
 const context=vm.createContext({hljs:require('../app/assets/vendor/highlight.min.js'),document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['usage','history','tasks','files','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','client','suggestions','ui']){
+for(const file of ['usage','history','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','client','suggestions','appearance','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);
@@ -195,3 +195,42 @@ console.log('PASS full access requires paired service opt-in and honors project 
  assert.equal(run('window.pendingChat.remote'),undefined);
  console.log('PASS cyclic history pagination and delayed recovery responses');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// Turn filtering must never inject raw HTML or mutate the order of a transcript.
+run("window.navData=[{id:1,q:'<img>',a:'~~~JS\\nconst MAPLE=1\\n~~~'},{id:2,a:'\x60file.md\x60'},{id:3,q:'error',status:'failed'}]");
+for(const [kind,result] of [['code','1'],['files','2'],['stars','3,1'],['issues','3'],['all','3,2,1']])
+ assert.equal(run("filterTurns(window.navData,[1,3],'"+kind+"','').map(m=>m.id).join()"),result);
+assert.equal(run("filterTurns(window.navData,[],'all','maple')[0].id"),1);
+assert.equal(run("window.navData.map(m=>m.id).join()"),'1,2,3');
+assert.match(run("highlight(excerpt('开头'.repeat(180)+'<IMG>','img'),'img')"),/&lt;<mark>IMG<\/mark>&gt;/);
+for(let offset=0;offset<8;offset++){
+ const chunks=run("[...transcriptChunks('title',[{q:'private',a:'a'.repeat(49100+"+offset+")+'🌿'.repeat(125000),steps:['tool']}],false)]");
+ assert.ok(chunks.every(s=>s.length<=49152&&!/[\uD800-\uDBFF]$/.test(s)));
+ assert.ok(chunks.join('').includes('🌿'.repeat(125000)));
+ assert.doesNotMatch(chunks.join(''),/private|tool/);
+}
+console.log('PASS index filters, emoji-safe chunks, omissions and escaped query');
+
+run("window.oProject={cwd:'/workspace',chats:[{remote:'p',title:'京都'}],outputs:[{path:'/sdcard/Download/东京.png'},{path:'/storage/emulated/0/Download/东京.png',favourite:true},{path:'./资料/同名.md',remote:'p',turn:'1'},{path:'收件箱/同名.md'},{path:'示例.js'},{path:'Download/东京.png'}]}");
+run("window.oView=outputEntries(window.oProject)");
+assert.equal(run("window.oView.length"),5);
+assert.equal(run("window.oView[0].pinned"),true);
+assert.equal(run("sortOutputs(window.oView,'doc','同名','name',window.oProject).length"),2);
+assert.equal(run("sortOutputs(window.oView,'all','京都','recent',window.oProject)[0].index"),2);
+assert.equal(run("sortOutputs(window.oView,'here','','recent',window.oProject,window.oProject.chats[0])[0].full"),'/workspace/资料/同名.md');
+assert.equal(run("sortOutputs(window.oView,'code','','recent',window.oProject)[0].name"),'示例.js');
+assert.equal(run("projectFolder(window.oProject,'/workspace/../other/foo.md')"),null);
+assert.equal(run("projectFolder(window.oProject,'/workspace-test/foo.md')"),null);
+assert.equal(run("projectFolder(window.oProject,'/workspace/资料/foo.md')"),'资料');
+assert.equal(run("window.oProject.outputs[0].path"),'/sdcard/Download/东京.png');
+assert.equal(run("absoluteOutput(window.oProject,'~/storage/downloads/一个 文档.pdf')"),'/storage/emulated/0/Download/一个 文档.pdf');
+assert.equal(run("absoluteOutput(window.oProject,'./Download/a.txt')"),'/workspace/Download/a.txt');
+console.log('PASS result aliases, directory containment, source search and stable identity');
+
+const draftData=run("window.shelf=[{name:'甲',homeDraft:'项目首页',chats:[{draft:' ',files:[{name:'照片.jpg'}],draftTouched:2,title:'预览'},{draft:'待办',draftTouched:5,title:'任务',archived:true}]},{name:'乙',homeDraft:'另一份',chats:[]}]");
+assert.equal(run("draftRows(window.shelf,window.shelf[0]).length"),4);
+assert.equal(run("draftRows(window.shelf,window.shelf[0])[0].name"),'任务');
+assert.equal(run("draftRows(window.shelf,window.shelf[0],'files','照片').length"),1);
+assert.equal(run("draftRows(window.shelf,window.shelf[0],'project','另一份').length"),0);
+assert.equal(run("draftRows(window.shelf,window.shelf[0],'home').length"),2);
+console.log('PASS draft aggregation, project, attachment, recency and archive');

@@ -18,6 +18,7 @@ public class MainActivity extends Activity {
     private Picker picker;
     Backups backups;
     private MessageTools messages;
+    private ConversationWriter conversation;
     private RootRequest rootRequest;
     private boolean foreground;
     void js(String script) {
@@ -33,6 +34,7 @@ public class MainActivity extends Activity {
         if(sheet!=null)sheet.dismiss();
         rootRequest.close();
         link.close();
+        conversation.close();
         messages.close();
         html.destroy();
         page.destroy();
@@ -193,13 +195,15 @@ public class MainActivity extends Activity {
         page.addJavascriptInterface(html,"PixelHTML");
         page.addJavascriptInterface(backups,"PixelBackups");
         picker=new Picker(this);
+        conversation=new ConversationWriter(this);
+        page.addJavascriptInterface(conversation,"Conversation");
         messages=new MessageTools(this);
         page.addJavascriptInterface(messages,"Messages");
         rootRequest=new RootRequest(this);
         page.addJavascriptInterface(link,"PixelLink");
         page.addJavascriptInterface(new Feedback(),"PixelDevice");
         page.setWebViewClient(new WebViewClient(){
-            @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){html.destroy();}
+            @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){conversation.reset();html.destroy();}
             @Override public void onPageFinished(WebView w,String url){w.evaluateJavascript(insetScript,null);applyMode();js("offerShare()");}
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){return true;}
         });

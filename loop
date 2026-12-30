@@ -9,6 +9,7 @@ mkdir -p app/build/jvm-tests
 javac --release 11 -d app/build/jvm-tests app/VideoWindow.java tests/VideoWindowTest.java
 java -cp app/build/jvm-tests local.pixelagent.codex.VideoWindowTest
 node --check tests/ui271.js
+node --check tests/ui280.js
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q bridge
 for script in bridge/control app/build.sh tests/build-qa tests/ui-regression install; do sh -n "$script"; done

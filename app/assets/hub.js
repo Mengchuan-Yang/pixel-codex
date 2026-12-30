@@ -30,7 +30,7 @@ function showHub(){
  closePanel();input.blur();state.hub=true;render(false);
 }
 function setupHub(){
- $('#hub').innerHTML='<div class="bar"><button class="circle" data-a="menu" aria-label="侧栏">'+icon('menu')+'</button><span>Hold to pin</span><button class="circle" data-a="preferences" aria-label="设置">'+icon('settings')+'</button></div><div id="tiles"></div>';
+ $('#hub').innerHTML='<div class="bar"><button class="circle" data-a="menu" aria-label="侧栏">'+icon('menu')+'</button><span>长按固定到底栏</span><button class="circle" data-a="preferences" aria-label="设置">'+icon('settings')+'</button></div><div id="tiles"></div>';
  $('#query').value='';toolGrid();
 }
 function pinTool(i){
@@ -146,6 +146,7 @@ function attachments(){
  const items=[['camera','拍照'],['photos','图片 · 直接发送'],['file','图片或文本 · 直接发送'],['group','本机引用 · 视频、云相册、文件夹'],['plan','Plan mode']];
  $('#attach').innerHTML='<div id="attachList" role="group" aria-label="附件与工具">'+
   items.map(([a,label])=>btn(a,a==='group'?'folder':a,label+(a==='plan'&&owner.plan?icon('check'):''),'option')).join('')+
+  btn('draftEditor','expand','展开编辑草稿','option')+
   '<hr><div class="pluginTitle">Skills</div><div id="skills">正在读取…</div></div><div id="rail"><b></b></div>';
  fillSkills(proj(),owner);
  body.classList.add('attaching');$('#composer button').ariaExpanded='true';

@@ -15,7 +15,13 @@ function addFiles(owner,value){
   value.forEach(f=>{if(f.id)PixelLink.discard(f.id)});
   return toast('最多 16 项，直接发送共 9 MiB。大文件请用本机引用');
  }
- owner.files=list;save();
+ const before=owner.files,when=owner.draftTouched;
+ owner.files=list;owner.draftTouched=Date.now();
+ if(!save()){
+  owner.files=before;owner.draftTouched=when;
+  for(const f of value)if(f.id)PixelLink.discard(f.id);
+  return;
+ }
  if(owner===attachmentOwner()){syncSelection();preview()}
 }
 function preview(){
@@ -104,23 +110,24 @@ function messagePaths(m){
  const list=[...paths];detected.set(m,{text:m.a,paths:list});return list;
 }
 function rememberOutputs(p,c){
- const known=p.outputs??=[],seen=new Set(known.map(f=>f.path));
+ const known=p.outputs??=[],seen=new Map(known.map(f=>[f.path,f]));
  let dirty=false;
  for(const m of c.messages){
   if(!m.a||m.status!=='completed')continue;
   for(const path of messagePaths(m)){
-   if(!seen.has(path)){
-    known.push({path,turn:m.id,remote:c.remote});seen.add(path);dirty=true;
+   let file=seen.get(path);
+   if(!file){file={path};known.push(file);seen.set(path,file);dirty=true}
+   if(!m.id||!c.remote)continue;
+   if(!file.remote){file.turn=m.id;file.remote=c.remote;dirty=true}
+   else if(file.remote!==c.remote&&!file.sources?.some(s=>s.remote===c.remote)){
+    (file.sources??=[]).push({remote:c.remote,turn:m.id});dirty=true;
    }
   }
  }
  if(dirty)save();
 }
 function filePaths(p,path){
- let full=path.replace(/^\/?Downloads?\//,'/storage/emulated/0/Download/');
- const base=p.cwd.replace(/\/+$/,'');
- if(!/^(\/|~\/)/.test(full))full=base+'/'+full.replace(/^\.\//,'');
- full=full.replace(/^~\//,(service?.home||'/data/data/com.termux/files/home')+'/');
+ const full=absoluteOutput(p,path);
  const folder=full.slice(0,full.lastIndexOf('/'))||'/';
  const line=(label,value)=>'<div><button data-path="'+esc(value)+'">复制'+label+'</button><span>'+esc(value)+'</span></div>';
  return '<details class="localPaths"><summary>查看文件与文件夹路径</summary>'+line('文件路径',full)+line('文件夹路径',folder)+'</details>';
@@ -132,7 +139,7 @@ function localKind(path){
  return path.split('.').pop().toUpperCase().slice(0,10);
 }
 function outputRows(m){
- if(!m)return (proj().outputs||[]).map((f,i)=>btn('out:'+i,'file',cut(f.path.split('/').pop()))).join('');
+ if(!m)return '';
  if(m.status!=='completed')return '';
  const paths=messagePaths(m);
  if(!paths.length)return '';
@@ -277,12 +284,9 @@ document.addEventListener('click',e=>{
  if(loc)return openLocal(loc.dataset.location);
  const b=e.target.closest('[data-preview]');if(b)chatFile(b,b.dataset.preview);
 });
-function results(){
- panel('成果中心 · '+proj().name,'<p>已读回复中的文件。点开时读取本机副本。</p>'+outputRows()+
-  '<input id="outPath" placeholder="输入项目或共享存储中的文件路径">'+btn('verifyOut','plus','核对并添加'));
-}
 async function openLocal(path){
  const p=proj(),request=++surfaceVersion;
+ const inList=body.classList.contains('modal')&&!!$('.resultsView');
  const live=()=>request===surfaceVersion&&p===proj();
  if(editingDocument()){
   toast('请先退出编辑，再打开其他文件');return;
@@ -291,11 +295,14 @@ async function openLocal(path){
   const row=await rpc('output',{cwd:p.cwd,path});
   if(!live())return;
   const list=p.outputs??=[];let i=list.findIndex(f=>f.path===path);
-  if(i<0){i=list.push({path})-1;save()}
+  if(i<0)i=list.push({path})-1;
+  const file=list[i];
+  checkedFiles.set(file,{path:row.path});
+  file.openedAt=Date.now();save();
   const playable=playerType.test(row.name),html=/\.html?$/i.test(row.name);
   const picture=pictureType.test(row.name)&&inlineImage(row);
   const nativeImage=pictureType.test(row.name)&&!picture&&!/\.svg$/i.test(row.name);
-  panel(row.name,filePaths(p,row.path)+(picture?'<div id="imageResult">读取本机图片…</div>':'')+
+  panel(row.name,'<div id="outputExtras" class="pills"></div>'+filePaths(p,row.path)+(picture?'<div id="imageResult">读取本机图片…</div>':'')+
     (nativeImage?btn('imageOut:'+i,'photos','查看图片 · 适配屏幕'):'')+
     (html&&row.size>maxHTML?btn('chromeOut:'+i,'up','在 Chrome 中打开'):'')+
     (textFile(row.name)?'<div id="textResult"></div>':'')+
@@ -305,6 +312,8 @@ async function openLocal(path){
     btn('openOut:'+i,'file','打开只读副本')+btn('shareOut:'+i,'up','分享副本…')+
     btn('results','back','成果中心'));
   sheet.dataset.outputPath=row.path;
+  if(inList)sheet.dataset.fromResults='yes';
+  outputExtras(p,file);
   if($('#docText'))$('#docText').onclick=async e=>{
    const link=e.currentTarget;
    try{const doc=await rpc('document',{cwd:p.cwd,path});
@@ -317,8 +326,10 @@ async function openLocal(path){
   if(!picture&&!playable&&!textFile(row.name)&&!/\.(?:pdf|docx|xlsx|pptx)$/i.test(row.name))$('#sheet .localPaths').open=true;
  }catch(e){
   if(live()){
-   panel('文件位置',filePaths(p,path)+'<p>'+esc(e.error||'文件无法读取或暂不支持此格式')+'</p>'+btn('dismiss','','关闭'));
+   panel('文件位置','<div id="outputExtras" class="pills"></div>'+filePaths(p,path)+'<p>'+esc(e.error||'文件无法读取或暂不支持此格式')+'</p>'+btn('dismiss','','关闭'));
    $('#sheet .localPaths').open=true;
+   if(inList)sheet.dataset.fromResults='yes';
+   const file=p.outputs?.find(f=>f.path===path);if(file)outputExtras(p,file);
   }
  }
 }

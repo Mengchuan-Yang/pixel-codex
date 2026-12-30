@@ -39,7 +39,7 @@ async function fullSearch(mode='all'){
  const alive=()=>id===queryId&&progress===$('#progress')&&body.classList.contains('modal');
  list.innerHTML='';hits=[];let errors=0,num=0;
  function add(p,c,turn,s){
-  const pos=hits.push({p,c,turn})-1;
+  const pos=hits.push({p,c,turn,q})-1;
   list.insertAdjacentHTML('beforeend','<button class="hit" data-a="hit:'+pos+'"><small>'+esc(p.name)+' · '+highlight(c.title,q)+'</small>'+highlight(s||'进入会话',q)+'</button>');
  }
  for(const [i,p] of state.projects.entries()){
@@ -82,26 +82,25 @@ async function fullSearch(mode='all'){
  }
  if(alive())progress.textContent=hits.length+' 个结果'+(errors?' · '+errors+' 处未能读取':'');
 }
-async function jumpToTurn(p,c,turn){
+async function jumpToTurn(p,c,turn,q=""){
  state.pid=state.projects.indexOf(p);go(c.id);
  if(!turn)return;
+ const version=surfaceVersion;
  const seen=new Set();
  const locate=()=>c.messages.some(m=>m.id===turn);
- while(current()===c){
+ while(current()===c&&version===surfaceVersion){
   if(c.loading){await new Promise(r=>setTimeout(r,80));continue}
   if(locate()){
-   const el=[...flow.querySelectorAll('.turn')].find(e=>e.dataset.turn===turn);
-   if(!el)break;
-   const more=el.querySelector('.long');if(more)more.open=true;
-   el.scrollIntoView({block:'start'});el.classList.add('located');return;
+   if(locateTurn(turn,q))return;
+   break;
   }
   if(!service||!c.older||seen.has(c.older))break;
   seen.add(c.older);await loadCurrent(true,true);
  }
- if(current()===c)toast('无法定位该轮，请刷新后再试');
+ if(current()===c&&version===surfaceVersion)toast('无法定位该轮，请刷新后再试');
 }
 function historyAction(key,i){
- if(key==='hit'){if(!hits[i])return true;const {p,c,turn}=hits[i];if(state.projects.includes(p))jumpToTurn(p,c,turn);return true}
+ if(key==='hit'){if(!hits[i])return true;const {p,c,turn,q}=hits[i];if(state.projects.includes(p))jumpToTurn(p,c,turn,q);return true}
  if(key==='runSearch'||key==='stars'||key==='archives'){fullSearch(key==='runSearch'?'all':key);return true}
  if(key==='archive'){
   const c=current();if(c.running||c.pending)return toast('请先等待任务结束'),true;

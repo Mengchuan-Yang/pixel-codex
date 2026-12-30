@@ -12,7 +12,7 @@ if [ "$#" -eq 0 ]; then
 fi
 for part do
   case "$part" in
-    files272|shared272|code272|widget272|backup27|audit|auditSmall|native271|gif271|media27|video271|previews271|split271|lower271|long27|panel|pan|camera27|smoke|permissions|workbench|pickers271) ;;
+    uxAudit|uxAuditSmall|uxGestures|uxGlass|uxDirectory|uxExport|uxFiles|uxWalk|uxProbe|uxDrafts|uxPersist|uxBase|files272|shared272|code272|widget272|backup27|audit|auditSmall|native271|gif271|media27|video271|previews271|split271|lower271|long27|panel|pan|camera27|smoke|permissions|workbench|pickers271) ;;
     *) echo "Unknown test" >&2; exit 2 ;;
   esac
   log="$out/$part.log"
@@ -21,7 +21,7 @@ for part do
     echo "$part failed, check $log" >&2;exit 1
   fi
   case "$part" in
-    audit*) grep -q '^PASS no page errors' "$log";;
+    uxAudit*|audit*) grep -q '^PASS no page errors' "$log";;
   esac
   echo "$part $(grep -c '^PASS ' "$log")"
 done

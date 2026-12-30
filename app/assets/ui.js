@@ -2,6 +2,10 @@
 const $=s=>document.querySelector(s), body=document.body, input=$('#input'),
   flow=$('#flow'), sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
 const paths={
+ expand:'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+ star:'M12 3l2.8 5.7 6.3.9-4.5 4.5 1 6.3-5.6-3-5.6 3 1-6.3-4.5-4.5 6.3-.9Z',
+ outline:'M9 5.5h12M9 12h12M9 18.5h8M3 5.5h.5M3 12h.5M3 18.5h.5',
+ close:'M6 6l12 12M6 18 18 6',
  spark:'M10 3c0 6 3 9 8 9-5 0-8 3-8 9 0-6-3-9-8-9 5 0 8-3 8-9ZM19 2v6m-3-3h6M19 16v4m-2-2h4',
  hand:'M5 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v6-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v8-2a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a7 7 0 0 1-7-7ZM17 12c-3 0-5 2-5 5',
  autoCheck:'M12 2 4 6v6a10 10 0 0 0 8 10 10 10 0 0 0 8-10V6ZM8.7 12.2l2.3 2.3 4.6-5.4',
@@ -83,6 +87,7 @@ function updateWindowSpace(){
 }
 function theme(){
  const dark=state.mode==='system'?night:state.mode==='dark';
+ updateAppearance();
  body.dataset.skin=state.skin;body.dataset.mode=dark?'dark':'light';
  if($('#modeStatus'))$('#modeStatus').textContent=modeLabel();
  window.PixelDevice?.dark(dark);
@@ -139,6 +144,9 @@ function rememberReading(){
  readingPositions.set(mountedChat,{top:atEnd()?null:sc.scrollTop,...captureReading(flow)});
 }
 function sizeInput(){
+ const expand=!state.hub&&!state.browse&&(input.value?.length>65||input.value?.includes('\n'));
+ $('#expandDraft').hidden=!expand;
+ $('#composer').classList.toggle('longDraft',!!expand);
  input.style.height='24px';input.style.height=Math.min(input.scrollHeight,130)+'px';
  const busy=current()?.running,yes=!!input.value.trim(),send=$('#send');
  send.classList.toggle('active',yes||!!busy);
@@ -147,8 +155,14 @@ function sizeInput(){
  send.ariaLabel=busy?'停止任务':'发送';
  send.disabled=!!current()?.sending||(!busy&&!yes);
 }
-input.oninput=()=>{let end=atEnd();if(current())current().draft=input.value;else proj().homeDraft=input.value;sizeInput();if(end)toEnd();feedback(0);save()};
-$('header button').innerHTML=icon('menu');$('#threadMore').innerHTML=icon('dots');
+input.oninput=()=>{
+ const end=atEnd(),c=current();
+ if(c)c.draft=input.value;else proj().homeDraft=input.value;
+ (c||proj()).draftTouched=Date.now();
+ sizeInput();if(end)toEnd();feedback(0);return save();
+};
+$('#expandDraft').innerHTML=icon('expand');
+$('header button').innerHTML=icon('menu');$('#threadMore').innerHTML=icon('dots');$('#threadDirectory').innerHTML=icon('outline');
 initTools();
 $('#composer button').innerHTML=icon('plus');$('#jump').innerHTML=icon('down');$('#pull i').innerHTML=icon('up');
 // Chats are prepended at creation. The sidebar builds its own pinned view.
@@ -200,7 +214,8 @@ function render(animate=true){
  body.classList.toggle('hub',!!state.hub);navBar();
  if(state.hub)setupHub();else $('#hub').innerHTML='';
  body.classList.toggle('home',home);body.classList.toggle('browse',!!state.browse);
- input.placeholder='Ask Codex';
+ $('#threadDirectory').hidden=!c?.messages.length;
+ input.placeholder='询问 Codex';
  $('#catalogScroll')?.releaseTitles?.();
  if(state.browse&&!state.hub)displayProjects();else $('#catalog').innerHTML='';
  $('#project').innerHTML=home&&state.pid===0?'':cut(proj().name)+icon('chev');
@@ -237,6 +252,7 @@ function editingDocument(){
  return body.classList.contains('modal')&&!!sheet.querySelector?.('.desk')?.guard;
 }
 function closePanel(){
+ releaseSheet(true);
  if(livePreview?.sheet)stopWeb();
  ++surfaceVersion;
  if(slide?.active)finishDrawer(true);
@@ -252,12 +268,14 @@ function closePanel(){
  return true;
 }
 function panel(title,html){
+ releaseSheet(true);
  if(livePreview?.sheet)stopWeb();
  ++surfaceVersion;
  hideMenu();
  $('#query').blur();input.blur();body.classList.remove('drawer');body.classList.add('open','modal');
- delete sheet.dataset.outputPath;
- sheet.innerHTML='<h3>'+esc(title)+'</h3>'+html;sheet.scrollTop=0;
+ delete sheet.dataset.outputPath;delete sheet.dataset.fromResults;
+ sheet.innerHTML='<div class="sheetHead"><h3 id="sheetTitle">'+esc(title)+'</h3>'+
+  '<button class="sheetClose" data-a="dismiss" aria-label="关闭面板">'+icon('close')+'</button></div>'+html;sheet.scrollTop=0;
 }
 // Resolve a long press against the pressed row even when another chat is open.
 let chatHold,swallowChatClick=false;
@@ -349,8 +367,9 @@ function drawer(){
  hideMenu();
  $('#query').blur();input.blur();body.classList.remove('modal');body.classList.add('open','drawer');
  $('#list')?.releaseTitles?.();
- aside.innerHTML='<div id="list">'+btn('home','home','Home','row top'+(!state.hub&&!state.browse&&!current()?' selected':''))+
- btn('projects','projects','Projects','row top'+(state.browse&&!state.hub?' selected':''))+btn('hub','more','More','row top'+(state.hub?' selected':''))+
+ aside.innerHTML='<div id="list">'+btn('home','home','首页','row top'+(!state.hub&&!state.browse&&!current()?' selected':''))+
+ btn('projects','projects','项目','row top'+(state.browse&&!state.hub?' selected':''))+btn('hub','more','更多','row top'+(state.hub?' selected':''))+
+ btn('draftDesk','edit','草稿箱'+'<span class="prefValue">'+(draftRows(state.projects,proj()).length||'')+'</span>','row top')+
  '<hr>'+btn('make','plus','新建项目','row make')+'<div id="sideTree">'+tree()+'</div></div>'+
  '<div id="dock"><div class="shortcuts">'+btn('new','edit','新对话','primary')+btn('search','search','搜索','tools')+'</div>'+
  '<div class="identity">'+btn('account','',profileSide(),'profile')+
@@ -381,6 +400,11 @@ function displayProjects(){
 }
 function navigateBack(){
  if(webBack())return true;
+ if(body.classList.contains('modal')){
+  if($('#savedTranscript')){turnDirectory();return true}
+  if($('#backToList')){$('#backToList').click();return true}
+  if($('#outputExtras')&&sheet.dataset.fromResults==='yes'){results();return true}
+ }
  if(body.classList.contains('modal')&&$('#folders:not([hidden]) #folderBack')){
   $('#folderBack').click();return true;
  }
@@ -391,22 +415,14 @@ function navigateBack(){
  if(state.browse){state.browse=false;render(false);loadCurrent();return true}
  return false;
 }
-function settings(){
- const modes=[['system','跟随系统'],['light','浅色'],['dark','深色']];
- panel('外观','<div class="modes">'+modes.map(([id,name])=>btn('mode:'+id,'',name,state.mode===id?'chosen':'')).join('')+'</div>'+
- '<p id="modeStatus">'+modeLabel()+'</p><hr>'+['Codex · 官方风格','Ink · 极简','Pixel · 原生风格'].map((label,i)=>{
- let id=['codex','ink','pixel'][i];
- return btn('skin:'+id,'','<span class="swatch" style="background:linear-gradient(135deg,'+['#000 55%,#00a6ed','#171921 55%,#a599ff','#e1efe1 55%,#136b50'][i]+')"></span>'+label+(state.skin===id?icon('check'):''));
- }).join(''));
-}
 const actions={
- deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
+ draftDesk,draftEditor,directory:turnDirectory,deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
  about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.7.7 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
- more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
+ more:()=>panel('更多',(current()?.messages.length?btn('directory','outline','对话目录与导出'):'')+btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('draftDesk','edit','草稿箱')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},
@@ -439,11 +455,11 @@ function dispatchAction(action){
   let p=state.projects[index],flag=key==='fold'?'collapsed':'showAll';
   p[flag]=!p[flag];refreshTrees();save();return
  }
- if(key==='mode'){state.mode=arg;theme();save();settings();return}
+ if(key==='mode'){applyAppearance('mode',arg);return}
  if(key==='scope'){state.scope=arg;displayProjects();save();return}
  if(key==='chat')go(Number(arg));
  else if(key==='project'){state.pid=Number(arg);go(proj().chats[0]?.id??null)}
- else if(key==='skin'){state.skin=arg;theme();closePanel();save()}
+ else if(key==='skin')applyAppearance('skin',arg)
  else actions[key]?.();
 }
 document.onkeydown=e=>{if(e.key==='Escape')navigateBack()};
@@ -572,6 +588,8 @@ document.addEventListener('touchend',e=>{
 document.addEventListener('touchcancel',cancelSlide,true);
 window.addEventListener('blur',cancelSlide);
 window.addEventListener('orientationchange',cancelSlide);
+// Viewport changes can move the bottom out from under the persistent pull hint.
+if(window.ResizeObserver)new ResizeObserver(()=>{if(!drag){updateJump();feedback(0)}}).observe(sc);
 window.addEventListener('resize',()=>{updateWindowSpace();if(slide?.active&&Math.abs(aside.getBoundingClientRect().width-slide.width)>1)cancelSlide();fitMenu()});
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&!body.classList.contains('open')&&!body.classList.contains('attaching'))newIdeas();

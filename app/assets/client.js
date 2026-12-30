@@ -106,6 +106,7 @@ document.addEventListener('visibilitychange',()=>{
 setInterval(()=>{if(!service&&!document.hidden)reconnect()},6000);
 function paint(c,follow=false){
  if(current()!==c)return;
+ $('#threadDirectory').hidden=!c.messages.length;
  const end=atEnd(),top=sc.scrollTop;
  const last=flow.querySelector('.turn:last-child'),m=c.messages.at(-1);
  // During streaming keep previous messages, selections and horizontal scroll intact.

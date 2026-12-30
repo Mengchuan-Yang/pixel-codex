@@ -60,6 +60,8 @@ public class Check extends Instrumentation {
             check("paired TLS to Codex","window.reconnect&&service&&!connecting&&service.models.length",20000);
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
+            else if(part.startsWith("uxAudit"))audit271();
+            else if(part.startsWith("ux"))new Experience(this,a).run();
             else if(part.equals("native271"))native271(a);
             else if(part.equals("smooth277"))downloaded274(a);
             else if(part.equals("downloaded274"))downloaded274(a);
@@ -785,7 +787,7 @@ public class Check extends Instrumentation {
         check("fullscreen draft restored","input.value.startsWith('分屏草稿')&&innerHeight*devicePixelRatio>"+(full-10),4500);
     }
     void audit271() throws Exception{
-        boolean small=part.equals("auditSmall");
+        boolean small=part.endsWith("Small");
         if(small)runOnMainSync(()->{
             android.view.ViewGroup.LayoutParams layout=w.getLayoutParams();
             float d=w.getResources().getDisplayMetrics().density;
@@ -804,6 +806,7 @@ public class Check extends Instrumentation {
         for(int i=0;i<count;i++){
             String ref="suite271["+i+"]";
             JSONObject item=new JSONObject(js(ref));
+            if(part.startsWith("uxAudit")&&"成果 3".equals(item.optString("name")))continue;
             try{
                 String result=js(ref+".run()");
                 if(!"true".equals(result))throw new AssertionError(result);
@@ -830,7 +833,7 @@ public class Check extends Instrumentation {
                 if(!"true".equals(status))throw new AssertionError(status);
                 log.append("\nPASS "+item.getString("name"));
             }catch(Throwable e){log.append("\nFAIL "+item.getString("name")+" "+e);}
-            if(item.has("shot"))capturePanel(item.getInt("shot")+(small?100:0));
+            if(!part.startsWith("uxAudit")&&item.has("shot"))capturePanel(item.getInt("shot")+(small?100:0));
         }
         log.append("\nErrors "+js("errors271"));
         check("no page errors","!errors271.length",500);
