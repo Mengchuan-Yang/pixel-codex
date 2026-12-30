@@ -1,11 +1,12 @@
 /* Pixel Codex 3 • The same live backdrop is sampled by the chrome, never
    by individual glyphs. The refractive edge is rdev's SVG GlassFilter. */
-.navTitle{display:none}
+.navTitle,.navIndicator{display:none}
 body[data-skin=glass]{
  --bg:#0c0d10;--paper:#202126;--soft:#2c2e34;--ink:#fafbff;--dim:#b7bdca;--muted:#d9ddea;
  --blue:#91caff;--on:#062446;--line:#ffffff21;--softAccent:#83beff27;
  --material:rgb(181 209 255/.09);--dense:rgb(22 24 31/.53);--cell:#e0e8ff10;
  --shine:#ffffff2b;--finish:#ffffff12;--spec:#f5fbff94;--refract:#a3c6ff4a;
+ --edgeLight:#ffffff25;--edgeGlow:#ffffff0e;
  --touch:#ebf8ff2c;--fall:#01030940;--fog:#0b0c10;--track:#0b0d1247;
  --selection:rgb(212 229 255/.15);--active:#a9d5ff;
  --poolA:#32527a;--poolB:#49456a;--poolC:#234a54;
@@ -20,6 +21,7 @@ body[data-skin=glass][data-mode=light]{
  --bg:#f4f6f9;--paper:#f3f5f9;--soft:#fff;--ink:#11141b;--dim:#515866;--muted:#343b48;
  --blue:#004da7;--on:#fff;--line:#15233c1c;--softAccent:#1469da19;
  --glass:linear-gradient(152deg,#ffffff6b,#ffffff39 51%,#ffffff51);--material:#ffffff75;--dense:#f7f9ff8f;--cell:#ffffff58;--shine:#ffffffeb;--finish:#ffffff66;
+ --edgeLight:#ffffff85;--edgeGlow:#ffffff40;
  --spec:white;--refract:#6a99db76;--touch:#ffffff94;--fall:#15243a1a;
  --track:#30477118;--fog:#f2f5fd;--selection:#ffffffab;--active:#035dbd;
  --poolA:#a7c9ff;--poolB:#cac0f9;--poolC:#a5ded9;
@@ -40,11 +42,6 @@ body[data-skin=glass] :is(header .circle,header .tools,.bar .circle,.bar .tools,
  background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--lens)
 }
 body[data-skin=glass] :is(header .circle,header .tools,.bar .circle,.bar .tools,nav,#toolSearch,#meter){position:relative}
-body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter,#attach):after{
- content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;padding:1px;
- background:linear-gradient(152deg,var(--spec),transparent 24%,var(--finish) 43%,transparent 69%,var(--refract) 91%,var(--spec));
- mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude
-}
 body[data-skin=glass] :is(.circle,.tools,.suggest,.tile,.primary,.modes button,.shortcutGrid button,nav button,.filters button){
  transition:transform .32s cubic-bezier(.22,1.45,.44,1),background-color .2s
 }
@@ -68,7 +65,7 @@ body[data-skin=glass]:not(.ime):not(.compactHeight):not(.focusRead):is(.hub,.bro
  background:linear-gradient(transparent,color-mix(in srgb,var(--fog) 32%,transparent) 32%,color-mix(in srgb,var(--fog) 45%,transparent) 75%,var(--fog))
 }
 body[data-skin=glass] #composer{padding-inline:7px;border-radius:30px;--lens:blur(14px) saturate(148%)}
-body[data-skin=glass] #composer:focus-within{box-shadow:var(--rim),0 0 0 1px var(--refract)}
+body[data-skin=glass] #composer:focus-within{box-shadow:0 5px 19px var(--fall),0 0 0 1px var(--refract)}
 body[data-skin=glass] #workdir{background:var(--material);backdrop-filter:blur(12px);box-shadow:var(--lip);height:36px;margin:0 0 8px 2px}
 body[data-skin=glass] .composerInfo{padding-top:6px}
 body[data-skin=glass] .chip{background:var(--dense);backdrop-filter:var(--frost);box-shadow:var(--lip)}
@@ -76,12 +73,12 @@ body[data-skin=glass] nav{
  gap:0;width:min(100%,340px);margin:10px auto 4px;height:60px;border-radius:42px;padding:5px;
  --offset:calc(var(--tab,0)*100%);transform-origin:50% 100%;
 }
-body[data-skin=glass] nav:before{
- content:"";position:absolute;left:5px;top:5px;bottom:5px;width:calc((100% - 10px)/3);
+body[data-skin=glass] nav .navIndicator{
+ display:block;pointer-events:none;position:absolute;left:5px;top:5px;bottom:5px;width:calc((100% - 10px)/3);
  border-radius:40px;background:var(--selection);box-shadow:var(--lip),0 2px 6px var(--fall);
  transform:translateX(var(--offset));transition:transform .39s cubic-bezier(.25,1.34,.35,1),scale .24s
 }
-body[data-skin=glass] nav:active:before{scale:1.045 1.075}
+body[data-skin=glass] nav:active .navIndicator{scale:1.045 1.075}
 body[data-skin=glass] #app nav button{
  position:relative;min-width:0;flex:1;height:100%;background:transparent;box-shadow:none;
  flex-direction:column;gap:1px;line-height:1.1;color:var(--ink)
@@ -138,10 +135,10 @@ body[data-skin=glass].reduceGlass :is(aside,#sheet,#attach,#composer,.tools,nav,
 /* Keep blur and SVG in distinct stages, following GlassContainer's warp
    element. A URL in the backdrop-filter list disables blur in some WebViews. */
 body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter){
- isolation:isolate;backdrop-filter:none;background:var(--glass);box-shadow:var(--rim)
+ isolation:isolate;backdrop-filter:none;background:var(--glass);box-shadow:0 5px 19px var(--fall)
 }
 body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter)::after{
- mask:none;z-index:-1;padding:0;
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
  /* Only the live backdrop is refracted. Paint the continuous highlight
     on the control so it cannot shrink or get re-composited by the lens. */
  background:transparent;backdrop-filter:var(--lens);filter:var(--warp);
@@ -149,7 +146,6 @@ body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools
  border-radius:inherit
 }
 
-body[data-skin=glass] nav:before{z-index:0}
 body[data-skin=glass] #composer{--glassRadius:30px}
 body[data-skin=glass] .suggest{--glassRadius:22px}
 body[data-skin=glass] :is(aside,#sheet,#attach){
@@ -187,8 +183,15 @@ body[data-skin=glass]:not(.reduceGlass).modal #shade:before{
  transform:translateY(var(--slide-y,0px));opacity:1
 }
 body[data-skin=glass]:not(.reduceGlass).modal.ime #shade:before{bottom:var(--bot)}
-body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter){
- box-shadow:inset 0 1px var(--spec),inset 0 -1px var(--shine),inset .65px 0 var(--shine),inset -.65px 0 var(--refract),0 5px 19px var(--fall);
+/* A parent's inset shadow is underneath its refracted backdrop. Only
+   partially covered boundary pixels used to show through as bright dots.
+   Composite a single continuous rim in front of the lens instead. */
+body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter)::before{
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+ box-shadow:inset 0 1px 1.5px var(--edgeLight),inset 0 0 0 1px var(--edgeGlow)
+}
+@media(prefers-reduced-motion:no-preference) and (not (prefers-reduced-transparency:reduce)){
+ body[data-skin=glass]:not(.reduceGlass):not(.reduceMotion) .liquidMotion{--warp:var(--scrollLens,url("#liquid-lens-motion"))}
 }
 body[data-skin=glass] :is(#composer,#toolSearch,nav,header .tools,header .circle,.suggest).catchLight{
  background-image:radial-gradient(100px 76px at var(--glowX) var(--glowY),var(--touch),transparent 96%)

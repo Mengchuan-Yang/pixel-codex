@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 3.0.3 圆角高光与动态折射
+
+通透外观修正了圆形按钮和圆角边缘的断续亮点。按压、拖动或滚动时，玻璃根据触点或滚动方向改变折射形状。打开「减少动态效果」可以保留静态玻璃。详见[效果与复测说明](docs/ui-3.0.0.md)。
+
 ## 3.0.2 暗部渐变和滑动性能
 
 修正了通透外观的深色条带，优化侧栏松手动画、长对话切回和弹窗拖动。详见[真机复测方法](docs/ui-3.0.0.md)。

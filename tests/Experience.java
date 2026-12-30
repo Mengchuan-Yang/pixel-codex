@@ -24,11 +24,13 @@ final class Experience {
     String js(String expr)throws Exception{return t.js(expr);}
     void ok(String name,String expr)throws Exception{t.check(name,expr,2400);}
     void tap(String selector)throws Exception{t.press272(selector);}
-    void screen(int id)throws Exception{
+    void screen(int id)throws Exception{screen(id,false);}
+    void screen(int id,boolean nativePixels)throws Exception{
         waitMs(380);
         if(!t.w.hasWindowFocus())throw new AssertionError("QA out of focus");
         int width=t.w.getWidth(),height=t.w.getHeight();
-        Bitmap bitmap=Bitmap.createBitmap(360,height*360/width,Bitmap.Config.ARGB_8888);
+        int output=nativePixels?width:360;
+        Bitmap bitmap=Bitmap.createBitmap(output,height*output/width,Bitmap.Config.ARGB_8888);
         ArrayBlockingQueue<Integer> result=new ArrayBlockingQueue<>(1);
         try{
             t.runOnMainSync(()->{
@@ -87,6 +89,7 @@ final class Experience {
         case "uxLiquid": liquid();break;
         case "uxGradients": gradients();break;
         case "uxFrames": frames();break;
+        case "uxEdges": edgeProbe();break;
         case "uxBase": tour(500); break;
         default: throw new AssertionError("unknown experience suite");
         }
@@ -959,6 +962,75 @@ final class Experience {
         ok("frame run retained draft","input.value==='散步清单 · 不应被覆盖'&&!current().pending");
     }
 
+    // Follow the brightest sample across the top arc. Looking at only
+    // one pixel row would count the regular staircase of a circle as noise.
+    void checkArcs(int id)throws Exception{
+        Bitmap image=android.graphics.BitmapFactory.decodeFile(new File(host.getCacheDir(),"panel"+id+".png").getPath());
+        try{
+            double scale=image.getWidth()/Double.parseDouble(js("innerWidth"));
+            for(String name:new String[]{"header .circle","header .tools","#meter","#composer","nav"}){
+                org.json.JSONArray r=new org.json.JSONArray(js("(()=>{const e=$("+JSONObject.quote(name)+"),r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height,parseFloat(getComputedStyle(e).borderRadius)]})()"));
+                double radius=Math.min(r.getDouble(4),Math.min(r.getDouble(2),r.getDouble(3))/2)*scale;
+                double cy=r.getDouble(1)*scale+radius;
+                int worst=0;
+                for(int sign:new int[]{-1,1}){
+                    double cx=(r.getDouble(0)+(sign==1?r.getDouble(2):0))*scale-sign*radius;
+                    int last=-1;
+                    for(int i=0;i<radius*.8;i++){
+                        int x=(int)Math.round(cx+sign*i);
+                        int y=(int)Math.round(cy-Math.sqrt(radius*radius-i*i));
+                        int peak=0;
+                        for(int dy=-3;dy<=4;dy++){
+                            int rgb=image.getPixel(x,y+dy);
+                            peak=Math.max(peak,((rgb>>16&255)*54+(rgb>>8&255)*183+(rgb&255)*19)/256);
+                        }
+                        if(last>=0)worst=Math.max(worst,Math.abs(peak-last));
+                        last=peak;
+                    }
+                }
+                t.log.append("\narc "+id+" "+name+" "+worst);
+                if(worst>16)throw new AssertionError("rim discontinuity "+name+" "+worst);
+            }
+        }finally{image.recycle();}
+    }
+    void edgeProbe()throws Exception{
+        js("qa280.drafts();state.skin='glass';state.mode='dark';state.reduceGlass=state.reduceMotion=false;theme();go(null);input.value='';sizeInput();if(!deckOpen)toggleDeck()");
+        waitMs(530);
+        screen(640,true);checkArcs(640);
+        js("state.mode='light';theme()");screen(641,true);checkArcs(641);
+        js("state.mode='dark';theme();qa280.history(50);sc.scrollTop=1200");
+        waitMs(500);
+        js("window.band303=document.createElement('div');band303.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(65deg,#f8a63d 0 32px,#3157da 32px 64px,#39ba9b 64px 96px)';$('#app').append(band303);"+
+           "window.testStyle303=document.createElement('style');testStyle303.textContent='#composer.catchLight{background-image:var(--glass)!important}';document.head.append(testStyle303);"+
+           "window.act303=(kind,p)=>{const el=$('#composer'),r=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent(kind,{bubbles:true,pointerId:314,isPrimary:true,clientX:r.left+p*r.width,clientY:r.top+.5*r.height}))};"+
+           "window.field303=$('#liquid-lens-motion feImage')");
+        screen(642,true);
+        js("act303('pointerdown',.06)");
+        ok("live glass","getComputedStyle($('#composer'),'::after').filter.includes('liquid-lens-motion')&&!$('nav').classList.contains('liquidMotion')");
+        screen(643,true);
+        t.log.append("\nleft "+js("[field303.getAttribute('x'),field303.getAttribute('width'),$('#liquid-lens-motion feDisplacementMap').getAttribute('scale'),$('#composer').getBoundingClientRect().toJSON()]"));
+        js("window.left303=parseFloat(field303.getAttribute('x'));act303('pointermove',.94)");
+        ok("optical center follows press","parseFloat(field303.getAttribute('x'))>left303+15");
+        screen(644,true);
+        t.log.append("\nright "+js("[field303.getAttribute('x'),field303.getAttribute('width'),$('#liquid-lens-motion feDisplacementMap').getAttribute('scale')]"));
+        js("band303.style.backgroundPosition='32px 0'");
+        screen(645,true);
+        js("act303('pointercancel',.94);band303.style.backgroundPosition='0 0'");
+        ok("restored original filter","!$('.liquidMotion')&&getComputedStyle($('#composer'),'::after').filter.includes('liquid-lens')");
+        screen(646,true);
+        js("band303.remove();testStyle303.remove();state.reduceMotion=true;updateAppearance();act303('pointerdown',.5)");
+        waitMs(220);
+        ok("reduced motion","!$('.liquidMotion')&&!$('.catchLight')");
+        js("act303('pointerup',.5);state.reduceMotion=false;state.reduceGlass=true;updateAppearance();act303('pointerdown',.5)");
+        waitMs(220);
+        ok("reduced transparency","!$('.liquidMotion')&&getComputedStyle($('#composer'),'::after').display==='none'");
+        js("act303('pointerup',.5);state.reduceGlass=false;updateAppearance();"+
+           "window.steps303=new Set();window.mo303=new MutationObserver(()=>{const s=$('#composer').style.getPropertyValue('--scrollLens');if(s)steps303.add(s)});mo303.observe($('#composer'),{attributes:true,attributeFilter:['style']})");
+        t.swipe(1050,480);t.swipe(480,1050);
+        ok("scroll lens in both directions","[...steps303].some(s=>/scroll--[1-9]/.test(s))&&[...steps303].some(s=>/scroll-[1-9]/.test(s))");
+        ok("scroll returns to rest","!$('.liquidMotion')&&!$('#composer').style.getPropertyValue('--scrollLens')");
+        js("mo303.disconnect()");
+    }
     void tour(int start)throws Exception{
         js("go(null)");waitMs(500);screen(start);
         js("go(42)");screen(start+1);

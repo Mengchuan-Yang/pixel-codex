@@ -40,12 +40,13 @@ function navBar(){
  const selected=state.hub?2:state.browse?1:0;
  const nav=$('nav');
  // A tab switch should not detach the focused button or rebuild its SVG.
- if(nav.children?.length===items.length&&nav.children[1].dataset.a===items[1][0]){
-  for(const [i,button] of [...nav.children].entries()){
+ const buttons=nav.querySelectorAll?.('button');
+ if(buttons?.length===items.length&&buttons[1].dataset.a===items[1][0]){
+  for(const [i,button] of buttons.entries()){
    const value=selected===i?'page':'false';
    if(button.getAttribute('aria-current')!==value)button.setAttribute('aria-current',value);
   }
- }else nav.innerHTML=items.map(([a,label,glyph],i)=>'<button data-a="'+a+'" aria-label="'+label+'" aria-current="'+(selected===i?'page':'false')+'">'+glyph+'<span class="navTitle">'+esc(label)+'</span></button>').join('');
+ }else nav.innerHTML=items.map(([a,label,glyph],i)=>'<button data-a="'+a+'" aria-label="'+label+'" aria-current="'+(selected===i?'page':'false')+'">'+glyph+'<span class="navTitle">'+esc(label)+'</span></button>').join('')+'<i class="navIndicator" aria-hidden="true"></i>';
  nav.style.setProperty('--tab',String(selected));
 }
 function toolGrid(keepPosition=false){
@@ -120,7 +121,7 @@ function preferences(){
    ['recall','pin','记忆库'],['nativeMemory','pin','Codex 记忆设置'],
    ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权']])+
   menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],['maintenance','down','更新与备份'],
-   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.0.2']])+'</section>');
+   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.0.3']])+'</section>');
 }
 function focusReading(on){
  if(on&&(!current()?.messages.length||editingDocument()))return;
