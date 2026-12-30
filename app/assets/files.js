@@ -39,7 +39,9 @@ function fileActions(k,i,id){
  if(k==='out'){openLocal(proj().outputs[i].path);return true}
  if(k==='imageOut'||k==='chromeOut'||k==='pdfOut'||k==='openOut'||k==='shareOut'||k==='playOut'){
   const f=proj().outputs[i];if(!f)return true;
-  PixelDevice.output(proj().cwd,f.path,k);toast('正在准备只读副本');return true;
+  PixelDevice.output(proj().cwd,sheet.dataset.outputPath||f.path,k);
+  if(k!=='playOut')toast('正在准备只读副本');
+  return true;
  }
  if(!['upFile','dropFile','peek'].includes(k))return false;
  if(current()?.pending&&k!=='peek'){toast('提交完成后再编辑附件');return true}
@@ -79,7 +81,7 @@ function messagePaths(m){
   if(localRef(path))paths.add(path);
  };
  const plain=value=>{
-  for(const hit of value.matchAll(/(?:^|[\s：:（(“"'【])((?:file:\/\/|sandbox:)?(?:\/(?!\/)|~\/|\.\/)[^<>\n\x60"'，。；：！？、”】]*?\.[a-zA-Z0-9]{1,12})(?=[\s,;)\]，。；！？”】、）"']|\.(?=\s|$)|$)/gm))
+  for(const hit of value.matchAll(/(?:^|[\s，,、；;：:（(“"'【])((?:file:\/\/|sandbox:)?(?:\/(?!\/)|~\/|\.\/|Downloads?\/)[^<>\n\x60"'，。；：！？、”】]*?\.[a-zA-Z0-9]{1,12})(?=[\s,;)\]，。；！？”】、）"']|\.(?=\s|$)|$)/gm))
    add(hit[1]);
  };
  // Walk Markdown in reading order. Fenced examples, link labels and remote URLs
@@ -115,9 +117,9 @@ function rememberOutputs(p,c){
  if(dirty)save();
 }
 function filePaths(p,path){
- let full=path;
+ let full=path.replace(/^\/?Downloads?\//,'/storage/emulated/0/Download/');
  const base=p.cwd.replace(/\/+$/,'');
- if(!/^(\/|~\/)/.test(path))full=base+'/'+path.replace(/^\.\//,'');
+ if(!/^(\/|~\/)/.test(full))full=base+'/'+full.replace(/^\.\//,'');
  full=full.replace(/^~\//,(service?.home||'/data/data/com.termux/files/home')+'/');
  const folder=full.slice(0,full.lastIndexOf('/'))||'/';
  const line=(label,value)=>'<div><button data-path="'+esc(value)+'">复制'+label+'</button><span>'+esc(value)+'</span></div>';
@@ -224,7 +226,7 @@ async function chatFile(button,path){
  const before=turn.querySelector('.filePeek');
  if(before){
   const same=before.dataset.sourcePath===path;
-  before.remove();if(same)return;
+  before.remove();if(same&&!playerType.test(path))return;
  }
  const box=document.createElement('section');
  box.className='filePeek';box.dataset.sourcePath=path;
@@ -241,18 +243,19 @@ async function chatFile(button,path){
   if(!EXT_LOCAL.test(path)){
    host.textContent='此格式暂不支持预览';box.querySelector('details').open=true;box.scrollIntoView({block:'center'});return;
   }
-  if(playerType.test(path)||/\.pdf$/i.test(path)){
-   const row=await rpc('output',{cwd:p.cwd,path});
-   if(!alive())return;
-   if(!row.size)throw {error:'文件为空'};
-   host.textContent='已请求打开 · 如无法解码，请查看路径或更多选项';
-   PixelDevice.output(p.cwd,path,playerType.test(path)?'playOut':'pdfOut');
-   toast('正在准备只读预览');return;
-  }
   const row=await rpc('output',{cwd:p.cwd,path});
   if(!alive())return;
+  const paths=box.querySelector('.localPaths'),expanded=paths.open;
+  paths.outerHTML=filePaths(p,row.path);
+  box.querySelector('.localPaths').open=expanded;
+  if(playerType.test(path)||/\.pdf$/i.test(path)){
+   if(!row.size)throw {error:'文件为空'};
+   host.textContent=playerType.test(path)?'点「播放」可再次打开，其他播放器请选「更多选项」':'已请求只读预览';
+   PixelDevice.output(p.cwd,row.path,playerType.test(path)?'playOut':'pdfOut');
+   return;
+  }
   if(pictureType.test(row.name)&&!inlineImage(row)&&!/\.svg$/i.test(row.name)){
-   PixelDevice.output(p.cwd,path,'imageOut');
+   PixelDevice.output(p.cwd,row.path,'imageOut');
    host.textContent='已请求查看图片 · 无法解码时可查看路径或更多选项';
   }else if(pictureType.test(row.name)&&inlineImage(row))await previewResult(p,row,host,[...turn.querySelectorAll('.chatFile')].map(b=>b.dataset.preview).filter(path=>pictureType.test(path)),path);
   else if(textFile(row.name))await showText(p,row,host,alive);
@@ -301,6 +304,7 @@ async function openLocal(path){
     (playable?btn('playOut:'+i,'wave','在应用内播放'):'')+'<p>'+Math.ceil(row.size/1024)+' KiB · 通过系统选择应用</p>'+
     btn('openOut:'+i,'file','打开只读副本')+btn('shareOut:'+i,'up','分享副本…')+
     btn('results','back','成果中心'));
+  sheet.dataset.outputPath=row.path;
   if($('#docText'))$('#docText').onclick=async e=>{
    const link=e.currentTarget;
    try{const doc=await rpc('document',{cwd:p.cwd,path});

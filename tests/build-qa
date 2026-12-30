@@ -10,7 +10,9 @@ sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g;s/android:label="Pix
 for f in app/*.java; do
   sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g' "$f" > "$t/$(basename "$f")"
 done
-sed -i 's/private static void play/static android.widget.VideoView qaVideo; static void play/;s/VideoView video=new/VideoView video=qaVideo=new/' "$t/Outputs.java"
+sed -i '/class VideoPipe extends/a\    static int activeForTest(){return streams.size();}' "$t/VideoPipe.java"
+sed -i 's/private static void play/static volatile android.widget.MediaController controls274;static volatile boolean rendered274,seek274;static volatile android.widget.VideoView qaVideo; static void play/;s/VideoView video=new/VideoView video=qaVideo=new/' "$t/Outputs.java"
+sed -i '/video.setVideoURI(uri)/i\        controls274=controls;seek274=rendered274=false;video.setOnPreparedListener(mp->{mp.setVolume(0f,0f);mp.setOnSeekCompleteListener(p->seek274=true);});video.setOnInfoListener((mp,what,extra)->{if(what==3)rendered274=true;return false;});' "$t/Outputs.java"
 sed -i 's|</application>|<activity android:name=".SplitPeer" android:taskAffinity="local.pixelagent.splitpeer" android:resizeableActivity="true" android:exported="false"/></application>|' "$t/AndroidManifest.xml"
 sed -i 's/final class Viewer {/final class Viewer { static volatile WebView inspect;/;s/return w;/inspect=w;return w;/' "$t/Viewer.java"
 sed 's|pixelagent/codex/|pixelagent/codexqa200/|' app/build.sh > "$t/build.sh"

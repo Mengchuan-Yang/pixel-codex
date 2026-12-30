@@ -39,6 +39,11 @@ public class Outputs extends ContentProvider {
                 !u.toString().equals(getContext().getSharedPreferences("camera",0).getString("pending","")))throw new FileNotFoundException();
             return ParcelFileDescriptor.open(file(u),ParcelFileDescriptor.parseMode(mode));
         }
+        String stream=u.getQueryParameter("stream");
+        if(stream!=null){
+            try{return VideoPipe.descriptor(getContext(),stream);}
+            catch(IOException e){throw new FileNotFoundException("Video closed");}
+        }
         return ParcelFileDescriptor.open(file(u),ParcelFileDescriptor.MODE_READ_ONLY);
     }
     public Uri insert(Uri u,ContentValues v){throw new UnsupportedOperationException();}
@@ -100,6 +105,9 @@ public class Outputs extends ContentProvider {
     }
     private static void play(MainActivity a,Uri uri,String name){
         if(name.matches("(?i).*\\.(wav|m4a|mp3|ogg|opus|aac|flac)$")){audio(a,uri,name);return;}
+        playVideo(a,uri,name,()->{});
+    }
+    static void playVideo(MainActivity a,Uri uri,String name,Runnable release){
         android.widget.VideoView video=new android.widget.VideoView(a);
         android.widget.MediaController controls=new android.widget.MediaController(a);
         video.setMediaController(controls);
@@ -107,7 +115,7 @@ public class Outputs extends ContentProvider {
         frame.addView(video,new android.widget.FrameLayout.LayoutParams(-1,-1,android.view.Gravity.CENTER));
         AppSheet dialog=new AppSheet(a,name,frame,80);
         dialog.action("关闭",false,dialog::dismiss);
-        dialog.onClose=video::stopPlayback;
+        dialog.onClose=()->{release.run();video.stopPlayback();};
         video.setOnErrorListener((player,what,extra)->{
             dialog.dismiss();a.js("toast('系统解码失败，请选择其他应用打开')");return true;
         });
@@ -115,6 +123,9 @@ public class Outputs extends ContentProvider {
         video.setVideoURI(uri);video.start();
     }
     static void open(MainActivity a,Link link,String cwd,String path,String action){
+        if("playOut".equals(action)&&path.matches("(?i).*\\.(mp4|webm|m4v|mov)$")){
+            VideoPipe.open(a,link,cwd,path);return;
+        }
         boolean share="shareOut".equals(action);
         new Thread(()->{
             File file=null;

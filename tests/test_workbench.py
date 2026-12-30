@@ -57,6 +57,51 @@ class Workbench(base.unittest.IsolatedAsyncioTestCase):
             with self.assertRaises((base.Error,OSError)):
                 output(self.cwd,name,0)
 
+    def test_download_abbreviations_and_precedence(self):
+        from unittest.mock import patch
+        import files,tempfile
+        with tempfile.TemporaryDirectory() as tmp,patch.object(files,'SHARED',Path(tmp)):
+            folder=Path(tmp)/'Download'
+            folder.mkdir()
+            file=folder/'a.mp4'
+            file.write_bytes(b'012345')
+            for prefix in ['Download/','Downloads/','/Download/','/sdcard/Download/']:
+                self.assertEqual(output(self.cwd,prefix+'a.mp4')['path'],str(file))
+            with self.assertRaises(FileNotFoundError):
+                output(self.cwd,'./Download/a.mp4')
+            with self.assertRaises(base.Error):
+                output(self.cwd,'Download/../a.mp4')
+            project=Path(self.cwd)/'Download'
+            project.mkdir()
+            (project/'a.mp4').write_bytes(b'project')
+            self.assertEqual(output(self.cwd,'Download/a.mp4')['path'],str(project/'a.mp4'))
+            self.assertEqual(output(self.cwd,'/sdcard/Download/a.mp4')['size'],6)
+            with self.assertRaises(base.Error):
+                output(self.cwd,'/sdcard/Download/a.txt',video=True)
+
+    async def test_video_ranges(self):
+        import asyncio,server,struct
+        from unittest.mock import patch
+        class Out:
+            data=b''
+            def write(self,chunk):
+                self.data+=chunk
+            async def drain(self):
+                pass
+        f=Path(self.cwd)/'中文.mp4'
+        f.write_bytes(b'abcdef')
+        req=dict(output(self.cwd,f.name),cwd=self.cwd)
+        reader=asyncio.StreamReader()
+        for pos,n in [(4,2),(0,3),(5,4)]:
+            reader.feed_data(struct.pack('>QI',pos,n))
+        reader.feed_eof()
+        out=Out()
+        with patch.object(server,'project',return_value=self.cwd):
+            await server.send_video(reader,out,req)
+            self.assertEqual(out.data,struct.pack('>Q',6)+b'efabc')
+            with self.assertRaises(base.Error):
+                await server.send_video(reader,out,dict(req,stamp='changed'))
+
     def test_download_scope(self):
         from files import download_path, SHARED
         for path in ('/sdcard/Download','/mnt/sdcard/Download','/storage/self/primary/Download',

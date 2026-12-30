@@ -116,10 +116,24 @@ def shared_output(path,offset,document):
                 _snapshot=None
 
 
-def output(cwd, name, offset=None, document=False):
+def output(cwd, name, offset=None, document=False, *, video=False):
+    # Prefer a real project-relative file. "./Download/" explicitly means project.
+    if name.startswith(('Download/', 'Downloads/')):
+        try:
+            return _output(cwd,name,offset,document,video)
+        except FileNotFoundError:
+            name=str(SHARED/'Download'/name.split('/',1)[1].lstrip('/'))
+    elif name.startswith(('/Download/', '/Downloads/')):
+        name=str(SHARED/'Download'/name.split('/',2)[2].lstrip('/'))
+    return _output(cwd,name,offset,document,video)
+
+
+def _output(cwd,name,offset,document,video):
     f = Path(name).expanduser()
     if not f.is_absolute():
         f = Path(cwd)/f
+    if video and f.suffix.lower() not in {'.mp4','.mov','.m4v','.webm'}:
+        raise Error('不支持此视频格式')
     if f.suffix.lower()[1:] not in EXT:
         raise Error('此类型暂不提供预览')
     # Termux's personal Downloads folder can be used without elevated access.
@@ -136,14 +150,23 @@ def output(cwd, name, offset=None, document=False):
     if not parts or any(p.startswith('.') for p in parts):
         raise Error('不允许隐藏文件或上级目录')
     try:
-        return local_output(base,parts,f,offset,document)
+        return local_output(base,parts,f,offset,document,video)
     except PermissionError:
         if not shared:
             raise
+        if video:
+            # A dedicated, unlinked copy belongs to this playback only.
+            handle=tempfile.TemporaryFile()
+            try:
+                size,stamp=_shared_read(shared,handle)
+                return handle,size,stamp
+            except BaseException:
+                handle.close()
+                raise
         return shared_output(shared,offset,document)
 
 
-def local_output(base,parts,f,offset,document):
+def local_output(base,parts,f,offset,document,video=False):
     fd=os.open(base,os.O_RDONLY|os.O_DIRECTORY)
     try:
         for i,p in enumerate(parts):
@@ -154,6 +177,8 @@ def local_output(base,parts,f,offset,document):
         s=os.fstat(fd)
         if not stat.S_ISREG(s.st_mode):
             raise Error('不是普通文件')
+        if video:
+            return os.fdopen(os.dup(fd),'rb'),s.st_size,str(s.st_mtime_ns)
         if document:
             return office_text(fd)
         row=dict(name=f.name,path=str(f),size=s.st_size,stamp=str(s.st_mtime_ns))

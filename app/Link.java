@@ -46,29 +46,37 @@ final class Link {
         factory = tls.getSocketFactory();
     }
 
-    String exchange(String payload) throws Exception {
+    SSLSocket connect(String payload) throws Exception {
         initialize();
-        try (Socket tcp = new Socket()) {
+        Socket tcp=new Socket();
+        try {
             tcp.connect(new InetSocketAddress("127.0.0.1", 38561), 2400);
             tcp.setSoTimeout(50000);
-            try (SSLSocket s = (SSLSocket)factory.createSocket(tcp,"127.0.0.1",38561,true)) {
-                s.setEnabledProtocols(new String[]{"TLSv1.3"});
-                SSLParameters params = s.getSSLParameters();
-                params.setEndpointIdentificationAlgorithm("HTTPS");
-                s.setSSLParameters(params);
-                s.startHandshake();
-                cert.checkValidity();
-                if (!cert.equals(s.getSession().getPeerCertificates()[0]))
-                    throw new SSLPeerUnverifiedException("Wrong certificate");
-                OutputStream out = new BufferedOutputStream(s.getOutputStream());
-                out.write(auth);
-                out.write(payload.getBytes(StandardCharsets.UTF_8));
-                out.write('\n');
-                out.flush();
-                String line = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8)).readLine();
-                if (line == null) throw new EOFException();
-                return line;
-            }
+            SSLSocket s = (SSLSocket)factory.createSocket(tcp,"127.0.0.1",38561,true);
+            s.setEnabledProtocols(new String[]{"TLSv1.3"});
+            SSLParameters params = s.getSSLParameters();
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            s.setSSLParameters(params);
+            s.startHandshake();
+            cert.checkValidity();
+            if (!cert.equals(s.getSession().getPeerCertificates()[0]))
+                throw new SSLPeerUnverifiedException("Wrong certificate");
+            OutputStream out = new BufferedOutputStream(s.getOutputStream());
+            out.write(auth);
+            out.write(payload.getBytes(StandardCharsets.UTF_8));
+            out.write('\n');
+            out.flush();
+            return s;
+        }catch(Exception e){
+            tcp.close();throw e;
+        }
+    }
+
+    String exchange(String payload) throws Exception {
+        try(SSLSocket s=connect(payload)){
+            String line=new BufferedReader(new InputStreamReader(s.getInputStream(),StandardCharsets.UTF_8)).readLine();
+            if(line==null)throw new EOFException();
+            return line;
         }
     }
 

@@ -15,9 +15,9 @@ import org.json.JSONObject;
 public class Check extends Instrumentation {
     StringBuilder log=new StringBuilder();
     WebView w;
-    String cwd,part;
+    String cwd,part,videoName;
     public void onCreate(Bundle args){
-        cwd=args.getString("cwd");part=args.getString("part","smoke");start();
+        videoName=args.getString("video");cwd=args.getString("cwd");part=args.getString("part","smoke");start();
     }
     String js(String source) throws Exception {
         ArrayBlockingQueue<String> queue=new ArrayBlockingQueue<>(1);
@@ -61,6 +61,7 @@ public class Check extends Instrumentation {
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
             else if(part.equals("native271"))native271(a);
+            else if(part.equals("downloaded274"))downloaded274(a);
             else if(part.equals("video271"))video271(a);
             else if(part.equals("pickers271"))pickers271(a);
             else if(part.equals("code272"))code272(a);
@@ -188,6 +189,68 @@ public class Check extends Instrumentation {
         check("shared text in draft","input.value.includes('模拟分享')",2500);
     }
     // Generate a short muted color clip on-device. No external media is needed.
+    android.widget.SeekBar videoTrack(android.view.View view){
+        if(view instanceof android.widget.SeekBar)return (android.widget.SeekBar)view;
+        if(view instanceof android.view.ViewGroup){
+            android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                android.widget.SeekBar found=videoTrack(group.getChildAt(i));
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+    void downloaded274(MainActivity a)throws Exception{
+        if(videoName==null||!videoName.matches("[A-Za-z0-9_.-]+\\.mp4"))throw new AssertionError("test filename");
+        String rel="Download/"+videoName,absolute="/storage/emulated/0/"+rel;
+        js("window.real274=rpc");testData271();
+        js("rpc=real274;proj().cwd="+JSONObject.quote(cwd)+";current().messages[0].a="+JSONObject.quote("保存位置：\u0060"+rel+"\u0060")+";paint(current())");
+        check("relative link and file card","$('.reply [data-local]')&&$('.chatFile')",1800);
+        long start=SystemClock.elapsedRealtime();
+        press272(".chatFile");
+        check("actual file and directory paths","$('.filePeek details button')?.dataset.path==="+JSONObject.quote(absolute)+"&&$('.filePeek details div:last-child button')?.dataset.path==='/storage/emulated/0/Download'",5200);
+        long timeout=start+51000;
+        while(SystemClock.elapsedRealtime()<timeout&&(!Outputs.rendered274||Outputs.qaVideo==null||!Outputs.qaVideo.isPlaying()))SystemClock.sleep(85);
+        android.widget.VideoView v=Outputs.qaVideo;
+        if(!Outputs.rendered274||v==null||!v.isPlaying())throw new AssertionError("no rendered frame, sheet="+sheetFocus(a)+" player="+(v!=null)+" toast="+js("$('#toast').textContent"));
+        int duration=v.getDuration(),pos=v.getCurrentPosition();
+        log.append("\nPASS first frame ms="+(SystemClock.elapsedRealtime()-start)+" duration="+duration+" size="+v.getWidth()+"x"+v.getHeight());
+        long progressEnd=SystemClock.elapsedRealtime()+2400;
+        while(v.getCurrentPosition()<=pos+300&&SystemClock.elapsedRealtime()<progressEnd)SystemClock.sleep(75);
+        if(v.getCurrentPosition()<=pos+300||a.sheet==null||!a.sheet.isShowing()||duration<2500)throw new AssertionError("progress");
+        log.append("\nPASS playing position "+pos+" -> "+v.getCurrentPosition());
+        runOnMainSync(()->Outputs.controls274.show(4000));
+        SystemClock.sleep(240);
+        android.widget.SeekBar bar=videoTrack(Outputs.controls274);
+        if(bar==null||bar.getWidth()==0)throw new AssertionError("no seek bar");
+        long t=SystemClock.uptimeMillis();
+        for(int i=0;i<=6;i++){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),i==0?0:i==6?1:2,
+                bar.getWidth()*(0.2f+0.05f*i),bar.getHeight()/2f,0);
+            e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            runOnMainSync(()->bar.dispatchTouchEvent(e));e.recycle();SystemClock.sleep(40);
+        }
+        long until=SystemClock.elapsedRealtime()+8500;
+        while(SystemClock.elapsedRealtime()<until&&(!Outputs.seek274||v.getCurrentPosition()<duration/2-1700))SystemClock.sleep(90);
+        int after=v.getCurrentPosition();
+        while(SystemClock.elapsedRealtime()<until&&v.getCurrentPosition()<after+450)SystemClock.sleep(100);
+        if(!Outputs.seek274||!v.isPlaying()||after<duration/2-1700||v.getCurrentPosition()<after+400)
+            throw new AssertionError("seek "+after+" -> "+v.getCurrentPosition()+" complete="+Outputs.seek274+" playing="+v.isPlaying());
+        log.append("\nPASS drag, seek complete and continued playback "+after+" -> "+v.getCurrentPosition());
+        runOnMainSync(()->a.sheet.dismiss());SystemClock.sleep(580);
+        if(sheetFocus(a)||VideoPipe.activeForTest()!=0)throw new AssertionError("release");
+        log.append("\nPASS closed and released video");
+        js("$('.reply [data-local]').scrollIntoView({block:'center'})");
+        SystemClock.sleep(350);tapControl(".reply [data-local]");
+        long retry=SystemClock.elapsedRealtime()+5000;
+        while(a.sheet==null&&SystemClock.elapsedRealtime()<retry)SystemClock.sleep(30);
+        if(a.sheet==null)throw new AssertionError("inline retry");
+        runOnMainSync(()->a.sheet.dismiss());
+        SystemClock.sleep(1350);
+        if(a.sheet!=null||VideoPipe.activeForTest()!=0)throw new AssertionError("cancel playback");
+        log.append("\nPASS inline link retry and cancel");
+        check("no page errors","!errors271.length",900);
+    }
     void video271(MainActivity a)throws Exception{
         testData271();
         java.io.File dir=Outputs.directory(a);dir.mkdirs();
@@ -273,7 +336,7 @@ public class Check extends Instrumentation {
         js("rpc=real272;proj().cwd="+JSONObject.quote(cwd)+";current().messages[0].a='已保存至 /sdcard/Download/Pixel-Codex-2.7.1-UI.html';paint(current())");
         press272(".chatFile");
         check("shared storage multi chunk HTML","$('.fileBody [data-web=run]')&&$('.fileBody pre').textContent.length>390000&&!livePreview",16000);
-        check("shared folder paths","$('.filePeek details div:last-child button').dataset.path==='/sdcard/Download'",1200);
+        check("resolved shared file and directory","$('.filePeek details div:last-child button').dataset.path==='/storage/emulated/0/Download'&&$('.filePeek details button').dataset.path==='/storage/emulated/0/Download/Pixel-Codex-2.7.1-UI.html'",1200);
         js("current().messages[0].a='/sdcard/Download/Pixel-Codex-2.7.2-UI.html';paint(current())");
         press272(".chatFile");
         check("new HTML file","$('.fileBody [data-web=run]')&&$('.fileBody pre').textContent.includes('聊天预览 · 真机实测')",10000);

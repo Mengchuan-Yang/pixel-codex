@@ -160,6 +160,9 @@ console.log('PASS ordered local outputs, path aliases, escaped names, code and r
 for(const path of ['/sdcard/Download/Pixel-Codex-2.7.1-UI.html','/sdcard/Download/trial.v3.tar.gz','/sdcard/文件.夹/音乐.2026.12.mp4']){
  for(const tail of ['。','.',', next',''])assert.deepEqual(extracted('已保存至 '+path+tail),[path]);
 }
+assert.deepEqual(extracted('下载完成：Download/clip.1080p.mp4，Download/第二 部.mp4'),['Download/clip.1080p.mp4','Download/第二 部.mp4']);
+assert.match(run("filePaths({cwd:'/project'},'Download/test.mp4')"),/data-path="\/storage\/emulated\/0\/Download\/test.mp4"/);
+assert.match(run("filePaths({cwd:'/project'},'./Download/test.mp4')"),/data-path="\/project\/Download\/test.mp4"/);
 const sourceCode='pattern = /\\(test\\)/';
 assert.ok(run('markdown('+JSON.stringify('~~~text\n'+sourceCode+'\n~~~')+')').includes(sourceCode));
 assert.ok(run('markdown('+JSON.stringify('公式 \\(a+b\\)')+')').includes('\\(a+b\\)'));

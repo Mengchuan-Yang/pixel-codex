@@ -9,10 +9,35 @@ from pathlib import Path
 import signal
 import ssl
 from rpc import Error
-from workspace import Workspace
+from workspace import Workspace, project
+from files import output
+import struct
 
 ROOT = Path.home() / '.local/share/pixel-codex'
 PORT = 38561
+
+
+async def send_video(reader,writer,query):
+    """One authorized file per TLS connection. The player requests bounded ranges."""
+    handle,size,stamp=await asyncio.to_thread(output,project(query['cwd']),query['path'],video=True)
+    with handle:
+        if not size or stamp!=query['stamp']:
+            raise Error('视频为空或已改变，请重新打开')
+        writer.write(struct.pack('>Q',size))
+        try:
+            await asyncio.wait_for(writer.drain(),10)
+            while True:
+                request=await asyncio.wait_for(reader.readexactly(12),1800)
+                pos,length=struct.unpack('>QI',request)
+                if not 0<length<=1048576 or pos+length>size:
+                    return
+                data=await asyncio.to_thread(os.pread,handle.fileno(),length,pos)
+                if len(data)!=length:
+                    return
+                writer.write(data)
+                await asyncio.wait_for(writer.drain(),20)
+        except (asyncio.IncompleteReadError,TimeoutError,OSError):
+            return
 
 
 async def handle(reader, writer, key, workspace):
@@ -24,6 +49,9 @@ async def handle(reader, writer, key, workspace):
         raw = await asyncio.wait_for(reader.readline(), 12)
         try:
             query = json.loads(raw)
+            if isinstance(query,dict) and query.get('op')=='video':
+                await send_video(reader,writer,query)
+                return
             value = await workspace.request(query)
             result = dict(ok=True, data=value)
         except Error as exc:
