@@ -512,10 +512,23 @@ final class Experience {
         ok("narrow project header","$('#catalog .bar').scrollWidth<=$('#catalog .bar').clientWidth+1");
         tap("#catalog [data-a=recentChats]");
         ok("narrow recent list","sheet.scrollWidth<=sheet.clientWidth+1&&$('#recentList .indexRow').offsetHeight>=48");
+        js("window.sheetHit330=()=>{const r=sheet.getBoundingClientRect();let covered=0;"+
+           "for(const node of document.querySelectorAll('#app footer button,#input,#app header button')){const b=node.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;"+
+           "if(!b.width||!b.height||x<r.left+16||x>r.right-16||y<r.top+18||y>r.bottom-18)continue;"+
+           "if(!sheet.contains(document.elementFromPoint(x,y)))return -1;covered++}return covered}");
+        ok("projects overlay owns hit targets","sheetHit330()>0");
+        t.log.append("\nblocked project controls "+js("sheetHit330()"));
         screen(861);
         js("closePanel()");
         tap("nav [data-a=home]");
         ok("tap home unchanged","!current()&&!state.hub&&!state.browse&&!body.classList.contains('modal')");
+        js("recentChats()");
+        ok("home overlay owns hit targets","sheetHit330()>0");
+        js("closePanel();showHub();settings()");
+        ok("tool overlay owns hit targets","body.classList.contains('hub')&&sheetHit330()>0");
+        screen(862);
+        js("closePanel();state.pid=state.projects.indexOf(qa280.p);go(42);recentChats()");
+        ok("chat overlay owns hit targets","current()===qa280.c&&sheetHit330()>0");
     }
     void drafts()throws Exception{
         js("qa280.drafts()");
