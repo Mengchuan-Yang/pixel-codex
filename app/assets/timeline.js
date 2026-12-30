@@ -1,0 +1,106 @@
+'use strict';
+// Keep only the mounted conversation. A refresh can change older rows, so
+// compare their presentation even if the currently streaming ID is unchanged.
+let mountedTurns=null;
+function turnSnapshot(c,m){
+ return {id:m.id,q:m.q,a:m.a,meta:JSON.stringify([
+  m.status,m.error,m.steps,m.runtime,!!c.stars?.includes(m.id),
+  m.status==='inProgress'&&!!c.running,c.submitted?.turn===m.id?c.submitted:null
+ ])};
+}
+function reusablePage(c){
+ return c?.messages.length&&!c.approval&&!c.sending&&!c.readError;
+}
+function indexTranscript(c){
+ mountedTurns=null;
+ if(!reusablePage(c)||!flow.querySelectorAll)return;
+ const nodes=[...flow.querySelectorAll(':scope > .turn')];
+ if(nodes.length!==c.messages.length||flow.childElementCount!==nodes.length+(c.older?1:0))return;
+ mountedTurns={chat:c,nodes,rows:c.messages.map(m=>turnSnapshot(c,m)),older:!!c.older};
+}
+function indexActions(turn,index){
+ if(turn.dataset.index===String(index))return;
+ turn.dataset.index=index;
+ for(const el of turn.querySelectorAll('[data-a]')){
+  const action=el.dataset.a.split(':')[0];
+  if(['copyReply','quoteReply','message','retryText'].includes(action))el.dataset.a=action+':'+index;
+ }
+}
+function patchTranscript(c){
+ const old=mountedTurns;
+ if(!old||old.chat!==c||!reusablePage(c)||old.nodes[0].parentNode!==flow)return false;
+ const start=c.messages.findIndex(m=>m.id===old.rows[0].id),end=start+old.rows.length;
+ if(start<0||end>c.messages.length)return false;
+ const changed=[],rows=[],nodes=[];
+ for(let i=0;i<c.messages.length;i++){
+  const m=c.messages[i],next=turnSnapshot(c,m);
+  rows.push(next);
+  if(i<start||i>=end)continue;
+  const prev=old.rows[i-start],node=old.nodes[i-start];
+  if(m.id!==prev.id||node.parentNode!==flow)return false;
+  if(next.q!==prev.q||next.a!==prev.a||next.meta!==prev.meta)changed.push(i);
+  nodes[i]=node;
+ }
+ // For wholesale replacements fall back to the single-pass renderer.
+ if(changed.length>15&&changed.length>old.nodes.length/2)return false;
+ if(start){
+  for(let i=start;i<end;i++)indexActions(nodes[i],i);
+ }
+ function insert(from,to,before){
+  if(from===to)return;
+  const fragment=document.createDocumentFragment();
+  for(let i=from;i<to;i++){
+   const node=turnElement(c,i);
+   nodes[i]=node;fragment.append(node);
+  }
+  flow.insertBefore(fragment,before);
+ }
+ insert(0,start,old.nodes[0]);insert(end,c.messages.length,null);
+ if(old.older&&!c.older)flow.firstElementChild.remove();
+ if(!old.older&&c.older)flow.insertAdjacentHTML('afterbegin',historyButton());
+ for(const i of changed){
+  const reading=captureReading(nodes[i]);
+  const replacement=turnElement(c,i);
+  nodes[i].replaceWith(replacement);nodes[i]=replacement;
+  restoreReading(replacement,reading);
+ }
+ mountedTurns={chat:c,rows,nodes,older:!!c.older};
+ return true;
+}
+function turnElement(c,index){
+ const template=document.createElement('template');
+ template.innerHTML=turnMarkup(c,c.messages[index],index);
+ const node=template.content.firstElementChild;
+ typeset(node);
+ return node;
+}
+
+// Keep at most one recently visited text timeline for a quick round trip.
+// Active tasks, preview surfaces, very large pages and hidden apps opt out.
+let recentTimeline=null,expireTimeline=0;
+function forgetTimeline(){
+ clearTimeout(expireTimeline);recentTimeline=null;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetTimeline()});
+function exchangeTimeline(c){
+ const previous=mountedTurns;
+ const hit=c&&recentTimeline?.index.chat===c?recentTimeline:null;
+ if(hit)forgetTimeline();
+ if(document.hidden||!flow.replaceWith)return false;
+ const park=previous&&previous.chat!==c&&!previous.chat.running&&reusablePage(previous.chat)&&
+  previous.nodes.length>=25&&previous.nodes.length<=600&&
+  !flow.querySelector('.filePeek,.album,.webRunning,img,iframe')&&
+  flow.textContent.length<=350000&&flow.querySelectorAll('*').length<=12000;
+ if(!hit&&!park)return false;
+ const next=hit?.root||document.createElement('div');
+ if(park){
+  forgetTimeline();
+  recentTimeline={index:previous,root:flow};
+  expireTimeline=setTimeout(forgetTimeline,45000);
+ }
+ flow.replaceWith(next);flow=next;flow.id='flow';
+ mountedTurns=hit?.index||null;
+ if(!hit)return false;
+ flow.querySelector('.located')?.classList.remove('located');
+ return patchTranscript(c);
+}

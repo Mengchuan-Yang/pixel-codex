@@ -11,6 +11,7 @@ import static android.view.ViewGroup.LayoutParams.*;
 /** Native content uses the same palette, spacing and sheet shape as the chat. */
 final class AppSheet extends Dialog {
     private final MainActivity host;
+    final SheetLens lens;
     private final LinearLayout panel, actions;
     private final TextView heading, message;
     private final View handle, content;
@@ -20,12 +21,13 @@ final class AppSheet extends Dialog {
     Runnable onTheme, onClose;
     private int dp(int value){return Math.round(value*host.getResources().getDisplayMetrics().density);}
     private int width,height,bottom;
+    boolean owns(View view){return content==view;}
     void refit(){resize();}
 
 
     AppSheet(MainActivity a,String title,View viewer,int percent){
         super(a,android.R.style.Theme_Translucent_NoTitleBar);
-        host=a;heightPercent=percent;
+        host=a;heightPercent=percent;lens=new SheetLens(a);
         Window win=getWindow();
         win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         win.setDimAmount(.53f);win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -71,7 +73,11 @@ final class AppSheet extends Dialog {
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             width=r-l;height=b-t;resize();
         });
+        panel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(host.liquid&&!(content instanceof VideoPlayer)&&host.sheet==this)material();
+        });
         setOnDismissListener(d->{
+            if(a.sheet==this)lens.clear();
             if(a.sheet==this)a.sheet=null;
             if(onClose!=null)onClose.run();
         });
@@ -109,12 +115,25 @@ final class AppSheet extends Dialog {
     private GradientDrawable fill(int color,int radius){
         GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));return bg;
     }
+    private void material(){
+        if(content instanceof VideoPlayer)return;
+        boolean glass=lens.refit(panel);
+        getWindow().setDimAmount(glass?.18f:.53f);
+        int p=host.colors[0]&0xffffff;
+        GradientDrawable bg=glass?new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            host.darkMode?new int[]{0x94374455,0x9c000000|p,0x91313545}:
+                new int[]{0xcaffffff,0xac000000|p,0xc5eef2fa}):fill(host.colors[0],0);
+        if(glass)bg.setStroke(Math.max(1,dp(1)),host.darkMode?0x55ffffff:0xbcffffff);
+        float r=dp(glass?32:28);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
+        panel.setBackground(bg);
+    }
     void refresh(){
         int[] c=host.colors;
         boolean video=content instanceof VideoPlayer;
         GradientDrawable bg=fill(video?Color.BLACK:c[0],0);
         float r=video?0:dp(28);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
         panel.setBackground(bg);handle.setBackground(fill((c[2]&0xffffff)|0x26000000,4));
+        if(!video)material();
         heading.setTextColor(c[2]);message.setTextColor(c[3]);
         for(int i=0;i<actions.getChildCount();i++){
             Button b=(Button)actions.getChildAt(i);

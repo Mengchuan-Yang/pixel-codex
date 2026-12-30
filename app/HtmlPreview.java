@@ -19,7 +19,7 @@ final class HtmlPreview {
 
     HtmlPreview(MainActivity host,FrameLayout frame){this.host=host;this.frame=frame;}
     private boolean live(){
-        return !host.isDestroyed()&&!host.isFinishing()&&
+        return host.hasPage()&&
             "file:///android_asset/index.html".equals(host.page.getUrl());
     }
     private void status(int id,String state){

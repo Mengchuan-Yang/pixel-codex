@@ -12,15 +12,26 @@ import org.json.JSONObject;
 
 /** Separate, offline view. No native interfaces are exposed to documents. */
 final class Viewer {
+    private static class DocumentClient extends WebViewClient {
+        private final MainActivity host;
+        DocumentClient(MainActivity host){this.host=host;}
+        @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+        @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail error){
+            AppSheet sheet=host.sheet;
+            if(sheet!=null&&sheet.owns(w)){
+                sheet.dismiss();
+                host.js("toast('预览页面已关闭，可重新打开文件')");
+            }
+            return true;
+        }
+    }
     static WebView surface(MainActivity a){
         WebView w=new WebView(a);
         w.setBackgroundColor(Color.TRANSPARENT);
         WebSettings s=w.getSettings();
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);
         s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);
-        w.setWebViewClient(new WebViewClient(){
-            public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
-        });
+        w.setWebViewClient(new DocumentClient(a));
         return w;
     }
     static void diagram(MainActivity a,String source){
@@ -36,8 +47,7 @@ final class Viewer {
                 colors[0]&0xffffff,colors[1]&0xffffff,colors[2]&0xffffff,colors[3]&0xffffff,colors[4]&0xffffff);
             w.evaluateJavascript("draw("+JSONObject.quote(source)+","+a.darkMode+","+palette+")",null);
         };
-        w.setWebViewClient(new WebViewClient(){
-            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+        w.setWebViewClient(new DocumentClient(a){
             public void onPageFinished(WebView view,String url){
                 if(d.isShowing()&&url.equals("file:///android_asset/diagram.html")){
                     d.onTheme=render;render.run();

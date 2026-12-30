@@ -71,7 +71,24 @@
  };
  qa280.newState=cwd=>{
   save=qa280Save;
-  state={projects:[{name:'QA',cwd,chats:[]},{name:'QA B',cwd,chats:[]}],pid:0,skin:'glass',mode:'dark',tid:null,haptic:false};
+  state={projects:[{name:'QA',cwd,chats:[],hideLocalTopics:true},{name:'QA B',cwd,chats:[]}],pid:0,skin:'glass',mode:'dark',tid:null,haptic:false};
   theme();go(create().id);input.value='出发前\\n核对清单🍁';input.oninput();
+ };
+
+ qa280.search=mode=>{
+  qa280.findCount=0;
+  rpc=async(op,d)=>{
+   if(op==='list')return {chats:[{remote:c.remote,title:c.title}]};
+   if(op==='find'){
+    qa280.findCount++;
+    const results=Array.from({length:120},(_,i)=>({turn:'r'+i,snippet:'旅行清单 '+i+' · 记录街角的树影'}));
+    if(!mode)return {hits:[...results,results[0]]};
+    if(!d.cursor)return {cursor:'rest',hits:results.slice(0,3)};
+    await new Promise(r=>setTimeout(r,mode==='slow'?1800:900));
+    if(mode==='lateError')throw Error('测试已失效的查询');
+    return {hits:results.slice(3)};
+   }
+   throw Error('unexpected');
+  };
  };
 })();

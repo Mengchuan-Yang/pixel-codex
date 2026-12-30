@@ -71,6 +71,20 @@ final class Experience {
         case "uxProbe": readingCycles(3);break;
         case "uxDrafts": drafts();break;
         case "uxPersist": persist();break;
+        case "uxRecovery": recoverRenderer();break;
+        case "uxFocus": readingMode();break;
+        case "uxPull": pullDrawer();break;
+        case "uxSplit": split();break;
+        case "uxBench": benchmark();break;
+        case "uxTimeline": timeline();break;
+        case "uxJournal": journal();break;
+        case "uxCompare": compare();break;
+        case "uxSearch": search();break;
+        case "uxEndurance": readingCycles(100);break;
+        case "uxHub": hubShortcuts();break;
+        case "uxReview": acceptance();break;
+        case "uxResume": resumeWorkspace();break;
+        case "uxLiquid": liquid();break;
         case "uxBase": tour(500); break;
         default: throw new AssertionError("unknown experience suite");
         }
@@ -159,7 +173,7 @@ final class Experience {
         ok("code & case-insensitive search","$('#turnList mark').textContent==='MAPLE_09'");
         screen(521);
         tap("[data-result='0']");
-        ok("jump to precise code","$('.located').dataset.turn==='r9'&&$('.located pre').getBoundingClientRect().top<sc.getBoundingClientRect().bottom&&CSS.highlights.has('found-text')");
+        ok("jump to precise code","$('.located').dataset.turn==='r9'&&$('.located .snippet pre').getBoundingClientRect().top<sc.getBoundingClientRect().bottom&&$('.located .snippet pre').getBoundingClientRect().bottom>sc.getBoundingClientRect().top&&CSS.highlights.has('found-text')");
         ok("draft survives jumping","input.value===qa280.c.draft&&input.value.includes('清单')");
         tap("#threadDirectory");
         ok("query remembered","$('#turnQuery').value==='maple_09'");
@@ -383,6 +397,16 @@ final class Experience {
         ok("storage recovery","!body.classList.contains('modal')&&proj().homeDraft==='暂存异常模拟'");
         js("go(42)");
         ok("separate unsent draft untouched","input.value.endsWith('以内。')");
+        js("draftEditor();save=()=>false;qa280.edit('持续失败也能退出');navigateBack()");
+        ok("persistent failure has exit","!$('#draftWarning').hidden&&$('#leaveUnsaved').textContent==='仅留在输入框'");
+        tap("#leaveUnsaved");
+        ok("in memory with no send","!body.classList.contains('modal')&&input.value==='持续失败也能退出'&&current().draft===input.value&&!current().pending");
+        js("save=keepSave;draftEditor();input.value=current().draft='其他途径更新';qa280.edit('可能冲突的文字');navigateBack()");
+        ok("conflict protected","body.classList.contains('modal')&&!$('#draftWarning').hidden&&$('#leaveUnsaved').textContent==='放弃这次修改'");
+        tap("#leaveUnsaved");
+        ok("second explicit tap required","$('#leaveUnsaved').textContent==='确认放弃'&&body.classList.contains('modal')");
+        tap("#leaveUnsaved");
+        ok("external draft never overwritten","!body.classList.contains('modal')&&input.value==='其他途径更新'&&current().draft===input.value");
     }
     void persist()throws Exception{
         android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
@@ -400,9 +424,450 @@ final class Experience {
             ok("workspace after reload","$('#draftList').textContent.includes('从全屏编辑器恢复')&&document.querySelectorAll('[data-draft]').length===1");
             js("save=()=>true;reconnect=()=>{};closePanel()");
         }finally{
-            if(!store.edit().putString("state",old).commit())throw new AssertionError("QA restore");
+            if(!host.workspace.write(old))throw new AssertionError("QA restore");
         }
     }
+    void recoverRenderer()throws Exception{
+        android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
+        String old=store.getString("state",null);
+        try{
+            js("qa280.newState("+JSONObject.quote(t.cwd)+");input.value='测试草稿 · 进程恢复🍁';input.oninput();state.mode='light';state.readSize=18;save()");
+            for(int i=1;i<=3;i++){
+                android.webkit.WebView before=t.w;
+                String oldPage=js("pageId");
+                if(i==2){
+                    t.runOnMainSync(()->Viewer.diagram(host,"graph LR\nA-->B"));
+                    waitMs(900);
+                    if(host.sheet==null||!host.sheet.isShowing())throw new AssertionError("diagram not visible");
+                }
+                boolean[] stopped={false};
+                t.runOnMainSync(()->{
+                    android.webkit.WebViewRenderProcess process=before.getWebViewRenderProcess();
+                    stopped[0]=process!=null&&process.terminate();
+                });
+                if(!stopped[0])throw new AssertionError("QA renderer unavailable");
+                if(i==3){
+                    waitMs(1400);
+                    if(host.hasPage()||host.sheet==null||!host.sheet.isShowing())throw new AssertionError("missing retry UI");
+                    t.runOnMainSync(()->{
+                        java.util.ArrayList<android.view.View> hits=new java.util.ArrayList<>();
+                        host.sheet.getWindow().getDecorView().findViewsWithText(hits,"重新加载",android.view.View.FIND_VIEWS_WITH_TEXT);
+                        for(android.view.View hit:hits)if(hit instanceof android.widget.Button){hit.performClick();break;}
+                    });
+                    t.log.append("\nPASS repeated recovery needs explicit retry");
+                }
+                long until=SystemClock.elapsedRealtime()+15000;
+                while((host.page==before||!host.hasPage())&&SystemClock.elapsedRealtime()<until)waitMs(100);
+                if(host.page==before||!host.hasPage())throw new AssertionError("not recreated");
+                t.w=host.page;
+                t.check("fresh workspace "+i,"window.reconnect&&pageId!=="+oldPage+"&&service&&!connecting&&input.value==='测试草稿 · 进程恢复🍁'&&input.value===current().draft&&body.dataset.skin==='glass'&&body.dataset.mode==='light'&&body.dataset.readSize==='18'",20000);
+                ok("no automatic submission "+i,"!current().pending&&!current().running&&!current().remote&&current().messages.length===0");
+                js("window.errors271=[]");
+            }
+            js("save=()=>true;reconnect=()=>{}");
+        }finally{
+            if(!host.workspace.write(old))throw new AssertionError("QA restore");
+        }
+    }
+    void readingMode()throws Exception{
+        js("state.skin='glass';theme();qa280.history(42);sc.scrollTop=950;updateJump()");
+        double start=Double.parseDouble(js("sc.scrollTop"));
+        double before=Double.parseDouble(js("sc.clientHeight"));
+        tap("#threadMore");
+        screen(550);
+        tap("[data-a=focusRead]");
+        ok("reading mode gives more space","body.classList.contains('focusRead')&&!$('footer').offsetHeight&&sc.clientHeight>"+(before+80));
+        ok("reading position retained","Math.abs(sc.scrollTop-"+start+")<3&&$('#readerEnd').offsetWidth>0");
+        screen(551);
+        tap("#threadDirectory");
+        ok("directory in focus","$('#turnList')&&document.querySelectorAll('[data-result]').length===42");
+        js("navigateBack()");
+        ok("panel back stays focused","body.classList.contains('focusRead')&&!body.classList.contains('open')");
+        tap("#readerEnd");
+        ok("focus jump latest","atEnd()");
+        js("navigateBack()");
+        ok("back returns to composer","!body.classList.contains('focusRead')&&$('footer').offsetHeight>0&&input.value===current().draft&&atEnd()");
+        js("focusReading(true);go(201)");
+        ok("focus isolated","!body.classList.contains('focusRead')&&$('footer').offsetHeight>0");
+        js("go(42);focusReading(true);appendText('引用测试');input.blur()");
+        ok("quote reveals draft","!body.classList.contains('focusRead')&&input.value.endsWith('引用测试')");
+        js("preferences()");screen(552);
+        resize(320,540,125);
+        ok("settings narrow fit","sheet.scrollWidth<=sheet.clientWidth+1");
+        js("morePanel()");
+        ok("shortcuts narrow fit","sheet.scrollWidth<=sheet.clientWidth+1&&$('.shortcutGrid').scrollWidth<=$('.shortcutGrid').clientWidth+1");
+        screen(553);
+        js("closePanel();go(42);state.mode='light';theme();sc.scrollTop=240");
+        waitMs(580);
+        double narrow=Double.parseDouble(js("sc.clientHeight"));
+        js("focusReading(true)");
+        ok("small reading space","sc.clientHeight>"+narrow+"&&$('#leaveReading').offsetWidth>=40");
+        tap("#leaveReading");
+        ok("close focus directly","!body.classList.contains('focusRead')");
+    }
+    void pullDrawer()throws Exception{
+        js("state.skin='glass';theme();go(42)");
+        waitMs(550);
+        long start=SystemClock.uptimeMillis();
+        int x=(int)(25*density),y=(int)(390*density);
+        int width=Integer.parseInt(js("Math.round(aside.getBoundingClientRect().width*devicePixelRatio)"));
+        t.touch(start,0,x,y);
+        double old=0;int step=0;
+        for(int pct:new int[]{24,50,77,96}){
+            for(int j=-2;j<=0;j++){
+                t.touch(start,2,x+width*(pct+j)/100,y);
+                waitMs(38);
+            }
+            waitMs(240);
+            double opacity=Double.parseDouble(js("parseFloat(getComputedStyle(aside).opacity)"));
+            if(opacity<=old||Math.abs(opacity-pct*pct*(300-2*pct)/1000000.0)>.055)
+                throw new AssertionError("unexpected opacity "+pct+" "+opacity);
+            old=opacity;
+            ok("gradient edge "+pct,"body.classList.contains('sliding')&&getComputedStyle(aside).maskImage.includes('gradient')");
+            t.log.append("\nprogress="+pct+" opacity="+opacity);
+            screen(560+step++);
+        }
+        t.touch(start,2,x+width/4,y);
+        waitMs(200);
+        ok("reverse drag","parseFloat(getComputedStyle(aside).opacity)<.3&&slide.active");
+        t.touch(start,3,x+width/4,y);
+        waitMs(480);
+        ok("cancel from closed","!slide&&!body.classList.contains('open')&&getComputedStyle(aside).visibility==='hidden'");
+    }
+    void split()throws Exception{
+        js("state.skin='glass';theme();qa280.history(25)");
+        int full=t.w.getHeight();
+        try{
+            t.runOnMainSync(()->host.startActivity(new android.content.Intent(host,SplitPeer.class)
+              .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT|android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK)));
+            for(int n=0;n<100&&!host.isInMultiWindowMode();n++)waitMs(220);
+            waitMs(1450);
+            if(!host.isInMultiWindowMode()||!SplitPeer.visible)throw new AssertionError("split unavailable");
+            if(!t.w.hasWindowFocus()){
+                int[] xy=new int[2];t.runOnMainSync(()->t.w.getLocationOnScreen(xy));
+                long start=SystemClock.uptimeMillis();
+                for(int action:new int[]{0,1}){
+                    if(!host.isInMultiWindowMode()||!SplitPeer.visible)throw new AssertionError("screen changed");
+                    android.view.MotionEvent ev=android.view.MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,xy[0]+42,xy[1]+t.w.getHeight()/2,0);
+                    ev.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                    try{t.getUiAutomation().injectInputEvent(ev,true);}finally{ev.recycle();}
+                }
+                waitMs(600);
+            }
+            if(!t.w.hasWindowFocus())throw new AssertionError("missing split focus");
+            t.log.append("\nPASS system split "+js("[innerWidth,innerHeight]"));
+            tap("#threadMore");
+            tap("[data-a=focusRead]");
+            ok("split reading maximized","body.classList.contains('focusRead')&&sc.clientHeight>=innerHeight*.68");
+            screen(570);
+            tap("#threadDirectory");
+            ok("split directory","sheet.scrollWidth<=sheet.clientWidth+1&&$('#turnList')");
+            screen(571);
+            js("navigateBack();navigateBack();input.value='分屏时也能编辑。\\n第二行';input.oninput()");
+            tap("#expandDraft");
+            ok("split draft editor","$('#largeDraft')&&$('#largeDraft').value===input.value");
+            t.tapControl("#largeDraft");
+            waitMs(1200);
+            t.log.append("\nsplit text "+js("[body.classList.contains('ime'),innerHeight,getComputedStyle(body).getPropertyValue('--bot'),$('#largeDraft').clientHeight]"));
+            ok("visible editor above keyboard","document.activeElement===$('#largeDraft')&&$('#largeDraft').getBoundingClientRect().top<innerHeight-parseFloat(getComputedStyle(body).getPropertyValue('--bot'))&&sheet.scrollWidth<=sheet.clientWidth+1");
+            js("qa280.edit('分屏后的草稿🍁');$('#largeDraft').blur()");
+            waitMs(850);
+            tap("#finishDraft");
+            ok("split edit applied","input.value==='分屏后的草稿🍁'&&!body.classList.contains('modal')");
+        }finally{t.runOnMainSync(SplitPeer::leave);}
+        waitMs(2000);
+        t.check("split to full preserves text","input.value==='分屏后的草稿🍁'&&innerHeight*devicePixelRatio>"+(full-15),5000);
+    }
+    void benchmark()throws Exception{
+        js("qa280.history();current().older=null;state.reduceMotion=true;theme();sc.scrollTop=1200;window.samples280={}");
+        for(int i=0;i<16;i++){
+            String info=js("(()=>{const record=(name,fn)=>{const t=performance.now();fn();void flow.offsetHeight;(samples280[name]??=[]).push(+((performance.now()-t).toFixed(1)))};"+
+                "record('switch',()=>{go(201);go(42)});record('same',()=>paint(current()));"+
+                "record('insert',()=>{const c=current();c.messages.unshift({id:'insert"+i+"',status:'completed',q:'如何写出更好的游记？',a:'先记录一处细节。'});paint(c)});"+
+                "record('index',()=>{turnDirectory();qa280.filter('树影');void sheet.offsetHeight;closePanel()});return document.querySelectorAll('.turn').length;})()");
+            if(!Integer.toString(366+i).equals(info))throw new AssertionError("timing fixture "+info);
+            waitMs(780);
+        }
+        t.log.append("\nJS ms 365+ turns "+js("Object.fromEntries(Object.entries(samples280).map(([name,a])=>[name,[...a].sort((a,b)=>a-b)]))"));
+        ok("stable re-entry","!current().pending&&current().messages.length===381&&document.querySelectorAll('.turn').length===381&&input.value.includes('清单')");
+        android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
+        String old=store.getString("state",null);
+        try{
+            js("qa280.newState("+JSONObject.quote(t.cwd)+");window.editDurations=[];proj().outputs=Array.from({length:750},(_,i)=>({path:'目录/一个文件'+i+'.txt',remote:'QA',turn:'item'+i}));proj().chats.push(...Array.from({length:350},(_,i)=>({id:i,draft:'',title:'备忘录'+i,messages:[]})));save()");
+            for(int i=0;i<60;i++){
+                js("(()=>{const t=performance.now();input.value+='测试';input.oninput();void input.offsetHeight;editDurations.push(+(performance.now()-t).toFixed(1))})()");
+                waitMs(108);
+            }
+            t.log.append("\nJS draft ms sorted "+js("editDurations.sort((a,b)=>a-b)"));
+            ok("edits durable","JSON.parse(readState()).projects[0].chats[0].draft===input.value&&input.value.endsWith('测试'.repeat(60))");
+        }finally{
+            js("save=()=>true;reconnect=()=>{}");
+            if(!host.workspace.write(old))throw new AssertionError("QA restore");
+        }
+    }
+    void timeline()throws Exception{
+        js("qa280.history();window.oldRow=$('[data-turn=r9]');oldRow.querySelector('details').open=true;oldRow.querySelector('[data-code=wrap]').click();oldRow.querySelector('[data-code=fold]').click();paint(current())");
+        ok("stable markup retained","oldRow===$('[data-turn=r9]')&&oldRow.querySelector('.snippet pre').hidden");
+        js("window.testTurn=(id,status='completed')=>({id,q:'位置 '+id,a:'这一轮 '+id,steps:['新增步骤'],status});"+
+         "qa280.c.messages.unshift(testTurn('new0'),testTurn('new1'));qa280.c.messages.push(testTurn('tail','inProgress'));qa280.c.running=true;delete qa280.c.older;paint(current())");
+        ok("prepend and append together","oldRow===$('[data-turn=r9]')&&oldRow.dataset.index==='11'&&oldRow.querySelector('[data-a=\"message:11\"]')&&oldRow.querySelector('details').open&&oldRow.querySelector('.snippet pre').hidden&&!$('[data-a=history]')&&flow.lastElementChild.dataset.turn==='tail'");
+        js("qa280.c.messages[11].a+='\\n\\n问答变更';qa280.c.messages[11].steps=['原地修改'];qa280.c.stars.push('r9');qa280.c.messages.at(-1).a+='新内容';paint(current());window.rowNow=$('[data-turn=r9]')");
+        ok("streaming and historical updates coexist","rowNow!==oldRow&&rowNow.textContent.includes('原地修改')&&rowNow.textContent.includes('已收藏')&&rowNow.querySelector('.snippet pre.wrapped').hidden&&flow.lastElementChild.textContent.includes('新内容')");
+        js("rowNow.querySelector('[data-a=\"message:11\"]').click()");
+        ok("row action follows identity","selectedReply.m.id==='r9'&&selectedReply.i===11");
+        js("closePanel();qa280.c.older='page';qa280.c.messages.splice(4,1);paint(current())");
+        ok("deletion rebuild preserves reading","$('[data-a=history]')&&$('[data-turn=r9]').dataset.index==='10'&&$('[data-turn=r9] .snippet pre').hidden");
+        js("qa280.c.approval={command:'仅测试',token:'qa'};paint(current())");
+        ok("approval remains visible","$('.approval')?.textContent.includes('仅测试')");
+        js("delete qa280.c.approval;qa280.c.readError='测试异常';paint(current())");
+        ok("approval cleared on error","!$('.approval')&&flow.lastElementChild.textContent.includes('测试异常')");
+        js("qa280.c.readError='';qa280.c.running=false;qa280.c.messages.at(-1).status='completed';paint(current())");
+        ok("completed restored","flow.lastElementChild.querySelector('.replyTools')&&mountedTurns.nodes.length===367");
+        js("window.priorPage=flow;go(201);qa280.c.messages[0].a='返回之前更新';go(42);sc.scrollTop=345");
+        ok("quick return revalidates content","flow===priorPage&&flow.querySelector('.reply').textContent.includes('返回之前更新')&&flow.querySelector('[data-turn=r9] .snippet pre').hidden");
+        ok("new mount","mountedTurns.chat===current()&&document.querySelectorAll('.turn').length===367");
+    }
+    void journal()throws Exception{
+        android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
+        android.content.SharedPreferences edits=host.getSharedPreferences("draft-edits",0);
+        String old=store.getString("state",null);
+        try{
+            js("qa280.newState("+JSONObject.quote(t.cwd)+");save();window.currentId=current().id;input.value='草稿守护 <项目> 🔎\\n一二三';input.oninput()");
+            String patch=edits.getString("edit",null);
+            long version=edits.getLong("generation",-1);
+            if(patch==null||!patch.contains("草稿守护")||store.getString("state","").contains("草稿守护"))throw new AssertionError("draft state "+(patch!=null)+" "+store.getString("state","").contains("草稿守护")+" "+js("[pendingEdit,typeof PixelDevice.saveDraft,savedOwner===current()]"));
+            t.log.append("\nPASS incremental storage used");
+            ok("read after edit","JSON.parse(readState()).projects[0].chats[0].draft===input.value&&pendingEdit");
+            WorkspaceStore reopened=new WorkspaceStore(host);
+            if(!new JSONObject(reopened.read()).getJSONArray("projects").getJSONObject(0).getJSONArray("chats")
+              .getJSONObject(0).getString("draft").equals("草稿守护 <项目> 🔎\n一二三"))
+                throw new AssertionError("incomplete draft after reopen");
+            t.log.append("\nPASS recovered from persisted edit");
+            js("current().files=[{name:'附件变化',px:'PX-0000000000000000'}];input.oninput()");
+            ok("attachment added in same edit","!pendingEdit&&JSON.parse(readState()).projects[0].chats[0].files[0].name==='附件变化'");
+            js("current().files.length=0;input.oninput()");
+            ok("in-place attachment removal durable","!pendingEdit&&JSON.parse(readState()).projects[0].chats[0].files.length===0");
+            js("go(null);input.value='项目首页的内容';input.oninput()");
+            ok("home draft isolated","JSON.parse(readState()).projects[0].homeDraft===input.value&&JSON.parse(readState()).projects[0].chats[0].draft.startsWith('草稿守护')");
+            js("go(currentId);input.value='新版本';input.oninput();save()");
+            edits.edit().putLong("generation",version).putString("edit",patch).commit();
+            ok("stale edit cannot resurrect","JSON.parse(readState()).projects[0].chats[0].draft==='新版本'");
+            edits.edit().putLong("generation",store.getLong("generation",-1)).putString("edit",new JSONObject(patch).put("cwd","/elsewhere").toString()).commit();
+            ok("cross-project replay ignored","JSON.parse(readState()).projects[0].chats[0].draft==='新版本'");
+            edits.edit().putString("edit","invalid").commit();
+            ok("damaged edit falls back","JSON.parse(readState()).projects[0].chats[0].draft==='新版本'");
+            js("input.value='';input.oninput()");
+            ok("empty string replaces old draft","JSON.parse(readState()).projects[0].chats[0].draft===''&&pendingEdit");
+            js("save()");
+            if(edits.contains("edit"))throw new AssertionError("stale edit");
+            t.log.append("\nPASS edit cleared after full save");
+        }finally{
+            js("save=()=>true;reconnect=()=>{}");
+            host.workspace.write(old);
+        }
+    }
+    void compare()throws Exception{
+        js("qa280.history();current().older=null;state.reduceMotion=true;theme();sc.scrollTop=1810;"+
+           "window.keepExchange=exchangeTimeline; window.keepPersist=persistEdit;window.cases280={};"+
+           "window.time280=(key,fn)=>{const before=performance.now();fn();void sc.scrollHeight;(cases280[key]??=[]).push(+(performance.now()-before).toFixed(1))}");
+        for(int i=0;i<32;i++){
+            int mode=i%4==0||i%4==3?1:0;
+            js("forgetTimeline();exchangeTimeline="+(mode==1?"keepExchange":"()=>false")+";time280('switch"+mode+"',()=>{go(201);go(42)})");
+            waitMs(1100);
+            ok("roundtrip "+i,"input.value.includes('清单')&&Math.abs(sc.scrollTop-1810)<4&&document.querySelectorAll('.turn').length===365");
+        }
+        js("exchangeTimeline=keepExchange;forgetTimeline()");
+        android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
+        String old=store.getString("state",null);
+        try{
+            js("qa280.newState("+JSONObject.quote(t.cwd)+");proj().chats.push(...Array.from({length:350},(_,i)=>({id:i,draft:'',title:'备忘录'+i,messages:[]})));save()");
+            for(int count:new int[]{100,3000}){
+                js("proj().outputs=Array.from({length:"+count+"},(_,i)=>({path:'行程手记/旅行记录'+i+'.txt',remote:'QA',turn:'item'+i}));save()");
+                for(int i=0;i<64;i++){
+                    int mode=i%4==0||i%4==3?1:0;
+                    js("persistEdit="+(mode==1?"keepPersist":"save")+";time280('draft"+count+"_"+mode+"',()=>{input.value+='输入';input.oninput()})");
+                    waitMs(150);
+                }
+                ok("saved all "+count,"JSON.parse(readState()).projects[0].chats[0].draft===input.value&&JSON.parse(readState()).projects[0].outputs.length==="+count);
+            }
+            t.log.append("\nA/B "+js("JSON.stringify(cases280)"));
+        }finally{
+            js("save=()=>true;reconnect=()=>{};persistEdit=keepPersist");
+            if(!host.workspace.write(old))throw new AssertionError("QA restore");
+        }
+    }
+    void search()throws Exception{
+        js("qa280.history(150);qa280.search();search();$('#needle').blur();$('#needle').value='树影';$('#searchScope').value=String(state.pid);fullSearch()");
+        ok("60 of 120 matches","hits.length===120&&document.querySelectorAll('.hit').length===60&&!$('#showMoreResults').hidden&&$('#stopSearch').hidden");
+        tap("#showMoreResults");
+        ok("more matches","document.querySelectorAll('.hit').length===120&&$('#showMoreResults').hidden");
+        tap("[data-a='hit:85']");
+        ok("open exact turn","$('.located')?.dataset.turn==='r85'&&$('#context [data-a=returnSearch]')&&CSS.highlights.has('found-text')");
+        screen(580);
+        double position=Double.parseDouble(js("returnResults.top"));
+        tap("#context [data-a=returnSearch]");
+        ok("search restored with scroll and filter","$('#needle').value==='树影'&&$('#searchScope').value==='2'&&document.querySelectorAll('.hit').length===120&&Math.abs(sheet.scrollTop-"+position+")<5&&qa280.findCount===1");
+        tap("[data-a='hit:19']");
+        js("navigateBack()");
+        ok("system back restores results","body.classList.contains('modal')&&$('#matches .hit')&&qa280.findCount===1");
+        js("sheet.scrollTop=0;qa280.search('slow');fullSearch()");
+        ok("partial hits","hits.length===3&&!$('#stopSearch').hidden");
+        tap("#stopSearch");
+        waitMs(1300);
+        ok("cancellation rejects late result","hits.length===3&&$('#progress').textContent.includes('停止')&&$('#stopSearch').hidden");
+        screen(581);
+        js("qa280.search('lateError');fullSearch()");
+        ok("first page before error","hits.length===3");
+        js("$('#needle').value='不相关';$('#needle').dispatchEvent(new Event('input'))");
+        waitMs(1250);
+        ok("late failure never overwrites live query","hits.length===0&&!$('#matches .hit')&&$('#progress').textContent.includes('已读')");
+        js("qa280.search();$('#needle').value='树影';fullSearch()");
+        ok("retry after cancellation","hits.length===120");
+        tap("[data-a='hit:8']");
+        tap("#leaveSearch");
+        ok("explicit exit removes search state","!returnResults&&!hits.length&&!$('#leaveSearch')&&input.value==='散步清单 · 不应被覆盖'");
+    }
+
+    void hubShortcuts()throws Exception{
+        js("qa280.drafts();proj().outputs=[];window.hubFilter=txt=>{$('#query').value=txt;$('#query').dispatchEvent(new Event('input'))}");
+        tap("nav [data-a=hub]");
+        ok("hub cards and links","document.querySelectorAll('.tile').length===9&&document.querySelectorAll('.toolLink').length===12");
+        screen(590);
+        js("hubFilter('DRAFTS')");
+        tap("[data-a='pinQuick:drafts']");
+        ok("pin with no navigation","state.pinnedTool==='drafts'&&$('nav [data-a=\"quick:drafts\"]')&&!body.classList.contains('modal')");
+        tap("nav [data-a='quick:drafts']");
+        ok("quick access to five drafts","document.querySelectorAll('[data-draft]').length===5");
+        js("navigateBack()");
+        ok("search still applied","$('#query').value==='DRAFTS'&&document.querySelectorAll('.toolLink').length===1");
+        tap("[data-a='pinQuick:drafts']");
+        ok("unpin defaults to projects","!state.pinnedTool&&$('nav [data-a=projects]')");
+        js("hubFilter('项目 文件')");
+        ok("compound query","document.querySelectorAll('.toolLink').length===2");
+        js("hubFilter('草稿');window.findTool=composing=>$('#query').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:composing}));findTool(true)");
+        ok("no search action during IME composition","!body.classList.contains('modal')");
+        js("findTool(false)");
+        ok("single result keyboard shortcut","body.classList.contains('modal')&&$('#draftList')");
+        js("closePanel();hubFilter('');state.mode='light';theme();$('#tiles').scrollTop=$('#tiles').scrollHeight");
+        waitMs(430);
+        tap("[data-a='pinQuick:git']");
+        ok("pin stays at row","$('#tiles').scrollTop>100&&state.pinnedTool==='git'");
+        screen(591);
+        js("window.saveOk=save;save=()=>false;pinTool('prefs');save=saveOk");
+        ok("failed change rolled back","state.pinnedTool==='git'&&$('nav [data-a=\"quick:git\"]')");
+        String[][] checks={
+            {"outputs","#findOutput"},{"find","#needle"},{"files","#sheet [data-do=mkdir]"},{"create","#newProject"},
+            {"schedule","#sheet [data-do=create]"},{"git","#sheet [data-do=branch]"},{"memory","#memorySearch"},
+            {"updates","#releaseState"},{"connection","#sheet [data-a=refresh]"},{"account","#profileView"},{"prefs",".prefsView"}
+        };
+        for(String[] pair:checks){
+            tap("#tiles [data-a='quick:"+pair[0]+"']");
+            ok("open "+pair[0],"body.classList.contains('modal')&&$('"+pair[1]+"')");
+            js("closePanel()");waitMs(360);
+        }
+        js("preferences()");
+        tap("[data-a=unpin]");
+        ok("restore from preferences","!state.pinnedTool&&$('nav [data-a=projects]')&&!$('#sheet [data-a=unpin]')");
+        js("closePanel();hubFilter('通透')");
+        tap("[data-index='6']");
+        ok("appearance alias","body.classList.contains('modal')&&$('.skins')");
+        js("closePanel();hubFilter('');state.mode='dark';theme()");
+        resize(320,460,145);
+        ok("small hub cards fit","$('#tiles').clientWidth+1>=$('#tiles').scrollWidth&&document.documentElement.scrollWidth<=innerWidth+1");
+        js("hubFilter('任务')");
+        screen(592);
+        ok("task aliases","$('.tile')&&$('.toolLink')&&$('#tiles').clientWidth+1>=$('#tiles').scrollWidth");
+        js("hubFilter('🔍 无匹配 🪴')");
+        ok("no stale rows","$('.noTools')&&!$('.tile')&&!$('.toolLink')");
+        js("navigateBack()");
+        ok("hub preserves original chat","current()===qa280.c&&input.value.includes('咖啡店')&&!current().pending");
+    }
+
+    // This optional release check is deliberately separate from routine UI
+    // tests. The argument must authenticate the exact local, self-contained file.
+    void acceptance()throws Exception{
+        if(t.reviewSha==null||!t.reviewSha.matches("[a-f0-9]{64}"))throw new AssertionError("supply reviewSha");
+        js("proj().cwd="+JSONObject.quote(t.cwd)+";rpc=real280;current().messages[0].a='已生成 /sdcard/Download/Pixel-Codex-3.0.0.html';paint(current())");
+        tap(".chatFile");
+        t.check("local review loaded","$('.fileBody [data-web=run]')&&$('.fileBody pre').textContent.includes('离线验收')&&!livePreview",26000);
+        String raw=(String)new org.json.JSONTokener(js("$('.fileBody pre').textContent")).nextValue();
+        StringBuilder hash=new StringBuilder();
+        for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)))hash.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+        if(!t.reviewSha.equals(hash.toString()))throw new AssertionError("unexpected review document");
+        t.log.append("\nPASS exact review contents");
+        tap(".fileBody [data-web=run]");
+        t.check("review ready","livePreview?.state==='ready'",12000);
+        String pkg=host.getPackageName();
+        waitMs(650);
+        t.click272("查看旧版",pkg);
+        t.find272("返回新版",pkg,3800);
+        t.click272("返回新版",pkg);
+        t.find272("查看旧版",pkg,3800);
+        t.log.append("\nPASS compare old and new");
+        js("stopWeb()");
+        ok("dismiss preview","!livePreview");
+    }
+    void resumeWorkspace()throws Exception{
+        js("qa280.history();state.skin='glass';theme();go(201);input.value='切后台前的草稿';input.oninput();draftEditor();qa280.edit('切后台前的草稿 🍁');$('#largeDraft').blur()");
+        waitMs(600);
+        ok("long page cached before background","!!recentTimeline&&input.value==='切后台前的草稿 🍁'");
+        try{
+            t.runOnMainSync(()->host.startActivity(new android.content.Intent(host,SplitPeer.class)
+              .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK)));
+            for(int n=0;n<45&&!SplitPeer.visible;n++)waitMs(120);
+            if(!SplitPeer.visible||t.w.hasWindowFocus())throw new AssertionError("peer foreground");
+            waitMs(1200);
+        }finally{t.runOnMainSync(SplitPeer::leave);}
+        for(int n=0;n<60&&!t.w.hasWindowFocus();n++)waitMs(100);
+        if(!t.w.hasWindowFocus())throw new AssertionError("host did not resume");
+        ok("cache released and draft preserved","!document.hidden&&!recentTimeline&&body.classList.contains('modal')&&$('#largeDraft').value===input.value&&input.value==='切后台前的草稿 🍁'&&current().id===201&&!current().pending");
+        tap("#finishDraft");
+        js("go(42)");
+        ok("rebuild on return","document.querySelectorAll('.turn').length===365&&input.value==='散步清单 · 不应被覆盖'");
+        js("go(201)");
+        ok("resumed draft still separate","input.value==='切后台前的草稿 🍁'&&!current().pending");
+    }
+
+
+    void liquid()throws Exception{
+        js("qa280.drafts();state.skin='glass';theme();go(null);proj().outputs=[];input.value='';sizeInput()");
+        waitMs(650);screen(600);
+        tap("header [data-a=menu]");
+        ok("glass drawer","parseFloat(getComputedStyle(aside).opacity)>.99&&getComputedStyle(aside).backdropFilter.includes('blur')");
+        screen(601);
+        js("preferences()");screen(602);
+        tap("[data-a=settings]");screen(603);
+        tap("#reduceGlass");
+        ok("reduce transparency","state.reduceGlass&&getComputedStyle(sheet).backdropFilter==='none'");
+        tap("#reduceGlass");
+        js("go(42)");waitMs(480);screen(604);
+        ok("refraction loaded","document.querySelectorAll('#liquid-lens feDisplacementMap').length===3&&getComputedStyle($('nav'),'::after').filter.includes('liquid-lens')");
+        tap("nav [data-a=hub]");waitMs(430);screen(605);
+        js("$('#tiles').scrollTop=90");waitMs(360);screen(606);
+        js("window.band=document.createElement('div');band.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(65deg,#f8a63d 0 23px,#3157da 23px 46px,#39ba9b 46px 69px)';$('#app').append(band)");
+        waitMs(210);screen(612);
+        js("body.style.setProperty('--warp','none')");
+        waitMs(210);screen(613);
+        js("band.remove();body.style.removeProperty('--warp')");
+        tap("nav [data-a=projects]");waitMs(420);screen(607);
+        js("qa280.history();sc.scrollTop=1800");waitMs(440);screen(608);
+        tap("header [data-a=menu]");screen(609);
+        js("closePanel();go(42);state.mode='light';theme();sc.scrollTop=2100");waitMs(480);screen(610);
+        js("drawer()");waitMs(400);screen(611);
+        js("closePanel();state.mode='dark';theme();go(42);toEnd()");waitMs(440);
+        ok("bottom clear of tray","flow.lastElementChild.getBoundingClientRect().bottom<=$('footer').getBoundingClientRect().top+1");
+        t.runOnMainSync(()->{
+            AppSheet d=new AppSheet(host,"界面测试",null,0);
+            d.setMessage("预览页面 · 只使用测试内容");d.action("完成",true,d::dismiss);d.show();
+        });
+        waitMs(750);
+        boolean active=host.sheet!=null&&host.sheet.lens.attached();
+        t.runOnMainSync(()->{if(host.sheet!=null)host.sheet.dismiss();});
+        if(!active)throw new AssertionError("native AGSL lens");
+        waitMs(520);t.log.append("\nPASS Android native refraction");
+        ok("native closed","!body.classList.contains('modal')");
+    }
+
     void tour(int start)throws Exception{
         js("go(null)");waitMs(500);screen(start);
         js("go(42)");screen(start+1);

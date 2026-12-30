@@ -49,6 +49,7 @@ function typeset(root=flow){
  }
 }
 function appendText(text){
+ focusReading(false);
  input.value+=(input.value?'\n':'')+text;
  input.oninput();closePanel();input.focus();
 }

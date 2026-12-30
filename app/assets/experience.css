@@ -209,3 +209,75 @@ body[data-mode=light] .favourite[aria-pressed=true] svg{color:#995900}
 #sheet :is(.directory,.resultsView){display:flex;flex-direction:column;flex:1}
 #sheet :is(.directory,.resultsView)>*{flex-shrink:0}
 #sheet .selection{margin-top:auto}
+
+#sheet .grouped>p{font-size:14px;margin:0 8px 14px}
+#sheet .grouped h4{font-size:13px;padding:10px 12px 7px;font-weight:500;color:var(--dim)}
+.groupRows,.shortcutGrid{background:var(--soft);border-radius:20px;margin:0 0 12px}
+#sheet .groupRows .row{
+ padding:10px 14px;text-align:left;gap:12px;min-height:54px;line-height:1.45;
+ position:relative;font-size:16px;transform:none;border-radius:15px
+}
+.groupRows .row+.row:before{position:absolute;content:"";height:1px;background:var(--line);left:48px;right:0;top:0}
+.groupRows .row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+#sheet .groupRows small{max-width:48%;text-align:right;font-size:14px;color:var(--muted)}
+#sheet .groupRows svg:first-child{height:21px;width:21px;stroke-width:1.8}
+#sheet .groupRows svg:last-child{color:var(--dim);transform:rotate(-90deg);width:16px;height:16px;opacity:.75;stroke-width:2.4}
+body[data-skin=glass] :is(.groupRows,.shortcutGrid){background:var(--glass);box-shadow:var(--rim)}
+.shortcutGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px}
+.shortcutGrid button{flex-direction:column;gap:7px;min-height:74px;padding:9px 2px;border-radius:14px;font-size:13px}
+.shortcutGrid svg{width:23px;height:23px;stroke-width:1.8}
+#sheet .grouped button:active{background:var(--line)}
+@media(max-width:350px){
+ .shortcutGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shortcutGrid button{flex-direction:row;min-height:50px;font-size:14px}
+ #sheet .groupRows .row{gap:8px;padding-inline:10px}
+ .groupRows .row+.row:before{left:40px}
+}
+#threadTools #leaveReading,#readerEnd,.focusRead #threadTools #threadMore,.focusRead footer,.focusRead #pull,.focusRead #prior{display:none}
+.focusRead #threadTools #leaveReading{display:flex;width:44px;border-radius:50%;color:var(--blue)}
+.focusRead #threadTools #leaveReading svg{width:21px;height:21px}
+.focusRead #readerEnd:not([hidden]){display:flex;position:absolute;bottom:8px;right:16px;width:42px;height:42px}
+.focusRead #readerEnd svg{width:20px;height:20px}
+body.focusRead #flow{padding-bottom:calc(14px + var(--bot))}
+body.focusRead #stage{padding-bottom:0}
+body.focusRead:not(.home) #scroll{mask-image:linear-gradient(transparent,rgba(0,0,0,.22) var(--top),rgba(0,0,0,.49) calc(var(--top) + 52px),black calc(var(--top) + 86px))}
+body.focusRead #app{padding-bottom:0}
+@media(max-height:530px){
+ body:not(.home) #flow{padding-top:calc(var(--top) + 64px)}
+ body:not(.home) #scroll{scroll-padding-top:calc(var(--top) + 64px)}
+}
+
+.compactHeight #app #jump{width:34px;height:34px;margin-bottom:2px}
+body[data-skin=glass].sliding aside{box-shadow:none}
+
+.searchProgress{display:flex;align-items:center;justify-content:space-between;gap:6px;position:sticky;top:-10px;background:var(--paper);z-index:1}
+#stopSearch{min-height:44px;padding-inline:12px;font-size:14px;color:var(--blue)}
+#stopSearch[hidden],#showMoreResults[hidden]{display:none}
+#leaveSearch{margin-left:-4px;padding:0 10px}
+#context [data-a=returnSearch]{font-size:13px}
+#context [data-a=returnSearch] svg{width:16px;height:16px}
+
+#draftWarning:not([hidden]){display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 6px 10px;line-height:1.45}
+#leaveUnsaved{flex:none;font-size:14px;padding:6px;color:var(--blue);min-height:42px}
+
+/* A quick link opens a destination. Its separate pin never invokes it. */
+#hub .bar span{min-width:0;font-size:13px;text-align:center;overflow-wrap:anywhere}
+#tiles{gap:12px;scroll-padding-block:12px}
+#tiles .tile{min-height:100px;gap:14px;padding:15px 18px}
+#tiles .tile span{max-width:100%;text-align:left}
+body[data-skin=glass] :is(.tile,#toolSearch){background:var(--glass);box-shadow:var(--rim)}
+.toolLinks{grid-column:1/-1;background:var(--paper);border-radius:22px;padding:13px 12px 5px;min-width:0}
+.toolLinks h4{margin:1px 6px 7px;font-size:13px;font-weight:500;color:var(--dim)}
+.toolLink{display:flex;gap:6px;align-items:center}
+.toolLink+.toolLink{border-top:1px solid var(--line)}
+.toolLink .quickOpen{flex:1;min-width:0;min-height:55px;padding:8px 5px;gap:14px;justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
+.quickOpen svg{flex:none;width:21px;height:21px;color:var(--muted)}
+.toolLink [aria-pressed]{width:44px;height:44px;border-radius:50%;color:var(--dim)}
+.toolLink [aria-pressed] svg{width:19px;height:19px}
+.toolLink [aria-pressed=true]{color:var(--blue);background:var(--soft)}
+.toolLink [aria-pressed=true] svg{fill:currentColor}
+@media(max-width:360px),(max-height:540px){
+ #tiles{gap:9px}
+ #tiles .tile{padding:11px 13px;min-height:80px;gap:10px}
+ #hub .bar{margin-bottom:10px}
+}

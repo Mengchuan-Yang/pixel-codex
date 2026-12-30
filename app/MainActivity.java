@@ -9,21 +9,28 @@ import android.view.*;
 import android.webkit.*;
 import android.graphics.Insets;
 public class MainActivity extends Activity {
-    WebView page;
+    volatile WebView page;
+    private volatile boolean rendererLost;
+    private long lastLoss;
+    private int recentLosses;
+    private android.widget.FrameLayout frame;
+    boolean hasPage(){return !rendererLost&&!isDestroyed()&&!isFinishing();}
     HtmlPreview html;
     AppSheet sheet;
     boolean darkMode=true;
+    boolean liquid;
     int[] colors={0xff222222,0xff303030,0xffffffff,0xffc9c9c9,0xff00a6ed,0xffffffff,38};
     private Link link;
     private Picker picker;
     Backups backups;
+    WorkspaceStore workspace;
     private MessageTools messages;
     private ConversationWriter conversation;
     private RootRequest rootRequest;
     private boolean foreground;
     void js(String script) {
         runOnUiThread(()->{
-            if (!isDestroyed() && !isFinishing()) page.evaluateJavascript(script,null);
+            if(hasPage())page.evaluateJavascript(script,null);
         });
     }
     @Override protected void onPause(){
@@ -37,7 +44,7 @@ public class MainActivity extends Activity {
         conversation.close();
         messages.close();
         html.destroy();
-        page.destroy();
+        if(!rendererLost){frame.removeView(page);page.destroy();}
         super.onDestroy();
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
@@ -62,16 +69,17 @@ public class MainActivity extends Activity {
         js("window.openDispatch && openDispatch();window.offerShare && offerShare()");
     }
     private static final String HOME="file:///android_asset/index.html";
-    void reloadWorkspace(){page.loadUrl(HOME);}
+    void reloadWorkspace(){if(hasPage())page.loadUrl(HOME);}
     private String insetScript="";
     private void applyMode(){
+        if(!hasPage())return;
         boolean night=getResources().getConfiguration().isNightModeActive();
         page.evaluateJavascript("window.systemMode && systemMode("+night+")",null);
     }
     @Override public void onConfigurationChanged(Configuration config){
         super.onConfigurationChanged(config);
         applyMode();
-        page.requestApplyInsets();
+        frame.requestApplyInsets();
     }
     @Override protected void onResume(){
         super.onResume();
@@ -82,12 +90,20 @@ public class MainActivity extends Activity {
     public class Feedback {
         // WebView localStorage may still be buffered when Android reclaims the process.
         @JavascriptInterface public String readState(){
-            backups.waitForRead=false;
-            return getSharedPreferences("workspace",MODE_PRIVATE).getString("state",null);
+            synchronized(workspace){
+                backups.waitForRead=false;
+                return workspace.read();
+            }
         }
         @JavascriptInterface public boolean saveState(String snapshot){
-            if(backups.waitForRead)return false;
-            return getSharedPreferences("workspace",MODE_PRIVATE).edit().putString("state",snapshot).commit();
+            synchronized(workspace){
+                return !backups.waitForRead&&workspace.write(snapshot);
+            }
+        }
+        @JavascriptInterface public boolean saveDraft(String json){
+            synchronized(workspace){
+                return !backups.waitForRead&&workspace.draft(json);
+            }
         }
         @JavascriptInterface public void timedNotifications(){TimedNotices.register(MainActivity.this);}
         @JavascriptInterface public void diagram(String source){page.post(()->Viewer.diagram(MainActivity.this,source));}
@@ -143,15 +159,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void tick(){
             page.post(()->page.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK));
         }
-        @JavascriptInterface public void palette(boolean dark,int paper,int soft,int ink,int muted,int blue,int on,int radius){
+        @JavascriptInterface public void palette(boolean dark,int paper,int soft,int ink,int muted,int blue,int on,int radius,boolean glass){
             page.post(()->{
                 darkMode=dark;
+                liquid=glass;
                 colors=new int[]{paper,soft,ink,muted,blue,on,Math.max(0,Math.min(48,radius))};
                 if(sheet!=null)sheet.refresh();
             });
         }
         @JavascriptInterface public void dark(boolean enabled){
-            page.post(()->((View)page.getParent()).setBackgroundColor(enabled?0xff000000:0xfffafafa));
+            page.post(()->frame.setBackgroundColor(enabled?0xff000000:0xfffafafa));
             page.post(()->{
                 int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 getWindow().getInsetsController().setSystemBarsAppearance(enabled?0:mask,mask);
@@ -161,6 +178,7 @@ public class MainActivity extends Activity {
     // Physical/keyboard Back can take the legacy path in multi-window mode.
     @Override public void onBackPressed(){backFromPage();}
     private void backFromPage(){
+        if(!hasPage()){moveTaskToBack(true);return;}
         page.evaluateJavascript("window.navigateBack && navigateBack()",v->{
             if("false".equals(v))moveTaskToBack(true);
         });
@@ -169,19 +187,33 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         handle(getIntent());
         getWindow().setDecorFitsSystemWindows(false);
-        page=new WebView(this);
-        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+        frame=new android.widget.FrameLayout(this);
         frame.setOnApplyWindowInsetsListener((view,i)->{
             Insets p=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             float d=getResources().getDisplayMetrics().density;
             view.setPadding(p.left,0,p.right,0);
             insetScript="window.insets && insets("+p.top/d+","+p.bottom/d+","+i.isVisible(WindowInsets.Type.ime())+")";
-            page.evaluateJavascript(insetScript,null);
+            if(page!=null&&hasPage())page.evaluateJavascript(insetScript,null);
             return WindowInsets.CONSUMED;
         });
-        frame.addView(page);
         setContentView(frame);
-        page.setBackgroundColor(0xff000000);
+        link=new Link(this);
+        workspace=new WorkspaceStore(this);
+        backups=new Backups(this);
+        html=new HtmlPreview(this,frame);
+        picker=new Picker(this);
+        conversation=new ConversationWriter(this);
+        messages=new MessageTools(this);
+        rootRequest=new RootRequest(this);
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::backFromPage);
+        attachWorkspace(false);
+    }
+    private void attachWorkspace(boolean restored){
+        if(isDestroyed()||isFinishing()||restored&&!rendererLost)return;
+        page=new WebView(this);
+        rendererLost=false;
+        frame.addView(page,0);
+        page.setBackgroundColor(darkMode?0xff000000:0xfffafafa);
         page.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings s=page.getSettings();
         s.setJavaScriptEnabled(true);
@@ -189,25 +221,50 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setAllowFileAccess(false);
         s.setBlockNetworkLoads(true);
-        link=new Link(this);
-        backups=new Backups(this);
-        html=new HtmlPreview(this,frame);
         page.addJavascriptInterface(html,"PixelHTML");
         page.addJavascriptInterface(backups,"PixelBackups");
-        picker=new Picker(this);
-        conversation=new ConversationWriter(this);
         page.addJavascriptInterface(conversation,"Conversation");
-        messages=new MessageTools(this);
         page.addJavascriptInterface(messages,"Messages");
-        rootRequest=new RootRequest(this);
         page.addJavascriptInterface(link,"PixelLink");
         page.addJavascriptInterface(new Feedback(),"PixelDevice");
         page.setWebViewClient(new WebViewClient(){
-            @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){conversation.reset();html.destroy();}
-            @Override public void onPageFinished(WebView w,String url){w.evaluateJavascript(insetScript,null);applyMode();js("offerShare()");}
+            @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){
+                if(page==w){conversation.reset();html.destroy();}
+            }
+            private boolean notify=restored;
+            @Override public void onPageFinished(WebView w,String url){
+                if(page!=w||!hasPage()||!HOME.equals(url))return;
+                w.evaluateJavascript(insetScript,null);applyMode();js("offerShare()");
+                if(notify){notify=false;js("toast('页面已恢复，请核对草稿和任务状态')");}
+            }
+            @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+                if(page!=view||rendererLost)return true;
+                rendererLost=true;
+                frame.removeView(view);
+                view.destroy();
+                // Reuse pairing and native task tracking. A fresh JS page has its
+                // own callback IDs and reconciles pending work before accepting sends.
+                frame.post(MainActivity.this::recoverWorkspace);
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){return true;}
         });
         page.loadUrl(HOME);
-        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::backFromPage);
+        frame.requestApplyInsets();
+    }
+    private void recoverWorkspace(){
+        if(isDestroyed()||isFinishing()||!rendererLost)return;
+        conversation.reset();
+        html.destroy();
+        if(sheet!=null)sheet.dismiss();
+        long now=android.os.SystemClock.elapsedRealtime();
+        recentLosses=(now-lastLoss<=45000?recentLosses:0)+1;
+        lastLoss=now;
+        if(recentLosses<=2){attachWorkspace(true);return;}
+        AppSheet retry=new AppSheet(this,"页面多次中断",null,0);
+        retry.setCancelable(false);
+        retry.setMessage("已暂停自动重试。重新加载后，请核对已保存的草稿和任务状态。");
+        retry.action("重新加载",true,()->{retry.dismiss();recentLosses=0;attachWorkspace(true);});
+        retry.show();
     }
 }

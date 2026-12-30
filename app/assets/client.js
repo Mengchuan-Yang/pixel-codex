@@ -108,16 +108,13 @@ function paint(c,follow=false){
  if(current()!==c)return;
  $('#threadDirectory').hidden=!c.messages.length;
  const end=atEnd(),top=sc.scrollTop;
- const last=flow.querySelector('.turn:last-child'),m=c.messages.at(-1);
- // During streaming keep previous messages, selections and horizontal scroll intact.
- const partial=last&&m&&c.running&&!c.approval&&!c.readError&&!c.sending&&last.dataset.turn===m.id&&
-  last.dataset.index===String(c.messages.length-1)&&m.status==='inProgress';
- const root=partial?last:flow;
- const reading=captureReading(root);
  flow.className='';
- if(partial)last.outerHTML=transcript(c,true);else flow.innerHTML=transcript(c);
- const updated=partial?flow.lastElementChild:flow;
- typeset(updated);reconnectWeb();restoreReading(updated,reading);sizeInput();
+ if(!patchTranscript(c)){
+  const reading=captureReading(flow);
+  flow.innerHTML=transcript(c);
+  indexTranscript(c);typeset();restoreReading(flow,reading);
+ }
+ reconnectWeb();sizeInput();
  if(end||follow)toEnd();else sc.scrollTop=top;
  if(!drag)feedback(0);
 }
@@ -291,10 +288,8 @@ function markdown(text,owner){
  if(owner)rendered.set(owner,{text,html});
  return html;
 }
-function transcript(c,tail=false){
- const prompt=c.approval;
- return (!tail&&c.older?btn('history','up','查看更早消息','trace'):'')+(tail?c.messages.slice(-1):c.messages).map((m,i)=>{
-  if(tail)i=c.messages.length-1;
+function historyButton(){return btn('history','up','查看更早消息','trace')}
+function turnMarkup(c,m,i){
   const steps=m.steps||[];
   const status=m.status==='inProgress'?(c.running?'正在处理…':'状态待核对'):
    m.status==='interrupted'?'已停止':m.status==='failed'?'执行失败':'';
@@ -307,7 +302,10 @@ function transcript(c,tail=false){
    outputRows(m)+runtimeTag(c,m)+
    (m.q&&['failed','interrupted'].includes(m.status)?btn('retryText:'+i,'edit','取回问题，核对后重试'):'')+
    (status||m.error?'<div class="meta">'+esc(status)+' '+esc(m.error||'')+'</div>':'')+'</div>';
- }).join('')+(c.sending?'<div class="meta">正在提交…</div>':'')+
+}
+function transcript(c){
+ const prompt=c.approval;
+ return (c.older?historyButton():'')+c.messages.map((m,i)=>turnMarkup(c,m,i)).join('')+(c.sending?'<div class="meta">正在提交…</div>':'')+
  (c.readError?btn('refresh','down',esc(c.readError)+' · 刷新','trace'):!c.messages.length&&!c.sending?'<div class="meta">正在读取会话…</div>':'')+
  (prompt?'<div class="approval"><strong>等待确认 · '+esc(proj().name)+'</strong><p>'+esc(prompt.cwd)+'</p><pre>'+esc(prompt.command)+'</pre>'+esc(prompt.reason)+
  '<p>两分钟内未确认将拒绝此操作</p>'+btn('decision:0:'+prompt.token,'','拒绝','chip')+btn('decision:1:'+prompt.token,'check','仅允许本次','chip')+'</div>':'');

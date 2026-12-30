@@ -15,9 +15,9 @@ import org.json.JSONObject;
 public class Check extends Instrumentation {
     StringBuilder log=new StringBuilder();
     WebView w;
-    String cwd,part,videoName;
+    String cwd,part,videoName,reviewSha;
     public void onCreate(Bundle args){
-        videoName=args.getString("video");cwd=args.getString("cwd");part=args.getString("part","smoke");start();
+        reviewSha=args.getString("reviewSha");videoName=args.getString("video");cwd=args.getString("cwd");part=args.getString("part","smoke");start();
     }
     String js(String source) throws Exception {
         ArrayBlockingQueue<String> queue=new ArrayBlockingQueue<>(1);

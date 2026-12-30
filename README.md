@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 3.0.0 通透外观和长对话
+
+新增对话目录、专注阅读、精选 Markdown 导出、草稿箱和成果中心。底栏可固定常用快捷入口。3.0 首次启动将默认 Codex 主题切到通透，保留 Ink 和 Pixel。设置里可随时切回，并可选择降低透明度。详见[使用指南与本机复测](docs/ui-3.0.0.md)。
+
 ## 2.7.7 视频流畅度
 
 视频直读增加有界内存预读，降低周期性画面停顿。详见[真机出帧测试](docs/ui-2.7.7.md)。

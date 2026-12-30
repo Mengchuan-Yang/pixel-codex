@@ -10,7 +10,7 @@ function releaseSheet(cancel=false){
    (g.y>=g.distance||(g.y>32&&g.speed>.65));
  body.classList.remove('dragSheet');
  if(dismiss)closePanel(); // always respect the editor's unsaved-work guard
- sheet.style.removeProperty('--slide-y');
+ body.style.removeProperty('--slide-y');
  $('#shade').style.removeProperty('--shade-opacity');
 }
 document.addEventListener('pointerdown',e=>{
@@ -34,7 +34,7 @@ function trackSheet(e){
  }
  g.y=y;
  body.classList.add('dragSheet');
- sheet.style.setProperty('--slide-y',y+'px');
+ body.style.setProperty('--slide-y',y+'px');
  $('#shade').style.setProperty('--shade-opacity',String(Math.max(.15,1-Math.max(0,y)/sheet.offsetHeight)));
 }
 document.addEventListener('pointermove',trackSheet);
@@ -49,6 +49,7 @@ for(const event of ['blur','resize','orientationchange'])window.addEventListener
 const readingSizes=[15,16,18,20];
 function updateAppearance(){
  body.classList.toggle('reduceMotion',!!state.reduceMotion);
+ body.classList.toggle("reduceGlass",!!state.reduceGlass);
  body.dataset.readSize=String(readingSizes.includes(state.readSize)?state.readSize:16);
 }
 function applyAppearance(key,value){
@@ -62,7 +63,7 @@ function applyAppearance(key,value){
 }
 function settings(){
  const choices=[['system','跟随系统'],['light','浅色'],['dark','深色']];
- const styles=[['codex','Codex','经典黑白'],['glass','通透','雾面玻璃'],['ink','Ink','简约紫调'],['pixel','Pixel','自然绿调']];
+ const styles=[['codex','Codex','经典黑白'],['glass','通透','液态玻璃'],['ink','Ink','简约紫调'],['pixel','Pixel','自然绿调']];
  const pressed=(on)=>' aria-pressed="'+on+'"';
  panel('外观','<section class="appearance"><div class="modes">'+choices.map(([id,name])=>
   '<button data-a="mode:'+id+'" class="'+(state.mode===id?'chosen':'')+'"'+pressed(state.mode===id)+'>'+name+'</button>').join('')+
@@ -74,8 +75,10 @@ function settings(){
   }).join('')+'</div><div class="previewText"><strong>对话字号</strong><div id="readSample">沿着水渠走，看看树影和倒影。</div>'+
   '<div class="modes" aria-label="对话字号">'+readingSizes.map((size,i)=>'<button data-size="'+size+'" class="'+(size===+body.dataset.readSize?'chosen':'')+'"'+
   pressed(size===+body.dataset.readSize)+'>'+['小','标准','大','特大'][i]+'</button>').join('')+'</div>'+
+  (state.skin==='glass'?'<button class="row" id="reduceGlass" role="switch" aria-checked="'+!!state.reduceGlass+'">'+icon('palette')+'降低透明度<span class="switchTrack"></span></button>':'')+
   '<button class="row" id="reduceMotion" role="switch" aria-checked="'+!!state.reduceMotion+'">'+icon('wave')+'减少动态效果<span class="switchTrack"></span></button>'+
   btn('dismiss','','完成','primary')+'</section>');
  for(const b of sheet.querySelectorAll('[data-size]'))b.onclick=()=>applyAppearance('readSize',+b.dataset.size);
+ if($('#reduceGlass'))$('#reduceGlass').onclick=()=>applyAppearance('reduceGlass',!state.reduceGlass);
  $('#reduceMotion').onclick=()=>applyAppearance('reduceMotion',!state.reduceMotion);
 }

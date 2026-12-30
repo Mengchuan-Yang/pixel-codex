@@ -1,7 +1,11 @@
 'use strict';
 const $=s=>document.querySelector(s), body=document.body, input=$('#input'),
-  flow=$('#flow'), sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
+  sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
+let flow=$('#flow');
 const paths={
+ info:'M12 3a9 9 0 1 0 .01 0M12 16v-4M12 8h.01',
+ notice:'M5 10a7 7 0 0 1 14 0c0 5 1 5 2 7H3c1-2 2-2 2-7ZM10 20a3 3 0 0 0 4 0',
+ collapse:'M4 9h5V4M9 9 3 3M20 15h-5v5M15 15l6 6',
  expand:'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
  star:'M12 3l2.8 5.7 6.3.9-4.5 4.5 1 6.3-5.6-3-5.6 3 1-6.3-4.5-4.5 6.3-.9Z',
  outline:'M9 5.5h12M9 12h12M9 18.5h8M3 5.5h.5M3 12h.5M3 18.5h.5',
@@ -53,6 +57,12 @@ if(!state)state={skin:'codex',pid:0,tid:null,projects:[
  {name:'Pixel Codex',cwd:'~/pixel-codex',chats:[]},
  {name:'Pixel Agent',cwd:'~/pixel-agent',chats:[],collapsed:true}
 ]};
+// The new appearance is the default on first launch of v3. Preserve
+// deliberately selected Pixel/Ink styles and all subsequent choices.
+if(!state.appearanceV3){
+ if(!state.skin||state.skin==='codex')state.skin='glass';
+ state.appearanceV3=true;
+}
 for(const p of state.projects)for(const c of p.chats)c.messages=[];
 const proj=()=>state.projects[state.pid], current=()=>state.browse||state.hub?undefined:proj().chats.find(t=>t.id===state.tid);
 let timer,drag;
@@ -64,16 +74,33 @@ function systemMode(value){night=value;theme()}
 function modeLabel(){return (state.mode==='system'?'系统当前为':'已固定为')+(body.dataset.mode==='dark'?'深色':'浅色')}
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change',e=>{if(!window.PixelDevice)systemMode(e.matches)});
 function toast(message){clearTimeout(timer);$('#toast').textContent=message;$('#toast').className='show';timer=setTimeout(()=>$('#toast').className='',2000)}
+// A text delta cannot represent a changed attachment set or tool selection.
+const draftOptions=owner=>JSON.stringify([owner.files,owner.plan,owner.plugin]);
+let savedOwner=null,savedPath='',savedProject=-1,savedOptions='',pendingEdit=false;
 function save(){
+ savedOwner=null;
  try{
   const snapshot=JSON.stringify(state,(k,v)=>volatileKeys.has(k)?undefined:v);
   if(window.PixelDevice?.saveState){
    if(!window.PixelDevice.saveState(snapshot))throw Error('write failed');
+   savedOwner=attachmentOwner();savedOptions=draftOptions(savedOwner);savedPath=proj().cwd;savedProject=state.pid;pendingEdit=false;
    if(localStorage.getItem(key)!==null)localStorage.removeItem(key);
   }else localStorage.setItem(key,snapshot);
   return true;
  }catch{toast('本地空间不足，请备份草稿');return false}
 }
+function persistEdit(owner){
+ if(owner===savedOwner&&proj().cwd===savedPath&&state.pid===savedProject&&savedOptions===draftOptions(owner)&&window.PixelDevice?.saveDraft){
+  try{
+   const patch=JSON.stringify({project:state.pid,cwd:proj().cwd,chat:String(current()?.id??''),text:input.value,time:owner.draftTouched});
+   if(window.PixelDevice.saveDraft(patch)){pendingEdit=true;return true}
+  }catch{}
+ }
+ return save();
+}
+function flushEdit(){if(pendingEdit)save()}
+input.addEventListener('blur',flushEdit);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushEdit()});
 function insets(t,b,ime){
  let end=atEnd();body.style.setProperty('--top',t+'px');body.style.setProperty('--bot',b+'px');body.classList.toggle('ime',ime);
  updateWindowSpace();
@@ -97,12 +124,12 @@ function theme(){
    swatch.fillStyle=css.getPropertyValue('--'+key).trim();
    return parseInt(swatch.fillStyle.slice(1),16)|0xff000000;
   };
-  PixelDevice.palette(dark,...['paper','soft','ink','muted','blue','on'].map(color),parseInt(css.getPropertyValue('--pill')));
+  PixelDevice.palette(dark,...['paper','soft','ink','muted','blue','on'].map(color),parseInt(css.getPropertyValue('--pill')),state.skin==='glass'&&!state.reduceGlass);
  }
 }
 function atEnd(){return sc.scrollHeight-sc.scrollTop-sc.clientHeight<3}
 function toEnd(){sc.scrollTop=sc.scrollHeight;updateJump()}
-function updateJump(){body.classList.toggle("underBar",sc.scrollTop>22);$('#jump').style.display=atEnd()||!current()||deckOpen?'none':'flex'}
+function updateJump(){$('#readerEnd').hidden=atEnd();body.classList.toggle("underBar",sc.scrollTop>22);$('#jump').style.display=atEnd()||!current()||deckOpen?'none':'flex'}
 const readingPositions=new WeakMap();
 let mountedChat=null;
 sc.onscroll=updateJump;
@@ -159,9 +186,10 @@ input.oninput=()=>{
  const end=atEnd(),c=current();
  if(c)c.draft=input.value;else proj().homeDraft=input.value;
  (c||proj()).draftTouched=Date.now();
- sizeInput();if(end)toEnd();feedback(0);return save();
+ sizeInput();if(end)toEnd();feedback(0);return persistEdit(c||proj());
 };
 $('#expandDraft').innerHTML=icon('expand');
+$('#leaveReading').innerHTML=icon('collapse');$('#readerEnd').innerHTML=icon('down');
 $('header button').innerHTML=icon('menu');$('#threadMore').innerHTML=icon('dots');$('#threadDirectory').innerHTML=icon('outline');
 initTools();
 $('#composer button').innerHTML=icon('plus');$('#jump').innerHTML=icon('down');$('#pull i').innerHTML=icon('up');
@@ -174,9 +202,9 @@ function previousChat(){
  return null;
 }
 function welcome(home){
- const hour=new Date().getHours(),greeting=hour<12?'Morning! ☕':hour<18?'Good afternoon! ☀️':'Good evening! 🌙';
+ const hour=new Date().getHours(),greeting=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
  const simple=home&&state.pid===0;
- const heading='<div class="welcome">'+(simple?greeting:esc(proj().name))+'<div>'+(simple?'What’s on the agenda today?':'想在这个项目里做什么？')+'</div></div>';
+ const heading='<div class="welcome">'+(simple?greeting:esc(proj().name))+'<div>'+(simple?'今天想做点什么？':'想在这个项目里做什么？')+'</div></div>';
  if(!ideas.length)return '<div class="meta" role="status">正在整理本地建议…</div>';
  if(deckOpen){
   return '<div class="expandedDeck"><div class="deckHead">'+btn('deck','chev','收起推荐','foldDeck')+btn('moreIdeas','', '换一批','moreIdeas')+btn('memory','pin','推荐设置','editMemory')+'</div>'+
@@ -210,6 +238,7 @@ function editMemory(){
 function render(animate=true){
  ++surfaceVersion;
  rememberReading();
+ if(mountedChat!==current())body.classList.remove('focusRead');
  deckOpen=false;hideMenu();syncSelection();let c=current(),home=!c,empty=home||(!c.messages.length&&!c.remote&&!c.sending);
  body.classList.toggle('hub',!!state.hub);navBar();
  if(state.hub)setupHub();else $('#hub').innerHTML='';
@@ -220,14 +249,16 @@ function render(animate=true){
  if(state.browse&&!state.hub)displayProjects();else $('#catalog').innerHTML='';
  $('#project').innerHTML=home&&state.pid===0?'':cut(proj().name)+icon('chev');
  input.value=home?(proj().homeDraft||''):c.draft;sizeInput();
+ const reused=exchangeTimeline(empty?null:c);
  flow.className=empty?'empty':'';
  ++ideaRequest;
  if(empty&&!state.browse&&!state.hub)newIdeas();
- else flow.innerHTML=empty?'':transcript(c);
- mountedChat=c;
+ else if(!reused)flow.innerHTML=empty?'':transcript(c);
+ mountedChat=c;if(!reused)indexTranscript(empty?null:c);
  const reading=c&&readingPositions.get(c);
  if(!empty){
-  typeset();reconnectWeb();restoreReading(flow,reading);
+  if(!reused)typeset();
+  reconnectWeb();restoreReading(flow,reading);
  }
  if(animate){void flow.offsetWidth;flow.classList.add('enter')}
  feedback(0);
@@ -360,7 +391,7 @@ function tree(){
  }).join('');
 }
 function treeHeading(){
- return '<div class="treeHead"><h4>Projects</h4><button aria-label="新建项目" data-a="make">'+icon('plus')+'</button></div>';
+ return '<div class="treeHead"><h4>项目</h4><button aria-label="新建项目" data-a="make">'+icon('plus')+'</button></div>';
 }
 function drawer(){
  ++surfaceVersion;
@@ -393,7 +424,7 @@ function projects(){
 function displayProjects(){
  $('#catalog').innerHTML='<div class="bar"><button class="circle" data-a="back" aria-label="返回">'+icon('back')+'</button>'+
  '<div class="tools"><button data-a="search" aria-label="搜索">'+icon('search')+'</button><button data-a="more" aria-label="更多">'+icon('dots')+'</button></div></div>'+
- '<div class="sources">'+btn('scope:all','', 'All',state.scope==='all'?'chosen':'')+
+ '<div class="sources">'+btn('scope:all','', '全部',state.scope==='all'?'chosen':'')+
  btn('scope:local','laptop','Pixel 9 Pro XL',state.scope!=='all'?'chosen':'')+'</div>'+
  '<div id="catalogScroll">'+treeHeading()+'<div id="fullTree">'+tree()+'</div></div>';
  revealBranch('#catalogScroll');
@@ -410,6 +441,8 @@ function navigateBack(){
  }
  if(hideMenu())return true;
  if(closePanel())return true;
+ if(body.classList.contains('focusRead')){focusReading(false);return true}
+ if(returnResults?.chat&&returnResults.chat===current()){search(true);return true}
  if(deckOpen){toggleDeck();return true}
  if(state.hub){state.hub=false;$('#query').blur();render(false);loadCurrent();return true}
  if(state.browse){state.browse=false;render(false);loadCurrent();return true}
@@ -418,12 +451,11 @@ function navigateBack(){
 const actions={
  draftDesk,draftEditor,directory:turnDirectory,deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
- unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
+ unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.7.7 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.0.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
- more:()=>panel('更多',(current()?.messages.length?btn('directory','outline','对话目录与导出'):'')+btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('draftDesk','edit','草稿箱')+btn('projects','folder',cut(proj().name))+
-  (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),
+ more:morePanel,focusRead:()=>focusReading(true),leaveReading:()=>focusReading(false),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},
  permissions:permissionMenu,plus:attachments,hideMenu,plan:()=>selectTool('plan'),camera:()=>filePreview('camera'),photos:()=>filePreview('photos'),file:()=>filePreview('file'),
@@ -445,6 +477,8 @@ function dispatchAction(action){
  if(key==='quoteReply')return appendText((String(window.getSelection()||'')||current().messages[index].a).replace(/^/gm,'> ')+'\n');
  if(key==='idea'){useIdea(index);return}
  if(clientAction(key,index,id))return;
+ if(key==='quick'){quickLink(arg)?.[4]();return}
+ if(key==='pinQuick'){if(quickLink(arg))pinTool(arg);return}
  if(key==='tool'){openTool(index);return}
  if(key==='thread'){state.pid=index;go(Number(id));return}
  if(key==='compose'){
@@ -488,7 +522,7 @@ function feedback(distance,down=false,target=null){
 }
 function reset(){drag=null;feedback(0)}
 function canNavigate(){
- return !deckOpen&&!state.hub&&!state.browse&&!body.classList.contains('open')&&!body.classList.contains('attaching')&&!window.getSelection()?.toString();
+ return !body.classList.contains('focusRead')&&!deckOpen&&!state.hub&&!state.browse&&!body.classList.contains('open')&&!body.classList.contains('attaching')&&!window.getSelection()?.toString();
 }
 sc.addEventListener('touchstart',e=>{
  if(e.touches.length!==1||!canNavigate()){reset();return}
@@ -589,7 +623,15 @@ document.addEventListener('touchcancel',cancelSlide,true);
 window.addEventListener('blur',cancelSlide);
 window.addEventListener('orientationchange',cancelSlide);
 // Viewport changes can move the bottom out from under the persistent pull hint.
-if(window.ResizeObserver)new ResizeObserver(()=>{if(!drag){updateJump();feedback(0)}}).observe(sc);
+if(window.ResizeObserver){
+ let pendingResize=0;
+ new ResizeObserver(()=>{
+  if(!pendingResize)pendingResize=requestAnimationFrame(()=>{
+   pendingResize=0;
+   if(!drag){updateJump();feedback(0)}
+  });
+ }).observe(sc);
+}
 window.addEventListener('resize',()=>{updateWindowSpace();if(slide?.active&&Math.abs(aside.getBoundingClientRect().width-slide.width)>1)cancelSlide();fitMenu()});
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&!body.classList.contains('open')&&!body.classList.contains('attaching'))newIdeas();

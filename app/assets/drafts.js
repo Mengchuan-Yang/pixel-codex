@@ -62,13 +62,21 @@ function draftEditor(){
  const original=input.value,start=input.selectionStart,end=input.selectionEnd;
  panel('编辑草稿','<section class="desk draftEditor">'+
   '<div class="draftLabel"><span class="cut"></span><span id="draftInfo" role="status"></span></div>'+
+  '<div id="draftWarning" hidden><span role="status"></span><button id="leaveUnsaved"></button></div>'+
   '<textarea id="largeDraft" autocomplete="off" aria-label="编辑草稿" placeholder="输入内容，完成后回到对话"></textarea>'+
   '<div class="indexActions"><button id="restoreDraft">还原</button><button id="copyDraft">复制</button>'+
   '<button id="finishDraft" class="primary">完成</button></div></section>');
  const box=$('.draftEditor'),field=$('#largeDraft'),undo=$('#restoreDraft');
  $('.draftEditor .cut').textContent=c?.title||p.name;
- let last=original,alternative=original,reverted=false,written=true;
+ const warning=$('#draftWarning'),leave=$('#leaveUnsaved');
+ const mirrored=()=>p===proj()&&c===current()&&owner===attachmentOwner()&&field.value===input.value;
+ let last=original,alternative=original,reverted=false,written=true,confirmed=false;
  const info=()=>{
+  confirmed=false;warning.hidden=written;
+  if(!written){
+   warning.querySelector('span').textContent=mirrored()?'暂时无法保存。退出应用可能丢失文字，建议先复制。':'原草稿已变化。请先复制要保留的文字。';
+   leave.textContent=mirrored()?'仅留在输入框':'放弃这次修改';
+  }
   undo.textContent=reverted?'重做':'还原';
   undo.disabled=field.value===alternative;
   $('#copyDraft').disabled=!field.value;
@@ -81,15 +89,26 @@ function draftEditor(){
   last=input.value=field.value;
   written=!!input.oninput();info();
  };
+ field.addEventListener("blur",flushEdit);
  field.value=original;
  field.oninput=()=>{
   if(reverted){alternative=original;reverted=false}
   update();
  };
  box.guard=()=>{
-  if(!written&&field.value===input.value&&owner===attachmentOwner()){written=save();info()}
+  if(!written&&mirrored()){written=save();info()}
   if(!written)toast('草稿尚未保存，请先复制文字');
   return !written;
+ };
+ leave.onclick=()=>{
+  if(written)return;
+  if(!mirrored()&&!confirmed){
+   confirmed=true;leave.textContent='确认放弃';return;
+  }
+  const retained=mirrored();
+  box.guard=null;
+  closePanel();
+  toast(retained?'文字留在输入框中，尚未保存':'已保留原草稿');
  };
  undo.onclick=()=>{
   const before=field.value;field.value=alternative;alternative=before;

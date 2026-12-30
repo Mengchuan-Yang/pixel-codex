@@ -6,52 +6,124 @@ const toolsList=[
  ['Activity','任务 执行 审批','<circle cx="12" cy="12" r="10" fill="#8b53e5"/><path d="M12 6.5v6l-3 3" stroke="white" stroke-width="1.8" stroke-linecap="round" fill="none"/>'],
  ['Codex','代码 编程','<path fill="#6992ff" d="M5 5Q7 0 13 3Q20 2 20 9Q24 14 19 18Q17 24 11 21Q4 23 4 16Q0 11 5 5Z"/><path d="M8 9l2 3-2 3m5 0h3" fill="none" stroke="white" stroke-width="1.9" stroke-linecap="round"/>'],
  ['Skills','技能 插件','<path d="M18 19A9 9 0 1 1 21 10q1 7-5 5" fill="none" stroke="#59d4c0" stroke-width="2.5" stroke-linecap="round"/><path d="M6 11l5 6q1 1 3-1l3-3q1-1 0-3l-4-4-2 2-2-2-1 1 2 2-1 1-2-2-1 1 2 2Z" fill="#18baa0"/>'],
- ['Customize','个性化 外观 设置','<path d="M4 7h16M4 17h16" stroke="#a265fc" stroke-width="2" stroke-linecap="round"/><g fill="#cc9aff" stroke="#9755fd" stroke-width="2"><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></g>'],
+ ['Customize','个性化 外观 设置 字号 字体 主题 深色 浅色 动效 通透','<path d="M4 7h16M4 17h16" stroke="#a265fc" stroke-width="2" stroke-linecap="round"/><g fill="#cc9aff" stroke="#9755fd" stroke-width="2"><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></g>'],
  ['Memory','记忆 推荐','<path d="M6 5Q7 0 13 3Q20 2 20 9Q24 14 19 18Q17 24 11 21Q4 23 4 16Q0 11 6 5Z" fill="#bddd00"/><path d="M12 17V8m0 6q-6 0-6-6 6 0 6 6m0-2q6 0 6-6-6 0-6 6" stroke="#8aa400" stroke-width="2" stroke-linecap="round" fill="none"/>'],
  ['Models','模型 推理','<rect x="3" y="3" width="9" height="9" rx="2" fill="#149ee3"/><rect x="15" y="3" width="6" height="6" rx="2" fill="#00b0f6"/><rect x="3" y="15" width="6" height="6" rx="2" fill="#00b0f6"/><rect x="12" y="12" width="9" height="9" rx="2" fill="#5bcdfb"/>']
 ];
 function tileIcon(i){return '<svg class="tileIcon" viewBox="0 0 24 24" aria-hidden="true">'+toolsList[i][2]+'</svg>'}
 let hold,cancelHold,blockTapUntil=0;
-function navBar(){
- const pinned=toolsList[state.pinnedTool];
- const items=[['home','首页',icon('home')],pinned?['tool:'+state.pinnedTool,pinned[0],tileIcon(state.pinnedTool)]:['projects','项目',icon('projects')],['hub','更多',icon('more')]];
- const selected=state.hub?2:state.browse?1:0;
- $('nav').innerHTML=items.map(([a,label,glyph],i)=>'<button data-a="'+a+'" aria-label="'+label+'" aria-current="'+(selected===i?'page':'false')+'">'+glyph+'</button>').join('');
+// Keep existing numeric tool IDs stable for saved workspaces. New destinations
+// have permanent names so the user's pinned button survives a list reorder.
+const tileNames=['项目权限','项目','添加图片','任务中心','新对话','技能与附件','外观','记忆设置','模型'];
+const quickLinks=[
+ ['drafts','草稿箱','edit','未发送 文本 drafts',()=>draftDesk()],
+ ['outputs','成果','file','下载 收藏 文件 图片 outputs',()=>results()],
+ ['find','搜索对话','search','全文 历史 归档 收藏 search',()=>search()],
+ ['files','项目文件','folder','浏览 目录 文件夹 管理器 files',()=>browseFiles(proj())],
+ ['create','新建项目','newFolder','文件夹 目录 create',()=>make()],
+ ['schedule','定时任务','notice','自动 计划 提醒 schedule',()=>timedDesk(proj())],
+ ['git','Git 版本管理','code','分支 提交 恢复点 git',()=>gitDesk(proj())],
+ ['memory','记忆库','pin','浏览 编辑 memory',()=>memories(proj())],
+ ['updates','更新与备份','down','导入 恢复 回退 backup updates',()=>maintenance()],
+ ['connection','本机服务','laptop','连接 Termux 离线 connection',()=>connection()],
+ ['account','账户','user','昵称 头像 账号 account',()=>account()],
+ ['prefs','设置','settings','触觉 震动 通知 偏好 settings',()=>preferences()]
+];
+const quickLink=id=>quickLinks.find(row=>row[0]===id);
+function pinnedItem(id=state.pinnedTool){
+ if(Number.isInteger(id)&&toolsList[id])return ['tool:'+id,tileNames[id],tileIcon(id)];
+ const row=quickLink(id);
+ return row?['quick:'+id,row[1],icon(row[2])]:null;
 }
-function toolGrid(){
- const q=$('#query').value.trim().toLowerCase();
- $('#tiles').innerHTML=toolsList.map(([name,keywords],i)=>
-  (name+' '+keywords).toLowerCase().includes(q)?
-   '<button class="tile" data-a="tool:'+i+'" data-index="'+i+'"><span>'+name+'</span>'+tileIcon(i)+(state.pinnedTool===i?icon('pin'):'')+'</button>':''
- ).join('')||'<p class="noTools">没有匹配的功能</p>';
- $('#tiles').scrollTop=0;
+function navBar(){
+ const items=[['home','首页',icon('home')],pinnedItem()||['projects','项目',icon('projects')],['hub','更多',icon('more')]];
+ const selected=state.hub?2:state.browse?1:0;
+ $('nav').innerHTML=items.map(([a,label,glyph],i)=>'<button data-a="'+a+'" aria-label="'+label+'" aria-current="'+(selected===i?'page':'false')+'">'+glyph+'<span class="navTitle">'+esc(label)+'</span></button>').join('');
+ $('nav').style.setProperty('--tab',String(selected));
+}
+function toolGrid(keepPosition=false){
+ const tiles=$('#tiles');
+ if(!tiles)return;
+ const top=keepPosition===true?tiles.scrollTop:0;
+ const query=$('#query').value.trim().toLowerCase().split(/\s+/);
+ const matches=text=>query.every(word=>text.toLowerCase().includes(word));
+ const cards=toolsList.map(([name,keywords],i)=>
+  matches(tileNames[i]+' '+name+' '+keywords)?
+   '<button class="tile" data-a="tool:'+i+'" data-index="'+i+'"><span>'+tileNames[i]+'</span>'+tileIcon(i)+(state.pinnedTool===i?icon('pin'):'')+'</button>':''
+ ).join('');
+ const links=quickLinks.map(([id,label,glyph,aliases])=>{
+  if(!matches(label+' '+aliases))return '';
+  const pinned=state.pinnedTool===id;
+  return '<div class="toolLink">'+btn('quick:'+id,glyph,esc(label),'quickOpen')+
+   '<button data-a="pinQuick:'+id+'" aria-pressed="'+pinned+'" aria-label="'+(pinned?'取消固定':'固定到底栏')+' · '+esc(label)+'">'+icon('pin')+'</button></div>';
+ }).join('');
+ tiles.innerHTML=(cards+(links?'<div class="toolLinks"><h4>快捷入口</h4>'+links+'</div>':''))||
+  '<p class="noTools" role="status">没有匹配的功能</p>';
+ tiles.scrollTop=top;
 }
 function showHub(){
  closePanel();input.blur();state.hub=true;render(false);
 }
 function setupHub(){
- $('#hub').innerHTML='<div class="bar"><button class="circle" data-a="menu" aria-label="侧栏">'+icon('menu')+'</button><span>长按固定到底栏</span><button class="circle" data-a="preferences" aria-label="设置">'+icon('settings')+'</button></div><div id="tiles"></div>';
+ $('#hub').innerHTML='<div class="bar"><button class="circle" data-a="menu" aria-label="侧栏">'+icon('menu')+'</button><span>长按卡片固定到底栏</span><button class="circle" data-a="preferences" aria-label="设置">'+icon('settings')+'</button></div><div id="tiles"></div>';
  $('#query').value='';toolGrid();
 }
 function pinTool(i){
- const remove=state.pinnedTool===i;
- state.pinnedTool=remove?null:i;navBar();toolGrid();save();
+ const target=pinnedItem(i);if(!target)return;
+ const before=state.pinnedTool,remove=before===i;
+ state.pinnedTool=remove?null:i;
+ if(!save()){state.pinnedTool=before;return}
+ navBar();toolGrid(true);
  if(state.haptic!==false)window.PixelDevice?.tick();
- toast(remove?'已恢复底栏的项目入口':'已固定 '+toolsList[i][0]+' 到底栏');
+ toast(remove?'已恢复底栏的项目入口':'已固定“'+target[1]+'”到底栏');
 }
 function openTool(i){
  [manage,projects,()=>{go(null);choose('photos')},activity,fresh,
   ()=>{go(null);attachments()},settings,()=>contextDesk(proj()),models][i]?.();
 }
+
+function menuGroup(title,items){
+ return (title?'<h4>'+esc(title)+'</h4>':'')+'<div class="groupRows">'+items.filter(Boolean).map(([key,glyph,label,value])=>
+  btn(key,glyph,'<span>'+esc(label)+'</span>'+(value?'<small>'+esc(value)+'</small>':'')+icon('chev'))).join('')+'</div>';
+}
+function morePanel(){
+ const c=current(),p=proj(),has=!!c?.messages.length;
+ const shortcuts=has?[['directory','outline','目录'],['focusRead','expand','专注阅读'],['results','file','成果'],['draftDesk','edit','草稿箱']]:
+  [['new','edit','新对话'],['search','search','搜索'],['results','file','成果'],['draftDesk','outline','草稿箱']];
+ panel('更多','<section class="grouped"><p class="cut">'+esc(c?.title||p.name)+'</p>'+
+  '<div class="shortcutGrid">'+shortcuts.map(([a,k,t])=>btn(a,k,'<span>'+t+'</span>','')).join('')+'</div>'+
+  menuGroup('',[['activity','wave','任务中心'],c&&['taskOptions','pin','任务操作与进度备注'],['projects','folder',p.name]])+
+  (c?menuGroup('当前对话',[
+   ['renameChat','edit','重命名对话'],['pin','pin',c.pin?'取消置顶':'置顶当前对话'],
+   ['archive','folder',c.archived?'从本机归档恢复':'在本机归档对话'],['refresh','down','刷新会话']
+  ]):'')+
+  menuGroup('工作台',[has&&['search','search','搜索对话'],has&&['new','edit','新建对话'],
+   ['make','plus','新建项目'],['renameProject','edit','重命名项目'],['manage','laptop','项目路径与权限'],
+   ['models','code','模型与推理强度'],!c&&['refresh','down','刷新会话']])+
+  menuGroup('',[['preferences','settings','设置'],['account','user','账户']])+'</section>');
+}
 function preferences(){
- panel('设置',btn('account','user','账户')+btn('settings','palette','外观 · '+({system:'跟随系统',dark:'深色',light:'浅色'}[state.mode]))+
- btn('connection','laptop','本机服务')+btn('manage','folder','项目与权限')+btn('models','code','模型与推理强度')+
- btn('maintenance','down','更新与备份')+btn('rootInfo','shield','Root 权限')+
- btn('notifications','wave','任务通知 · '+(window.PixelDevice?.permission()?'已授权':'未授权'))+
- btn("recall" ,"pin","记忆库")+btn("nativeMemory" ,"pin","Codex 记忆设置")+
- btn('buzz','wave','触觉反馈 <span class="prefValue">'+(state.haptic===false?'关闭':'开启')+'</span>')+
- (toolsList[state.pinnedTool]?btn('unpin','pin','恢复默认底栏'):'')+
- btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.7.7</p>');
+ const value={system:'跟随系统',dark:'深色',light:'浅色'}[state.mode];
+ const skin={codex:'Codex',glass:'通透',ink:'Ink',pixel:'Pixel'}[state.skin]||'Codex';
+ panel('设置','<section class="grouped prefsView">'+
+  menuGroup('',[['account','user','账户'],['settings','palette','外观',skin+' · '+value],
+   ['buzz','wave','触觉反馈',state.haptic===false?'关闭':'开启'],
+   pinnedItem()&&['unpin','pin','恢复默认底栏']])+
+  menuGroup('工作台',[['manage','folder','项目与权限'],['models','code','模型与推理强度'],
+   ['recall','pin','记忆库'],['nativeMemory','pin','Codex 记忆设置'],
+   ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权']])+
+  menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],['maintenance','down','更新与备份'],
+   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.0.0']])+'</section>');
+}
+function focusReading(on){
+ if(on&&(!current()?.messages.length||editingDocument()))return;
+ if(body.classList.contains('focusRead')===on)return;
+ if(on){input.blur();closePanel();hideMenu()}
+ const end=atEnd(),top=sc.scrollTop;
+ body.classList.toggle('focusRead',on);
+ if(end)toEnd();else sc.scrollTop=top;
+ updateJump();feedback(0);
+
 }
 function profilePhoto(){
  const data=service?.profile?.avatar;
@@ -99,6 +171,11 @@ function rename(){
 function initTools(){
  $('#toolSearch button').innerHTML=icon('search');
  $('#query').oninput=toolGrid;
+ $('#query').onkeydown=e=>{
+  if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+  const choices=$('#tiles')?.querySelectorAll('.tile,.quickOpen');
+  if(choices?.length===1){e.preventDefault();$('#query').blur();choices[0].click()}
+ };
  const hub=$('#hub');
  function cancel(){if(hold)clearTimeout(hold.timer);hold=null}
  cancelHold=cancel;
@@ -119,7 +196,7 @@ const attachmentOwner=()=>current()||proj();
 function syncSelection(){
  syncComposer();
  const owner=attachmentOwner();
- $('#context').innerHTML=(owner.running||owner.queue?.length?btn('taskOptions','wave',owner.running?'追加 / 排队':'队列 '+owner.queue.length,'chip'):'')+(owner.plan?btn('plan','','Plan mode ×','chip'):'')+
+ $('#context').innerHTML=searchShortcut()+(owner.running||owner.queue?.length?btn('taskOptions','wave',owner.running?'追加 / 排队':'队列 '+owner.queue.length,'chip'):'')+(owner.plan?btn('plan','','Plan mode ×','chip'):'')+
   (owner.plugin?btn('clearSkill','',cut(owner.plugin)+' ×','chip'):'')+
   (owner.files?.length?btn('preview','file',cut(owner.files.length+' 个附件 · '+owner.files[0].name),'chip'):'');
 }

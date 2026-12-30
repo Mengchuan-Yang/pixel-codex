@@ -20,13 +20,11 @@ final class Backups {
     static final int LIMIT=48*1024*1024;
     private final MainActivity a;
     private final File folder;
-    private final SharedPreferences prefs;
     private File selected;
     private boolean restoring;
     volatile boolean waitForRead;
     Backups(MainActivity a){
         this.a=a;folder=new File(a.getFilesDir(),"backups");folder.mkdirs();
-        prefs=a.getSharedPreferences("workspace",0);
     }
     private SecretKey key()throws Exception{
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
@@ -70,7 +68,7 @@ final class Backups {
         return ids;
     }
     synchronized String snapshot()throws Exception{
-        String state=prefs.getString("state",null);
+        String state=a.workspace.read();
         byte[] json=state.getBytes("UTF-8");
         int size=json.length;
         if(size>LIMIT)throw new IOException();
@@ -119,8 +117,10 @@ final class Backups {
                 else if(!Arrays.equals(data,Files.readAllBytes(f.toPath())))throw new IOException();
             }
             if(!ids.isEmpty())throw new IOException();
-            waitForRead=true;
-            if(!prefs.edit().putString("state",state).commit()){waitForRead=false;throw new IOException();}
+            synchronized(a.workspace){
+                waitForRead=true;
+                if(!a.workspace.write(state)){waitForRead=false;throw new IOException();}
+            }
         }
     }
     @JavascriptInterface public void save(){

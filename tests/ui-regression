@@ -12,11 +12,16 @@ if [ "$#" -eq 0 ]; then
 fi
 for part do
   case "$part" in
-    uxAudit|uxAuditSmall|uxGestures|uxGlass|uxDirectory|uxExport|uxFiles|uxWalk|uxProbe|uxDrafts|uxPersist|uxBase|files272|shared272|code272|widget272|backup27|audit|auditSmall|native271|gif271|media27|video271|previews271|split271|lower271|long27|panel|pan|camera27|smoke|permissions|workbench|pickers271) ;;
+    uxAudit|uxAuditSmall|uxGestures|uxGlass|uxDirectory|uxExport|uxFiles|uxWalk|uxProbe|uxDrafts|uxPersist|uxRecovery|uxFocus|uxPull|uxSplit|uxBench|uxTimeline|uxJournal|uxCompare|uxSearch|uxEndurance|uxHub|uxReview|uxResume|uxLiquid|uxBase|files272|shared272|code272|widget272|backup27|audit|auditSmall|native271|gif271|media27|video271|previews271|split271|lower271|long27|panel|pan|camera27|smoke|permissions|workbench|pickers271) ;;
     *) echo "Unknown test" >&2; exit 2 ;;
   esac
+  extra=
+  if [ "$part" = uxReview ]; then
+    case "${REVIEW_SHA256:-}" in ''|*[!a-f0-9]*) echo "Supply REVIEW_SHA256" >&2; exit 2;; esac
+    extra="-e reviewSha $REVIEW_SHA256"
+  fi
   log="$out/$part.log"
-  su -c "am instrument -w -e cwd $HOME/Projects/pixel-codex-qa-200 -e part $part local.pixelagent.codexqa200/.Check" >"$log"
+  su -c "am instrument -w $extra -e cwd $HOME/Projects/pixel-codex-qa-200 -e part $part local.pixelagent.codexqa200/.Check" >"$log"
   if ! grep -q '^PASS ' "$log" || grep -E 'FAIL|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
     echo "$part failed, check $log" >&2;exit 1
   fi

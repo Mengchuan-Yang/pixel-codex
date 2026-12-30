@@ -13,7 +13,7 @@ function querySelector(id){
 const context=vm.createContext({hljs:require('../app/assets/vendor/highlight.min.js'),document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['usage','history','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','client','suggestions','appearance','ui']){
+for(const file of ['usage','history','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','timeline','client','suggestions','appearance','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);
@@ -234,3 +234,19 @@ assert.equal(run("draftRows(window.shelf,window.shelf[0],'files','照片').lengt
 assert.equal(run("draftRows(window.shelf,window.shelf[0],'project','另一份').length"),0);
 assert.equal(run("draftRows(window.shelf,window.shelf[0],'home').length"),2);
 console.log('PASS draft aggregation, project, attachment, recency and archive');
+
+// The tool palette is searchable offline and must never pin a link just
+// because a stale/forged identifier or an invalid saved ID was supplied.
+{
+ const htmlFor=q=>run("$('#query').value="+JSON.stringify(q)+";toolGrid();$('#tiles').innerHTML");
+ assert.equal((htmlFor('').match(/class="tile"/g)||[]).length,9);
+ assert.equal((htmlFor('').match(/class="toolLink"/g)||[]).length,12);
+ assert.match(htmlFor("DraFTs"),/quick:drafts/);
+ assert.equal((htmlFor("项目  文件").match(/class="toolLink"/g)||[]).length,2);
+ assert.doesNotMatch(htmlFor("无结果 <b>"),/class="tile"|class="toolLink"|<b>/);
+ assert.match(htmlFor("通透"),/data-a="tool:6"/);
+ run("(()=>{const keep=state.pinnedTool,write=save,haptic=state.haptic;try{state.haptic=false;save=()=>true;state.pinnedTool=null;for(const [key] of quickLinks){pinTool(key);if(pinnedItem()?.[0]!=='quick:'+key)throw Error('pin '+key);pinTool(key);if(pinnedItem())throw Error('unpin '+key)}pinTool(0);if(!pinnedItem()||state.pinnedTool!==0)throw Error('lost legacy pin');pinTool('unknown');if(state.pinnedTool!==0)throw Error('unknown');save=()=>false;pinTool('files');if(state.pinnedTool!==0)throw Error('storage failure')}finally{save=write;state.haptic=haptic;state.pinnedTool=keep;navBar()}})()");
+ assert.equal(run("pinnedItem('__proto__')"),null);
+ assert.equal(run("pinnedItem(900)"),null);
+ console.log('PASS offline quick links, legacy pins, combined terms and storage failure');
+}
