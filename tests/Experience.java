@@ -77,6 +77,7 @@ final class Experience {
         case "uxWalk": readingCycles(40);break;
         case "uxProbe": readingCycles(3);break;
         case "uxUndo": undoClear();break;
+        case "uxRecent": recent();break;
         case "uxDrafts": drafts();break;
         case "uxPersist": persist();break;
         case "uxRecovery": recoverRenderer();break;
@@ -478,6 +479,43 @@ final class Experience {
         ok("temporary only","!!erasedDraft");
         waitMs(15300);
         ok("expires with field empty","!input.value&&!erasedDraft&&$('#undoClear').hidden");
+    }
+    void recent()throws Exception{
+        js("qa280.history();state.skin='glass';state.mode='dark';state.reduceMotion=true;theme();"+
+           "window.visits330=proj().chats.map(c=>c.id).join();window.first330=proj().chats[1];first330.draft='不要在列表里显示的草稿';"+
+           "proj().chats[2].archived=true;proj().chats[3].title='<img src=x>宽度测试'.repeat(9);"+
+           "proj().chats[4].dot=true;proj().chats[5].running=true;go(42);sc.scrollTop=6300;go(201);go(42)");
+        waitMs(520);
+        org.json.JSONArray point=new org.json.JSONArray(js("(()=>{const r=$('nav [data-a=home]').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()"));
+        int x=Math.round((float)point.getDouble(0)*density),y=Math.round((float)point.getDouble(1)*density);
+        long t0=SystemClock.uptimeMillis();
+        t.touch(t0,0,x,y);waitMs(715);t.touch(t0,1,x,y);waitMs(430);
+        ok("hold exposes recent without going home","current()===qa280.c&&body.classList.contains('modal')&&$('#recentList')");
+        ok("actual order, hidden archive and escaped title","$('#recentList [data-visit]').textContent.includes(first330.title)&&!$('#recentList').textContent.includes('窗边的光')&&!$('#recentList img')&&$('#recentList').textContent.includes('<img src=x>')");
+        ok("private draft withheld","!$('#recentList').textContent.includes(first330.draft)&&$('#recentList').textContent.includes('有草稿')&&$('#recentList').textContent.includes('执行中')&&$('#recentList').textContent.includes('有新回复')");
+        screen(860);
+        tap("#recentList [data-visit='0']");
+        ok("visit same project","current()===first330&&input.value===first330.draft&&proj().chats.map(c=>c.id).join()===visits330");
+        tap("nav [data-a=projects]");
+        tap("#catalog [data-a=recentChats]");
+        ok("projects entry","$('#recentList [data-visit]').textContent.includes(first330.title)");
+        tap("#recentList [data-visit='1']");
+        ok("return position and draft","current()===qa280.c&&Math.abs(sc.scrollTop-6300)<2&&input.value===qa280.c.draft");
+        js("window.peer330={id:201,title:'跨项目切换',draft:'另一个项目的草稿',loaded:true,messages:[]};window.other330={name:'花市速写',chats:[peer330],cwd:'/projects/flowers'};state.projects.push(other330);state.pid=state.projects.indexOf(other330);go(201);state.pid=state.projects.indexOf(qa280.p);go(42);recentChats()");
+        ok("cross project order","$('#recentList [data-visit]').textContent.includes('花市速写')");
+        tap("#recentList [data-visit='0']");
+        ok("same local ID in different project","current()===peer330&&proj()===other330&&input.value===peer330.draft&&first330.draft!==peer330.draft");
+        js("recentChats();qa280.c.archived=true;$('#recentList [data-visit]').click()");
+        ok("stale target ignored","current()===peer330&&!$('#recentList').textContent.includes(qa280.c.title)");
+        js("closePanel();qa280.c.archived=false;state.mode='light';theme();projects()");
+        resize(320,540,125);
+        ok("narrow project header","$('#catalog .bar').scrollWidth<=$('#catalog .bar').clientWidth+1");
+        tap("#catalog [data-a=recentChats]");
+        ok("narrow recent list","sheet.scrollWidth<=sheet.clientWidth+1&&$('#recentList .indexRow').offsetHeight>=48");
+        screen(861);
+        js("closePanel()");
+        tap("nav [data-a=home]");
+        ok("tap home unchanged","!current()&&!state.hub&&!state.browse&&!body.classList.contains('modal')");
     }
     void drafts()throws Exception{
         js("qa280.drafts()");

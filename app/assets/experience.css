@@ -350,3 +350,8 @@ body.compactHeight.ime #findBar:not([hidden]){display:none}
 #composer:has(#undoClear:not([hidden])) #input{width:calc(100% - 118px)}
 @media(max-height:520px){#undoClear{height:32px;top:0}}
 body.compactHeight #undoClear{height:30px;top:0}
+
+#recentList h4{margin:12px 6px 4px;color:var(--muted);font-size:13px;font-weight:500}
+#recentList .indexRow>svg{width:20px;height:20px;color:var(--blue)}
+#recentList em{max-width:28%;flex:none}
+#recentList p{font-size:13px;color:var(--muted);margin-inline:6px}

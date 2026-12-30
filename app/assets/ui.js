@@ -3,6 +3,7 @@ const $=s=>document.querySelector(s), body=document.body, input=$('#input'),
   sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
 let flow=$('#flow');
 const paths={
+ recent:'M3 10a9 9 0 1 1 1.7 7.3M3 4v6h6M12 7v5l3 2',
  terminal:'M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM6.5 9l3 3-3 3M12 15h5',
  info:'M12 3a9 9 0 1 0 .01 0M12 16v-4M12 8h.01',
  notice:'M5 10a7 7 0 0 1 14 0c0 5 1 5 2 7H3c1-2 2-2 2-7ZM10 20a3 3 0 0 0 4 0',
@@ -309,6 +310,7 @@ function render(animate=true){
  ++ideaRequest;
  if(empty&&!state.browse&&!state.hub)newIdeas();
  else if(!reused)flow.innerHTML=empty?'':transcript(c);
+ if(c&&mountedChat!==c)lastVisit.set(c,++visitOrder);
  mountedChat=c;if(!reused)indexTranscript(empty?null:c);
  const reading=c&&readingPositions.get(c);
  if(!empty){
@@ -380,16 +382,17 @@ function cancelChatHold(){
 }
 document.addEventListener('pointerdown',e=>{
  cancelChatHold();swallowChatClick=false;
- const row=e.target.closest('.chatLine .leaf');
+ const row=e.target.closest('.chatLine .leaf,nav [data-a=home]');
  if(!row||!e.isPrimary||e.button!==0)return;
+ const home=row.dataset.a==='home',version=surfaceVersion;
  const [,pid,id]=row.dataset.a.split(':'),p=state.projects[+pid],c=p?.chats.find(v=>v.id===+id);
- if(!c)return;
+ if(!home&&!c)return;
  chatHold={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
   chatHold=null;
-  if(!row.isConnected||slide?.active)return;
+  if(!row.isConnected||slide?.active||surfaceVersion!==version||document.hidden)return;
   swallowChatClick=true;cancelSlide();
   if(state.haptic!==false)window.PixelDevice?.tick?.();
-  titleOptions(p,c);
+  if(home)recentChats();else titleOptions(p,c);
  },500)};
 },true);
 document.addEventListener('pointermove',e=>{
@@ -397,7 +400,7 @@ document.addEventListener('pointermove',e=>{
 },true);
 for(const type of ['pointerup','pointercancel','scroll'])document.addEventListener(type,cancelChatHold,true);
 window.addEventListener('blur',cancelChatHold);
-document.addEventListener('contextmenu',e=>{if(e.target.closest('.chatLine .leaf'))e.preventDefault()});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.chatLine .leaf,nav [data-a=home]'))e.preventDefault()});
 document.addEventListener('click',e=>{
  if(swallowChatClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();swallowChatClick=false}
 },true);
@@ -496,7 +499,7 @@ function projects(){
 }
 function displayProjects(){
  $('#catalog').innerHTML='<div class="bar"><button class="circle" data-a="back" aria-label="返回">'+icon('back')+'</button>'+
- '<div class="tools"><button data-a="search" aria-label="搜索">'+icon('search')+'</button><button data-a="more" aria-label="更多">'+icon('dots')+'</button></div></div>'+
+ '<div class="tools"><button data-a="recentChats" aria-label="最近对话">'+icon('recent')+'</button><button data-a="search" aria-label="搜索">'+icon('search')+'</button><button data-a="more" aria-label="更多">'+icon('dots')+'</button></div></div>'+
  '<div class="sources">'+btn('scope:all','', '全部',state.scope==='all'?'chosen':'')+
  btn('scope:local','laptop','Pixel 9 Pro XL',state.scope!=='all'?'chosen':'')+'</div>'+
  '<div id="catalogScroll">'+treeHeading()+'<div id="fullTree">'+tree()+'</div></div>';
@@ -525,7 +528,7 @@ function navigateBack(){
  return false;
 }
 const actions={
- draftDesk,draftEditor,directory:turnDirectory,deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
+ recentChats,draftDesk,draftEditor,directory:turnDirectory,deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},

@@ -213,6 +213,12 @@ assert.equal(run("leafAt([{start:0},{start:3},{start:6}],3).start"),3);
 assert.equal(run("leafAt([{start:0},{start:3},{start:6}],5).start"),3);
 console.log('PASS literal search, Unicode and styled text boundaries');
 
+run("window.recentsTest=[{name:'甲',chats:Array.from({length:12},(_,n)=>({id:n,updated:n,remote:'qa'+n}))}];lastVisit.set(window.recentsTest[0].chats[1],5);window.recentsTest[0].chats[8].archived=true");
+assert.equal(run("recentRows(window.recentsTest,window.recentsTest[0].chats[11]).map(r=>r.c.id).join()"),'1,10,9,7,6,5,4,3');
+assert.equal(run("window.recentsTest[0].chats[0].id"),0);
+assert.doesNotMatch(run("JSON.stringify(window.recentsTest)"),/visit|order/i);
+console.log('PASS bounded recent visits without reordering saved projects');
+
 // Turn filtering must never inject raw HTML or mutate the order of a transcript.
 run("window.navData=[{id:1,q:'<img>',a:'~~~JS\\nconst MAPLE=1\\n~~~'},{id:2,a:'\x60file.md\x60'},{id:3,q:'error',status:'failed'}]");
 for(const [kind,result] of [['code','1'],['files','2'],['stars','3,1'],['issues','3'],['all','3,2,1']])

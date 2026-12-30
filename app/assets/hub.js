@@ -47,6 +47,8 @@ function navBar(){
    if(button.getAttribute('aria-current')!==value)button.setAttribute('aria-current',value);
   }
  }else nav.innerHTML=items.map(([a,label,glyph],i)=>'<button data-a="'+a+'" aria-label="'+label+'" aria-current="'+(selected===i?'page':'false')+'">'+glyph+'<span class="navTitle">'+esc(label)+'</span></button>').join('')+'<i class="navIndicator" aria-hidden="true"></i>';
+ if(nav.firstElementChild&&!nav.firstElementChild.hasAttribute('aria-description'))
+  nav.firstElementChild.setAttribute('aria-description','长按打开最近对话');
  nav.style.setProperty('--tab',String(selected));
 }
 function toolGrid(keepPosition=false){

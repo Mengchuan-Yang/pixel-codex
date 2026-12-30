@@ -164,3 +164,41 @@ function historyAction(key,i){
  }
  return false;
 }
+
+// Keep visit order separate from the project tree and from saved state.
+// A removed chat cannot be retained by this index.
+const lastVisit=new WeakMap();
+let visitOrder=0;
+function recentRows(projects,active){
+ const seen=[],others=[];
+ for(const p of projects)for(const c of p.chats){
+  if(c===active||c.archived||(!c.remote&&!c.messages?.length&&!c.draft?.trim()&&!c.files?.length&&!c.pending))continue;
+  const order=lastVisit.get(c)||0;
+  (order?seen:others).push({p,c,order});
+ }
+ seen.sort((a,b)=>b.order-a.order);
+ others.sort((a,b)=>(b.c.updated||b.c.created||0)-(a.c.updated||a.c.created||0));
+ return seen.concat(others).slice(0,8);
+}
+function recentChats(){
+ const rows=recentRows(state.projects,current());
+ let section='';
+ const buttons=rows.map(({p,c,order},i)=>{
+  const group=order?'本次打开过':'最近更新';
+  const head=section===group?'':'<h4>'+group+'</h4>';section=group;
+  const status=c.running?'执行中':c.pending?'待确认':c.dot?'有新回复':c.draft?.trim()||c.files?.length?'有草稿':'';
+  return head+'<button data-visit="'+i+'" class="indexRow">'+icon(c.running?'wave':c.pin?'pin':'chat')+
+   '<span><strong>'+esc(c.title||'新对话')+'</strong><small>'+esc(p.name)+'</small></span>'+
+   (status?'<em>'+status+'</em>':'')+'</button>';
+ }).join('');
+ panel('最近对话','<section id="recentList">'+(buttons||'<p class="emptyList">还没有其他对话</p>')+
+  '<p>长按底栏「首页」也可以切换对话。</p></section>'+btn('search','search','搜索全部对话'));
+ $('#recentList').onclick=e=>{
+  const b=e.target.closest('[data-visit]');if(!b)return;
+  const row=rows[+b.dataset.visit];
+  if(!row||!state.projects.includes(row.p)||!row.p.chats.includes(row.c)||row.c.archived){
+   recentChats();toast('这段对话已变动，请重新选择');return;
+  }
+  state.pid=state.projects.indexOf(row.p);go(row.c.id);
+ };
+}
