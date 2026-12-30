@@ -292,3 +292,7 @@ html.nativePanel,html.nativePanel body[data-skin=glass]{background:transparent}
 .nativePanel .drawer aside{--drawer-progress:1!important}
 .endPanel :is(aside,#sheet,#sheetLens,#shade){transition:none!important}
 .settlePanel :is(aside,#sheet,#shade){pointer-events:none!important}
+
+body[data-skin=glass] :is(header .circle,header .tools,#meter).glideLens::after{
+ backdrop-filter:var(--lens)
+}

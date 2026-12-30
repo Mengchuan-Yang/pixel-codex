@@ -60,6 +60,7 @@
    node.classList.remove('liquidMotion');
    node.style.removeProperty('--scrollLens');
   }
+  if(scrolling)for(const node of smallLenses)node.classList.remove('glideLens');
   scrolling=false;previousStep=null;
   group=[];
   if(frame)cancelAnimationFrame(frame);
@@ -127,8 +128,12 @@
  // A scroll impulse bends the floating chrome towards the travel direction.
  // Ignore jumps to a new transcript, and sleep once the spring has settled.
  const trayLenses=[$('#composer'),$('nav')];
+ // Each SVG backdrop needs a separate render pass, regardless of the
+ // area. Keep the two large moving lenses, and let small controls use
+ // their live blur during a fling. Touch and rest use the full lens.
+ const smallLenses=[$('header .circle'),$('header .tools'),$('#meter')];
  const surfaces={
-  scroll:[$('header .circle'),$('header .tools'),...trayLenses],
+  scroll:trayLenses,
   catalogScroll:trayLenses,tiles:[$('#toolSearch'),$('nav')]
  };
  let sourceId,top=0,stamp=0;
@@ -141,8 +146,10 @@
   if(group.length&&(!same||!scrolling))detach();
   sourceId=node.id;top=node.scrollTop;stamp=now;
   if(!same||elapsed>90||!delta||Math.abs(delta)>innerHeight/2)return;
-  scrolling=true;
-  if(!group.length)group=surfaces[node.id];
+  if(!scrolling){
+   scrolling=true;group=surfaces[node.id];
+   if(node===sc)for(const item of smallLenses)item.classList.add('glideLens');
+  }
   tx=0;ty=clampUnit(delta/Math.max(8,elapsed)*.48);goal=Math.abs(ty);
   release=now+46;schedule();
  },{capture:true,passive:true});

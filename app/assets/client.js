@@ -134,7 +134,7 @@ function paint(c,follow=false){
  if(current()!==c)return;
  $('#threadCLI').hidden=!c.remote||!service?.termux;
  $('#threadDirectory').hidden=!c.messages.length;
- const end=atEnd(),top=sc.scrollTop;
+ const position=follow?null:readPosition();
  flow.className='';
  if(!patchTranscript(c)){
   const reading=captureReading(flow);
@@ -142,7 +142,7 @@ function paint(c,follow=false){
   indexTranscript(c);typeset();restoreReading(flow,reading);
  }
  reconnectWeb();sizeInput();
- if(end||follow)toEnd();else sc.scrollTop=top;
+ restorePosition(position);
  if(!drag)feedback(0);
 }
 async function loadCurrent(force=false,older=false){
@@ -152,7 +152,6 @@ async function loadCurrent(force=false,older=false){
  c.loading=true;
  try{
   const result=await rpc('read',{cwd:p.cwd,remote:c.remote,cursor:older?c.older:null});
-  const height=sc.scrollHeight,top=sc.scrollTop;
   const live=c.running&&c.messages.find(m=>m.id===c.turn&&m.status==='inProgress');
   const ids=new Set(c.messages.map(m=>m.id));
   const overlap=!older&&result.cursor&&result.messages.length?c.messages.findIndex(m=>m.id===result.messages[0].id):-1;
@@ -165,7 +164,6 @@ async function loadCurrent(force=false,older=false){
   rememberOutputs(p,c);
   if(overlap<=0)c.older=result.cursor;c.loaded=true;c.readError='';
   paint(c,!older&&!force);
-  if(older&&current()===c)sc.scrollTop=top+sc.scrollHeight-height;
  }catch(e){c.readError=e.error||'历史暂时不可用';paint(c)}
  finally{
   c.loading=false;

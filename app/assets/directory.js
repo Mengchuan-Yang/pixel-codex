@@ -153,10 +153,8 @@ function turnDirectory(){
    }
    if(!active())return;
    if(c.loading||remote!==c.remote||cursor!==c.older||first!==c.messages[0]?.id)throw Error('历史已更新');
-   const h=sc.scrollHeight,top=sc.scrollTop;
    c.messages=[...pages.reverse().flat(),...c.messages];c.older=after;
    rememberOutputs(p,c);paint(c);
-   sc.scrollTop=top+sc.scrollHeight-h;
    notice=stop?'已暂停 · '+c.messages.length+' 轮':'';
   }catch(e){notice=e.error||e.message||'读取失败，请重试'}
   finally{loading=false;if(active())show()}

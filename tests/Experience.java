@@ -83,6 +83,7 @@ final class Experience {
         case "uxSplit": split();break;
         case "uxBench": benchmark();break;
         case "uxTimeline": timeline();break;
+        case "uxAnchor": anchor();break;
         case "uxJournal": journal();break;
         case "uxCompare": compare();break;
         case "uxSearch": search();break;
@@ -503,11 +504,15 @@ final class Experience {
     void readingMode()throws Exception{
         js("state.skin='glass';theme();qa280.history(42);sc.scrollTop=950;updateJump()");
         double start=Double.parseDouble(js("sc.scrollTop"));
-        double before=Double.parseDouble(js("sc.clientHeight"));
+        // The glass tray overlays a full-height scroller. Measure what the
+        // reader can actually see, excluding the tray even when it floats.
+        js("window.readableHeight=()=>{const r=sc.getBoundingClientRect(),f=$('footer');return (f.offsetHeight?Math.min(r.bottom,f.getBoundingClientRect().top):r.bottom)-r.top}");
+        double before=Double.parseDouble(js("readableHeight()"));
         tap("#threadMore");
         screen(550);
         tap("[data-a=focusRead]");
-        ok("reading mode gives more space","body.classList.contains('focusRead')&&!$('footer').offsetHeight&&sc.clientHeight>"+(before+80));
+        t.log.append("\nvisible height "+before+" -> "+js("readableHeight()"));
+        ok("reading mode gives more space","body.classList.contains('focusRead')&&!$('footer').offsetHeight&&readableHeight()>"+(before+80));
         ok("reading position retained","Math.abs(sc.scrollTop-"+start+")<3&&$('#readerEnd').offsetWidth>0");
         screen(551);
         tap("#threadDirectory");
@@ -530,9 +535,9 @@ final class Experience {
         screen(553);
         js("closePanel();go(42);state.mode='light';theme();sc.scrollTop=240");
         waitMs(580);
-        double narrow=Double.parseDouble(js("sc.clientHeight"));
+        double narrow=Double.parseDouble(js("readableHeight()"));
         js("focusReading(true)");
-        ok("small reading space","sc.clientHeight>"+narrow+"&&$('#leaveReading').offsetWidth>=40");
+        ok("small reading space","readableHeight()>"+narrow+"&&$('#leaveReading').offsetWidth>=40");
         tap("#leaveReading");
         ok("close focus directly","!body.classList.contains('focusRead')");
     }
@@ -676,6 +681,39 @@ final class Experience {
         ok("expired while away","!recentTimeline&&!$('#stage').inert&&!flow.childElementCount");
         js("go(42);projects();go(201)");
         ok("switch while parked","current().id===201&&!$('#stage').inert&&!flow.querySelector('[data-turn=r9]')");
+    }
+    void anchor()throws Exception{
+        js("qa280.history();state.skin='glass';state.reduceMotion=true;theme();go(42);qa280.pages();"+
+           "window.spot=id=>flow.querySelector('[data-turn='+id+']').getBoundingClientRect().top-sc.getBoundingClientRect().top;"+
+           "window.place=(id,y=95)=>{sc.scrollTop+=spot(id)-y};"+
+           "window.grow=i=>qa280.c.messages[i].a+='\\n\\n池塘边的花瓣。'.repeat(11);"+
+           "window.here=id=>Math.abs(spot(id)-95)<2");
+        waitMs(500);
+        js("place('r184')");
+        ok("reading in middle","here('r184')&&!atEnd()");
+        js("grow(25);paint(current());");
+        t.log.append("\nanchor after refresh "+js("spot('r184')"));
+        ok("earlier reply grew","here('r184')");
+        js("current().messages.unshift({id:'first',q:'最前面',a:'回复'});current().messages[30].a='';grow(358);paint(current())");
+        ok("both sides changed","here('r184')");
+        js("current().messages.splice(13,2);paint(current())");
+        ok("history removed","here('r184')");
+        js("go(201);grow(31);go(42)");
+        ok("parked with live edit","here('r184')");
+        js("projects();forgetTimeline();grow(37);go(42)");
+        ok("cold return with edits","here('r184')");
+        js("loadCurrent(true,true)");
+        ok("one older page","current().older==='page2'&&!current().loading&&here('r184')");
+        js("turnDirectory();$('#olderScan').click()");
+        ok("all earlier pages","!current().older&&here('r184')");
+        js("closePanel();window.fallback=spot('r185');grow(37);current().messages=current().messages.filter(m=>m.id!=='r184');paint(current())");
+        ok("removed turn falls back to neighbour","Math.abs(spot('r185')-fallback)<2");
+        js("toEnd();grow(10);paint(current());");
+        ok("tail follows","atEnd()");
+        js("place('r200');paint(current(),true)");
+        ok("explicit send follows","atEnd()");
+        js("place('r200');go(201);go(42)");
+        ok("draft and position survived","here('r200')&&input.value===qa280.c.draft");
     }
     void journal()throws Exception{
         android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
@@ -1518,9 +1556,10 @@ final class Experience {
         waitMs(220);
         ok("reduced transparency","!$('.liquidMotion')&&getComputedStyle($('#composer'),'::after').display==='none'");
         js("act303('pointerup',.5);state.reduceGlass=false;updateAppearance();"+
-           "window.steps303=new Set();window.mo303=new MutationObserver(()=>{const s=$('#composer').style.getPropertyValue('--scrollLens');if(s)steps303.add(s)});mo303.observe($('#composer'),{attributes:true,attributeFilter:['style']})");
+           "window.glide303=false;window.steps303=new Set();window.mo303=new MutationObserver(()=>{glide303||=!!$('#meter.glideLens')&&!!$('header .tools.glideLens');const s=$('#composer').style.getPropertyValue('--scrollLens');if(s)steps303.add(s)});mo303.observe($('#composer'),{attributes:true,attributeFilter:['style']})");
         t.swipe(1050,480);t.swipe(480,1050);
         ok("scroll lens in both directions","[...steps303].some(s=>/scroll--[1-9]/.test(s))&&[...steps303].some(s=>/scroll-[1-9]/.test(s))");
+        ok("small lenses glide and recover","glide303&&!$('.glideLens')&&lens321($('#meter')).includes('liquid-lens')&&lens321($('header .tools')).includes('liquid-lens')");
         ok("scroll returns to rest","!$('.liquidMotion')&&!$('#composer').style.getPropertyValue('--scrollLens')");
         js("mo303.disconnect()");
     }

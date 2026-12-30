@@ -2,6 +2,44 @@
 // Keep only the mounted conversation. A refresh can change older rows, so
 // compare their presentation even if the currently streaming ID is unchanged.
 let mountedTurns=null;
+// Use layout coordinates within #flow. A tab transition may still be
+// translating it, so viewport rectangles would bake in the animation.
+function visibleTurns(){
+ return mountedTurns?.nodes||flow.querySelectorAll?.(':scope > .turn');
+}
+function readPosition(){
+ if(atEnd())return {top:null};
+ const top=sc.scrollTop,nodes=visibleTurns();
+ if(!nodes?.length)return {top};
+ const line=top+Math.min(sc.clientHeight*.42,parseFloat(getComputedStyle(sc).scrollPaddingTop)||92);
+ let lo=0,hi=nodes.length-1;
+ while(lo<hi){
+  const mid=(lo+hi)>>1,row=nodes[mid];
+  if(row.offsetTop+row.offsetHeight<=line)lo=mid+1;else hi=mid;
+ }
+ // The stored state may outlive the cached DOM. Keep just the identifiers
+ // and screen offsets, including neighbours in case a turn disappears.
+ const marks=[];
+ for(const index of [lo,lo+1,lo-1]){
+  const row=nodes[index];
+  if(row)marks.push({index,id:row.dataset.turn,y:row.offsetTop-top});
+ }
+ return {top,marks};
+}
+function restorePosition(position){
+ if(position?.top==null){toEnd();return}
+ let top=position.top;
+ if(position.marks){
+  const nodes=visibleTurns();
+  for(const {index,id,y} of position.marks){
+   let row=nodes[index];
+   if(row?.dataset.turn!==id)row=Array.prototype.find.call(nodes,n=>n.dataset.turn===id);
+   if(row){top=row.offsetTop-y;break}
+  }
+ }
+ sc.scrollTop=top;
+ updateJump();
+}
 function turnSnapshot(c,m){
  return {id:m.id,q:m.q,a:m.a,meta:JSON.stringify([
   m.status,m.error,m.steps,m.runtime,!!c.stars?.includes(m.id),

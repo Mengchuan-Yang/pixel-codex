@@ -67,12 +67,9 @@ function updateAppearance(){
  body.dataset.readSize=String(readingSizes.includes(state.readSize)?state.readSize:16);
 }
 function applyAppearance(key,value){
- const end=atEnd(),top=sheet.scrollTop;
- const anchor=end?null:[...flow.querySelectorAll('.turn')].find(t=>t.getBoundingClientRect().bottom>sc.getBoundingClientRect().top+100);
- const before=anchor?.getBoundingClientRect().top;
+ const position=readPosition(),top=sheet.scrollTop;
  state[key]=value;theme();
- if(end)toEnd();
- else if(anchor)sc.scrollTop+=anchor.getBoundingClientRect().top-before;
+ restorePosition(position);
  save();settings();sheet.scrollTop=top;
 }
 function settings(){

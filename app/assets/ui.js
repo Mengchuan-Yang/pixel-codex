@@ -182,7 +182,7 @@ function restoreReading(root,reading){
 }
 function rememberReading(){
  if(!mountedChat?.messages?.length||!flow.querySelectorAll)return;
- readingPositions.set(mountedChat,{top:atEnd()?null:sc.scrollTop,...captureReading(flow)});
+ readingPositions.set(mountedChat,{...readPosition(),...captureReading(flow)});
 }
 const autoGrow=!!window.CSS?.supports('field-sizing','content');
 const controlMarkup=new WeakMap();
@@ -300,7 +300,7 @@ function render(animate=true){
  }
  if(animate&&!reused){void flow.offsetWidth;flow.classList.add('enter')}
  feedback(0);
- if(reading?.top!=null&&!c.sending){sc.scrollTop=reading.top;updateJump()}else toEnd();
+ restorePosition(c?.sending?null:reading);
  save();connectionLabel();
 }
 function go(id){state.hub=false;closePanel();input.blur();state.browse=false;state.tid=id;if(id!==null)proj().collapsed=false;if(current())current().dot=false;render();loadCurrent()}
