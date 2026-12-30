@@ -10,9 +10,17 @@
 
 ## 后台常驻与退出
 
-`WorkspaceSession` 是可选的前台服务，提供返回工作台和关闭常驻的通知按钮。开关单独保存在这台设备上。Android 移除任务时通过 `stopWithTask` 停止服务。没有开机自启、保活闹钟、轮询、唤醒锁或代替用户打开 Termux 的逻辑。后台任务已有的 `Monitor` 继续按任务编号跟踪进度。常驻开关不改变 Termux 的运行权限。
+`WorkspaceSession` 由可见的工作台启动。移走最近任务时服务继续运行，系统回收后按 Android 的 `START_STICKY` 规则尝试重建。不会注册开机启动、定时唤醒或常驻 Root Shell。常规安装可单独开启工作台通知。
 
-在隔离包运行 `tests/ui-regression uxResident uxResidentExit uxResidentIdle`，依次核对设置、通知按钮、移到后台、移除任务、主动重开与静置重绘。验收通知按钮前需允许测试包的通知权限。长时间锁屏、热保护与系统回收可能影响任务，不能保证进程永不退出。
+联动安装由设备主用户运行 `PIXEL_LINKED=1 ./install`。配对完成后安装脚本在客户端私有目录放置 `pixel.linked` 标记，并启用本机完整访问。启用常驻后，打开应用通过固定的 Root 命令请求 TermuxService 获取唤醒锁并在后台运行已安装的 `control start`。执行者仍是 Termux 自己，重复打开会复用现有服务。锁屏时 CPU 可以持续工作，耗电会增加。关闭「设置 → 后台常驻」会请求释放 Termux 的共享唤醒锁，其他终端也会受影响。要完全停用联动，先关闭常驻，运行 `su -c 'mv /data/user/0/local.pixelagent.codex/pixel.linked /data/user/0/local.pixelagent.codex/pixel.linked.off'` 并重新打开。另用 `bridge/control full-access-off` 关闭完整访问。设备的 Root 授权在超级用户管理器单独管理。
+
+关机入口检查来自前台本机页面的真实点击。配套服务核对活动会话和待确认操作。独立 Codex 进程只在退出检查时使用同一用户下的进程状态与本地会话事件类型判断是否忙碌。检测到独立前台作业时停止退出。应用管理的会话会通过 `turn/steer` 要求模型在安全边界写下带本轮标识的断点。服务回读相同目录、会话、轮次和最终回复，将摘要存入本机 SQLite。模型不能保证外部操作已经成功，续办时仍需核对。检测完成后短时暂停新派发，工作台保存本地状态，再请求关闭 Termux 和 Pixel Codex。不会自动重放任何用户指令。
+
+`Monitor` 只跟踪应用生成的任务编号。Android 16 及以上请求把正在执行的任务提升为实时更新。锁屏文案使用固定阶段和计数，不显示用户请求、命令、文件名或回复。系统策略和用户授权决定能否提升。空闲常驻通知不申请提升。
+
+- `python tests/cli_roundtrip.py --checkpoint` 通过真实 App Server 与本地模拟模型核对追加、保存和同一会话续办。
+- `tests/ui-regression uxResident uxResidentExit uxResidentIdle uxPower uxLive uxCold` 核对设置、移除任务、空闲重绘、退出流程、系统通知和首次打开菜单。隔离包用测试实现替换 Root 生命周期命令。测试通知时需先允许隔离包的通知权限。
+- 强行停止、重启、长时间锁屏和资源回收可能中断任务。关闭 Termux 会结束所有终端，独立后台进程和未提交的终端输入不在断点保护范围内。
 
 ## 工具链
 
