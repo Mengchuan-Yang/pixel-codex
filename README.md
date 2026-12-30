@@ -2,13 +2,48 @@
 
 Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 上开发，正式版提供签名 APK 和 Termux 配套服务。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
 
-[验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
+[下载 3.2.1](https://github.com/Mengchuan-Yang/pixel-codex/releases/tag/v3.2.1) · [安装与升级](#安装与升级) · [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
 ## 3.2.1 在 Termux 继续对话
 
-在已保存的对话右上角点终端图标，或在「更多」里选「在 Termux 中继续」。手机会打开已安装的 Termux，由它提供终端、字体、键盘和快捷键。用系统返回手势或最近任务回到 Pixel Codex。两边使用同一个 Codex 会话，聊天草稿单独保留。首次安装请按[开发说明](docs/operations.md)准备本机服务。
+在已保存的对话右上角点终端图标，或在「更多」里选「在 Termux 中继续」。手机会打开已安装的 Termux，由它提供终端、字体、键盘和快捷键。用系统返回手势或最近任务回到 Pixel Codex。两边使用同一个 Codex 会话，聊天草稿单独保留。键盘展开时，第一次返回可能先收起键盘。
 
 通透主题下，「更多」和侧栏在背景静止时用 Android GPU 合成拖动和渐隐。触摸时按需请求高刷新率，静止后交回系统调度。[用法与验收范围](docs/ui-3.0.0.md)
+
+在 **设置 → 本机 → 后台常驻** 中，可以开启工作台通知，随时从 Termux 返回。这个选项默认关闭。常驻服务不轮询、不持有唤醒锁。划掉 Pixel Codex 会结束本次常驻，下次打开按设置恢复。在通知或设置里选择「关闭常驻」可持续关闭。正在执行的任务仍由 Termux 管理，任务通知相互独立。
+
+## 安装与升级
+
+首次安装及从旧版升级都请使用 [Termux 完整安装包](https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.2.1/PixelCodex-v3.2.1-termux.tar.gz) 和 [SHA256SUMS](https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.2.1/SHA256SUMS)。完整包包含签名 APK、配套服务和配对脚本。单独的 APK 仅适用于已经部署并配对 3.2.1 服务的设备。自行签名的用户请使用原签名[从源码构建](#构建与安装)。
+
+适用环境为 Android 13 及以上的主用户、已获 Root 授权的 Termux、Python 3.11 及以上、OpenSSL、curl、tar 和已登录的 Codex CLI。实测 Android 17、Termux 0.118.3、Python 3.14、Codex CLI 0.180.0。会话终端还需要 CLI 支持 Unix 套接字和远程恢复。仅在自己的设备上安装。先保存草稿，等待当前任务结束，无需卸载旧版或清空数据。
+
+在 Termux 运行以下命令。它会在私有临时目录校验并解包，已有的项目和源码目录会保留。
+
+```sh
+(
+  set -eu
+  umask 077
+  codex login status
+  python -m pip install --only-binary=:all: websockets==15.0.1
+  url=https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.2.1
+  dest="$HOME/.local/share/pixel-codex-install"
+  mkdir -p "$dest" "$HOME/pixel-codex" "$HOME/pixel-agent"
+  work=$(mktemp -d "$dest/3.2.1.XXXXXXXX")
+  cd "$work"
+  curl -fLO "$url/PixelCodex-v3.2.1-termux.tar.gz"
+  curl -fLO "$url/SHA256SUMS"
+  grep '  PixelCodex-v3\.2\.1-termux\.tar\.gz$' SHA256SUMS | sha256sum -c -
+  tar -xzf PixelCodex-v3.2.1-termux.tar.gz
+  cd pixel-codex
+  printf '安装目录 %s\n' "$PWD"
+  cat install
+)
+```
+
+检查脚本后，在上一步打印的安装目录运行 `./install`。脚本会检查服务是否空闲，安装 Termux 登录启动项，同签名覆盖 APK，并写入本机配对。保留该目录以便重新安装。不要分享配对文件、私钥或 Codex 登录文件。
+
+安装后打开 Pixel Codex，进入 **设置 → 本机 → 本机服务** 复查连接。如果手机上的后台管理工具会主动停止应用，请把 Termux 和 Pixel Codex 都加入例外。系统仍可在资源不足时回收进程。
 
 ## 3.1.0 全屏编辑与交互性能
 
@@ -123,8 +158,6 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 ## 2.0.0 手机工作台
 
-本地开发版，安装时需要同时更新 APK 和 Termux 服务。旧的 1.3.0 发布包不含这些功能。
-
 | 功能 | 入口与用法 |
 | --- | --- |
 | 后台与恢复 | 在「任务中心」允许通知。执行期间 Android 前台服务按发送编号跟踪任务，点击通知回到对应会话。断线后先核对历史。 |
@@ -144,35 +177,11 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 ## 1.4.0 本地记忆建议
 
-本版需要配套的本机服务和 Android 客户端一起更新。从源码构建后运行 `./install`。下方 1.3.0 公开安装包不含本次改动。
-
 进入首页、打开空白对话、回到前台或重新展开卡片时，会按当前项目换一组建议。展开后可直接点「换一批」。点某一条只会将文字加入草稿。点击发送后才会将草稿发给所选模型。
 
 生成过程使用本机规则，不发起模型请求。服务只读 Codex 本地记忆索引 `~/.codex/memories_v2/memory_summary.md` 中与项目路径匹配的标题和分类线索，不返回原始记忆正文。卡片根据主题和任务类型组合提示词，同时参考用户填写的项目记忆。缺少匹配时可使用当前项目的置顶及最近对话标题，或提供项目起步建议。每张卡片均标明来源。项目状态保存最近 27 张卡片的去重标记，素材有限时主题和措辞可能再次出现。
 
 在「项目记忆」中可以按项目关闭 Codex 本地记忆建议。该开关只影响卡片，不修改 Codex 的记忆设置或文件。
-
-## 安装 1.3.0
-
-从 [GitHub Releases](https://github.com/Mengchuan-Yang/pixel-codex/releases/latest) 下载。首次安装选择 `PixelCodex-v1.3.0-termux.tar.gz` 和 `SHA256SUMS`。压缩包包含签名 APK、本机服务和配对脚本。已配对的 1.2.0 用户也可以只用 APK 覆盖升级。自行构建的 APK 需要沿用原签名。
-
-适用环境为 Android 13 及以上的主用户、已获 Root 授权的 Termux、Python、OpenSSL 命令行和已登录的 Codex CLI。实测 Android 17、ARM64 和 Codex CLI 0.180.0。需要能够在 Termux 中运行 `codex app-server`。先确认设备满足条件，阅读安装脚本再执行。以下示例在 Termux 的空目录中运行，要求 `~/pixel-codex` 尚不存在。已有源码目录请保留，使用下方构建步骤。
-
-```sh
-set -e
-codex login status
-url=https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v1.3.0
-curl -fLO "$url/PixelCodex-v1.3.0-termux.tar.gz"
-curl -fLO "$url/SHA256SUMS"
-grep '  PixelCodex-v1.3.0-termux.tar.gz$' SHA256SUMS | sha256sum -c -
-test ! -e "$HOME/pixel-codex"
-tar -xzf PixelCodex-v1.3.0-termux.tar.gz -C "$HOME"
-mkdir -p "$HOME/pixel-agent"
-cd "$HOME/pixel-codex"
-cat install
-```
-
-确认脚本后在同一目录执行 `./install`。它会部署本地服务、设置 Termux 登录启动项、安装并配对 APK。初始项目为 `~/pixel-codex` 和 `~/pixel-agent`。保持服务目录私密，不要分享配对文件、证书私钥或 Codex 登录文件。
 
 ## 可选的客户端 Root 验证
 
@@ -223,10 +232,10 @@ cd ~/pixel-codex
 重新打开一个 Termux 交互式登录会话会尝试启动服务。手动检查和恢复可运行以下命令。
 
 ```sh
-cd ~/pixel-codex
-bridge/control status
-bridge/control start
-python bridge/health.py
+cd ~/.local/lib/pixel-codex
+./control status
+./control start
+python health.py
 ```
 
 回到客户端点重连。连接不明时先查看任务和历史，避免重复发送。手机重启后需先打开 Termux。Android 如回收 Termux 进程，运行中的任务可能中断。

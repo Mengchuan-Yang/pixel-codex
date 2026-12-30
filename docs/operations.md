@@ -6,7 +6,13 @@
 2. 用 `./loop` 运行原型手势、正式界面状态、Python 会话测试、语法与敏感文件名检查。检查范围不包含真实账号和网络。
 3. 用 `./loop qa` 构建独立包，在专用目录验收。涉及协议的改动核对手机上 `codex app-server generate-ts` 输出。真实消息测试会使用当前账户额度。
 4. 修复发现的问题，重新跑相关检查。用 `./loop build` 构建正式包。确认没有活动任务后运行 `./install`，检查包名、服务、桌面入口和前台交互。
-5. 逐文件检查 `git diff --cached`，小步提交到开发分支，核对 GitHub Actions 和拉取请求的提交号。合并后为稳定版本打标签。个人数据、会话、配对信息、签名和 APK 保留在本机。
+5. 逐文件检查 `git diff --cached`，小步提交到开发分支，核对 GitHub Actions 和拉取请求的提交号。合并后为稳定版本打标签。个人数据、会话、配对信息、签名密钥和构建目录保留在本机。发布签名 APK 时同时提供匹配的 Termux 安装包和校验清单。
+
+## 后台常驻与退出
+
+`WorkspaceSession` 是可选的前台服务，提供返回工作台和关闭常驻的通知按钮。开关单独保存在这台设备上。Android 移除任务时通过 `stopWithTask` 停止服务。没有开机自启、保活闹钟、轮询、唤醒锁或代替用户打开 Termux 的逻辑。后台任务已有的 `Monitor` 继续按任务编号跟踪进度。常驻开关不改变 Termux 的运行权限。
+
+在隔离包运行 `tests/ui-regression uxResident uxResidentExit uxResidentIdle`，依次核对设置、通知按钮、移到后台、移除任务、主动重开与静置重绘。验收通知按钮前需允许测试包的通知权限。长时间锁屏、热保护与系统回收可能影响任务，不能保证进程永不退出。
 
 ## 工具链
 
@@ -36,13 +42,13 @@
 `./loop qa` 和 `./install qa` 仅用于安装独立测试副本，正式包内无测试入口。先安装正式服务并准备专用测试目录。测试使用新建的 CLI 会话，标题需包含「安装验收」，第一条回复包含下方标记。
 
 ```sh
-mkdir -p ~/Projects/codex-acceptance
-cd ~/Projects/codex-acceptance
+mkdir -p ~/Projects/pixel-codex-qa-200
+cd ~/Projects/pixel-codex-qa-200
 codex exec --sandbox read-only --skip-git-repo-check --no-read-memories --no-subagents '客户端安装验收。不要调用工具。仅回复 PIXEL_LINK_73。'
 cd ~/pixel-codex
 ./loop qa
 ./install qa
-su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke local.pixelagent.codexqa200/.Check"
+su -c "am instrument -w -e cwd $HOME/Projects/pixel-codex-qa-200 -e part smoke local.pixelagent.codexqa200/.Check"
 ```
 
 检查所有断言输出。将 smoke 改成 names 会在隔离项目内新建一条只读验收会话，发送一条简短消息，并验证项目、草稿和已发送对话改名及重载。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa200`。测试副本也有调用本机服务的权限。
@@ -85,7 +91,7 @@ su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke loc
 `./install` 在更新服务前检查是否存在活动任务，部署到 `~/.local/lib/pixel-codex`，在 `~/.local/share/pixel-codex` 保存本机证书、配对值和投递编号，在 `$PREFIX/etc/profile.d/pixel-codex.sh` 安装交互式登录启动脚本。若需停用，在没有活动任务时运行 `bridge/control stop`，将这个独立启动脚本的扩展名从 .sh 改成 .disabled。再次安装会恢复自动启动。
 
 - 本机仅监听 127.0.0.1 的 38561 端口。WebView 只加载打包的页面，配对信息由原生网络层持有。
-- 不把命令行凭证复制到客户端。App Server 通过标准输入输出通信。Android 端仅调用明确列出的会话操作。未知审批不会自动通过。
+- 不把命令行凭证复制到客户端。App Server 使用私有 Unix 套接字通信，缺少 websockets 时使用标准输入输出。Android 端仅调用明确列出的会话操作。未知审批不会自动通过。
 - 在手机上切换 Codex 账户前，请注意 Android 私有数据里仍有原来的项目名称、标题和草稿。本版本面向个人设备。
 - 更新时避免同时从其他客户端启动任务。旧版本有问题时可先用 Termux 进入原目录，用 `codex resume` 恢复。回退源代码可在独立 worktree 检出稳定标签，用同一签名和更高 versionCode 重新构建，保留应用数据。预览版为独立应用，不能恢复正式会话。
 
@@ -95,7 +101,7 @@ su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke loc
 
 ```sh
 su -c 'am force-stop local.pixelagent.codexqa200'
-su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part reopen local.pixelagent.codexqa200/.Check"
+su -c "am instrument -w -e cwd $HOME/Projects/pixel-codex-qa-200 -e part reopen local.pixelagent.codexqa200/.Check"
 ```
 
 重启轮次需要找到原会话、之前的回复和草稿，核对审批对象，执行拒绝，并验证没有重复提交。测试不要求关闭系统网络或重启手机。
