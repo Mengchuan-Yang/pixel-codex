@@ -13,6 +13,8 @@ public final class Monitor extends Service {
     private SharedPreferences jobs;
     private NotificationManager manager;
     private volatile int latest;
+    private volatile String shown="";
+    private final java.util.Map<String,Integer> failures=new java.util.HashMap<>();
 
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
@@ -37,23 +39,29 @@ public final class Monitor extends Service {
         String nonce=intent==null?null:intent.getStringExtra("nonce");
         if(nonce!=null && nonce.matches("[0-9a-f]{32}") && !jobs.contains(nonce))
             jobs.edit().putString(nonce,"").commit();
-        latest=startId;
+        latest=startId;shown="";
         startForeground(171,note("正在跟踪 "+jobs.getAll().size()+" 项任务","all",true));
         return START_STICKY;
     }
-    private int failures;
+
     private void poll(){
         int version=latest;
         if(version==0)return;
+        LiveTask selected=null;
         for(String id:jobs.getAll().keySet()){
             String status,event;
             try{
                 JSONObject row=new JSONObject(link.exchange(new JSONObject().put("op","monitor").put("nonce",id).toString())).getJSONObject("data");
                 status=row.getString("status");
                 event=row.optString("event","");
-                failures=0;
+                failures.remove(id);
+                if("inProgress".equals(status)||"approval".equals(status)){
+                    LiveTask current=new LiveTask(id,row);
+                    if(current.precedes(selected))selected=current;
+                }
             }catch(Exception ex){
-                if(++failures<15)return;
+                if(failures.merge(id,1,Integer::sum)<15)continue;
+                failures.remove(id);
                 status="unknown";event="";
             }
             String prev=jobs.getString(id,"");
@@ -75,7 +83,17 @@ public final class Monitor extends Service {
             if(waiting)jobs.edit().putString(id,event).commit();
             else jobs.edit().remove(id).commit();
         }
-        if(jobs.getAll().isEmpty())stopSelfResult(version);
+        if(version!=latest)return;
+        int count=jobs.getAll().size();
+        if(count==0){stopSelfResult(version);return;}
+        String signature=selected==null?"pending":selected.signature(count);
+        if(!signature.equals(shown)){
+            Notification n=selected==null?note("正在核对任务状态","all",true):selected.build(this,count);
+            if(latest==version){
+                manager.notify(171,n);
+                shown=signature;
+            }
+        }
     }
     @Override public void onDestroy(){
         worker.shutdownNow();link.close();super.onDestroy();

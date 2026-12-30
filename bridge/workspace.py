@@ -11,6 +11,7 @@ from pathlib import Path
 from rpc import Codex, Error
 from suggestions import topics
 from journal import Journal
+from checkpoints import Checkpoints
 from titles import Titles
 from batches import ProjectTitles
 from files import output, groups
@@ -198,6 +199,7 @@ class Workspace:
         self.db.execute('CREATE TABLE IF NOT EXISTS sent(nonce TEXT PRIMARY KEY, thread TEXT, turn TEXT)')
 
         self.journal = Journal(self.db)
+        self.checkpoints = Checkpoints(self)
         self.batches = ProjectTitles(self)
         self.schedules=Schedules(self)
         self.db.execute('CREATE TABLE IF NOT EXISTS patches(cwd TEXT,tid TEXT,turn TEXT,path TEXT,kind TEXT,stamp INT)')
@@ -247,6 +249,10 @@ class Workspace:
             return dict(status='absent')
         row = rows[0]
         if row['status']=='inProgress':
+            run=self.runs.get(row['remote'])
+            if run and run.get('nonce')==nonce and run['id']==row['turn']:
+                row.update(phase=run.get('phase','正在处理'),steps=len(run['steps']),
+                           done=run.get('done',0),total=run.get('total',0))
             for token,(owner,_,info) in self.approvals.items():
                 if owner == row['remote']:
                     row.update(status='approval', event=token)
@@ -312,6 +318,9 @@ class Workspace:
             if run.get('nonce'):
                 self.db.execute('UPDATE sent SET turn=? WHERE nonce=?', (turn_id,run['nonce']))
                 self.journal.record(run)
+        elif method == 'turn/plan/updated':
+            plan=p.get('plan') or []
+            run.update(total=len(plan),done=sum(item.get('status')=='completed' for item in plan))
         elif method == 'thread/tokenUsage/updated':
             u=p.get('tokenUsage') or {}
             run['usage']=dict(window=u.get('modelContextWindow'),context=(u.get('last') or {}).get('totalTokens'),
@@ -319,10 +328,19 @@ class Workspace:
         elif method == 'model/rerouted' and p.get('toModel'):
             run['rerouted'] = p['toModel']
         elif method == 'item/agentMessage/delta':
+            run['phase']='正在回复'
             key = p['itemId']
             run['parts'][key] = run['parts'].get(key, '') + p['delta']
         elif method in ('item/started', 'item/completed'):
             item = p['item']
+            if method=='item/started':
+                run['phase']={
+                    'reasoning':'正在思考','commandExecution':'执行命令','fileChange':'修改文件',
+                    'webSearch':'查找资料','mcpToolCall':'调用工具','dynamicToolCall':'调用工具',
+                    'agentMessage':'正在回复','plan':'制定计划','contextCompaction':'整理上下文'
+                }.get(item['type'],'正在处理')
+            else:
+                run['phase']='正在处理'
             if item['type'] == 'fileChange':
                 key = (tid, item['id'])
                 if method == 'item/started':
@@ -405,7 +423,7 @@ class Workspace:
             self.rpc.call('account/read', {'refreshToken': False}), self.catalog())
         a = account.get('account') or {}
         return dict(version=self.rpc.version, termux=bool(getattr(self.rpc,'socket',None)), home=str(Path.home()), permissionModes=True, fullAccess=self.full_access_enabled(), profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
-                    **catalog, active=[
+                    resumePoints=self.checkpoints.saved(), **catalog, active=[
                         dict(remote=t, turn=r['id'], cwd=r['cwd'], nonce=r.get('nonce')) for t, r in self.runs.items() if r['status']=='inProgress'])
 
     async def check_thread(self, tid, cwd):
@@ -420,6 +438,10 @@ class Workspace:
 
     async def request(self, d):
         op = d['op']
+        if op=='power':
+            return await self.checkpoints.power(d.get('action'))
+        if self.checkpoints.reserved() and op not in ('monitor','health','tasks','recover','status'):
+            raise Error('正在关机，请稍候')
         if op=='patches':
             return [dict(remote=tid,turn=turn,path=path,kind=kind,stamp=stamp)
                     for tid,turn,path,kind,stamp in self.db.execute(
@@ -467,6 +489,8 @@ class Workspace:
         if op == 'project':
             return dict(cwd=project(d['cwd'], d.get('create') is True))
         await self.rpc.connect()
+        if self.checkpoints.reserved():
+            raise Error('正在关机，请稍候')
         if op == 'quota':
             return await account(self.rpc)
         if op == 'catalog':
@@ -508,6 +532,7 @@ class Workspace:
             t=await self.check_thread(tid,cwd)
             if tid in self.starting or self.runs.get(tid,{}).get('status')=='inProgress' or t['status']['type']=='active':
                 raise Error('请先等待任务结束')
+            self.checkpoints.require_open()
             self.starting.add(tid)
             try:
                 ack=await self.rpc.call('thread/resume',dict(threadId=tid,cwd=cwd,excludeTurns=True,
@@ -673,6 +698,7 @@ class Workspace:
         return [dict(type='text', text=text, text_elements=[]), *files]
 
     async def send(self, d, tid, cwd):
+        self.checkpoints.require_open()
         nonce = d['nonce']
         if not re.fullmatch('[0-9a-f]{32}', nonce):
             raise Error('缺少有效的发送编号')
@@ -689,6 +715,7 @@ class Workspace:
                 raise Error('模型或强度已变化，请重新选择后发送')
         if tid and (tid in self.starting or self.runs.get(tid, {}).get('status') == 'inProgress'):
             raise Error('当前对话仍在执行')
+        self.checkpoints.require_open()
         try:
             self.db.execute('INSERT INTO sent VALUES(?,?,NULL)', (nonce, tid))
         except sqlite3.IntegrityError:
@@ -758,6 +785,7 @@ class Workspace:
                 run['id'] = result['turn']['id']
             self.db.execute('UPDATE sent SET turn=? WHERE nonce=?', (run['id'], nonce))
             self.journal.record(run)
+            self.db.execute('DELETE FROM checkpoints WHERE thread=? AND turn!=?',(tid,run['id']))
             auto = not original and d.get('autoTitle') is True and not thread.get('name')
             if auto and tid not in self.titles.jobs:
                 self.titles.start(tid,cwd,d['text'])

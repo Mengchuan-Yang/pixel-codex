@@ -117,6 +117,10 @@ async function reconnect(){
   await Promise.all(state.projects.map(p=>syncProject(p)));
   if(current()?.remote)await loadCurrent(true);
   await openDispatch();
+  if(service?.resumePoints?.length){
+   if(state.hub)toolGrid(true);
+   else if(!window.resumeHint){window.resumeHint=true;toast('已保存任务断点，可在底栏「更多」继续')}
+  }
 
  }catch(e){service=null;offline=e.error||'连接失败'}
  finally{connecting=false;connectionLabel();planReconnect()}
@@ -178,6 +182,7 @@ function bind(p,c,ack){
   p.chats.splice(p.chats.indexOf(dup),1);
   if(proj()===p&&state.tid===dup.id)state.tid=c.id;
  }
+ if(service?.resumePoints)service.resumePoints=service.resumePoints.filter(r=>r.remote!==ack.remote);
  c.remote=ack.remote;c.turn=ack.turn;delete c.model;
  c.created=ack.created||c.created;c.running=true;c.sending=false;
  const pending=c.pending;
@@ -214,7 +219,7 @@ async function recover(p,c){
 }
 
 async function send(confirmed=false){
- if(openingTerminal)return;
+ if(openingTerminal||window.powerBusy)return;
  const text=input.value.trim();if(!text)return;
  if(text==='/model'&&!attachmentOwner().files?.length){
   input.value='';input.oninput();models();return;
@@ -781,6 +786,7 @@ const clientActions={
  connection,manage,models,activity,preview,workspaces,strength:()=>models(true),
  history:()=>loadCurrent(true,true),
  notifications:()=>window.PixelDevice.permission()?toast('已允许后台任务通知'):PixelDevice.requestNotifications(),
+ liveStatus:()=>PixelDevice.promotionSettings(),
  resident:()=>residentPanel(),residentOn:()=>PixelDevice.setResident(true),residentOff:()=>PixelDevice.setResident(false),
  termux:()=>PixelDevice.termux(),stop:()=>control('stop'),
  refresh:async()=>{closePanel();await reconnect();toast(service?'已刷新本机项目':offline||'无法连接')},

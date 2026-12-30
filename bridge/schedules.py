@@ -53,7 +53,7 @@ class Schedules:
         return self.rows(cwd)
 
     async def tick(self,now):
-        if self.dispatching:return
+        if self.dispatching or (getattr(self.w,'checkpoints',None) and self.w.checkpoints.reserved()):return
         row=self.db.execute('SELECT id,cwd,prompt,due,period,last FROM schedules WHERE enabled=1 AND due<=? ORDER BY due LIMIT 1',(now,)).fetchone()
         if not row:return
         key,cwd,text,due,period,last=row

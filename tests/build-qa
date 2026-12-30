@@ -10,6 +10,12 @@ sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g;s/android:label="Pix
 for f in app/*.java; do
   sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g' "$f" > "$t/$(basename "$f")"
 done
+cp tests/PhonePower.java tests/LifecycleChecks.java "$t/"
+sed -i 's/link.exchange(/LifecycleChecks.monitor(link,/' "$t/Monitor.java"
+sed -i 's/private Shutdown shutdown;/Shutdown shutdown;/' "$t/MainActivity.java"
+sed -i '/^final class PanelMotion {/a\    static volatile boolean qaDelay;
+ /void move(int token,String state){/a\        if(qaDelay\&\&"enter".equals(state)){qaDelay=false;main.postDelayed(()->move(token,state),700);return;}
+' "$t/PanelMotion.java"
 sed -i 's/in.readFully(buffer,0,next);/in.readFully(buffer,0,next); bytesRead+=next; furthest=Math.max(furthest,pos+next); total=size;/' "$t/VideoPipe.java"
 sed -i '/class VideoPipe extends/a\    static volatile String qaFailure=""; static volatile boolean dropOnce,reconnected; static volatile long bytesRead,furthest,total,slow,waited,peak,reads; static int activeForTest(){return streams.size();}' "$t/VideoPipe.java"
 sed -i '/public int onRead(long pos,int length,byte\[\] dst)throws ErrnoException{/a\        long began=SystemClock.elapsedRealtime(); try{' "$t/VideoPipe.java"

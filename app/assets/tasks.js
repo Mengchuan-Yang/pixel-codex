@@ -79,6 +79,7 @@ async function submitExtra(key){
  save();if(current()===c){input.value=c.draft;syncSelection();sizeInput()}
 }
 async function drain(p,c,item){
+ if(window.powerBusy)return;
  const next=c.queue?.[0];
  if(!state.projects.includes(p)||!p.chats.includes(c))return;
  if(!next||next.permissionMode!==permissionMode(p,c)||!!next.plan!==!!c.plan||next.session!==pageId||next.after!==item.id||item.status!=='completed'||c.pending||c.running||

@@ -93,6 +93,9 @@ final class Experience {
         case "uxOptics": drawerGlass();break;
         case "uxEditor": editor();break;
         case "uxIdle": idle();break;
+        case "uxPower": new LifecycleChecks(this).power();break;
+        case "uxLive": new LifecycleChecks(this).live();break;
+        case "uxCold": new LifecycleChecks(this).cold();break;
         case "uxResident": resident();break;
         case "uxResidentIdle":
             try{
@@ -1088,11 +1091,11 @@ final class Experience {
             waitMs(1300);
             awaitSession(true);
             t.runOnMainSync(host::finishAndRemoveTask);
-            for(int i=0;i<60&&WorkspaceSession.active();i++)waitMs(50);
+
             waitMs(1200);
-            if(WorkspaceSession.active()||!host.isDestroyed()||!WorkspaceSession.enabled(host))
-                throw new AssertionError("task removal must stop the session and keep the preference");
-            t.log.append("\nPASS removing QA task stops session");
+            if(!WorkspaceSession.active()||!host.isDestroyed()||!WorkspaceSession.enabled(host))
+                throw new AssertionError("task removal must retain the session");
+            t.log.append("\nPASS removing QA task preserves session");
             MainActivity reopened=(MainActivity)t.startActivitySync(new android.content.Intent(
                 t.getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             if(reopened==host)throw new AssertionError("task was not removed");
@@ -1124,11 +1127,10 @@ final class Experience {
                 android.app.Notification note=null;
                 for(android.service.notification.StatusBarNotification item:nm.getActiveNotifications())
                     if(item.getId()==172)note=item.getNotification();
-                if(note==null||note.contentIntent==null||note.actions.length!=1)
+                if(note==null||note.contentIntent==null||(note.actions!=null&&note.actions.length!=0))
                     throw new AssertionError("session notification");
-                note.actions[0].actionIntent.send();
-                awaitSession(false);
-                t.log.append("\nPASS notification stops session");
+                awaitSession(true);
+                t.log.append("\nPASS notification returns to app without an accidental exit action");
             }
         }finally{
             t.runOnMainSync(()->WorkspaceSession.set(host,false));

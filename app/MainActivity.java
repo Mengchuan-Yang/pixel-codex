@@ -23,6 +23,12 @@ public class MainActivity extends Activity {
     boolean liquid;
     int[] colors={0xff222222,0xff303030,0xffffffff,0xffc9c9c9,0xff00a6ed,0xffffffff,38};
     private Link link;
+    private Shutdown shutdown;
+    private long lastTap;
+    boolean visibleForExit(AppSheet dialog){
+        return foreground&&hasPage()&&HOME.equals(page.getUrl())&&
+            (dialog==null?hasWindowFocus():dialog.isShowing()&&dialog.getWindow().getDecorView().hasWindowFocus());
+    }
     // Replies travel as data. Only the bundled, network-disabled top page
     // gets a channel. No actions or requests are accepted on this port.
     private WebMessagePort replyPort;
@@ -119,6 +125,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){
         releaseRate();
         foreground=false;
+        if(shutdown!=null)shutdown.cancel();
         super.onPause();
     }
     @Override protected void onDestroy(){
@@ -174,6 +181,7 @@ public class MainActivity extends Activity {
         foreground=true;
         if(WorkspaceSession.enabled(this)&&!WorkspaceSession.active()&&!WorkspaceSession.set(this,true))
             js("window.toast && toast('暂时无法启动后台常驻')");
+        else if(WorkspaceSession.active())WorkspaceSession.ensure(this);
         js("window.reconnect && reconnect()");
         applyMode();
     }
@@ -196,6 +204,23 @@ public class MainActivity extends Activity {
             }
         }
         @JavascriptInterface public void timedNotifications(){TimedNotices.register(MainActivity.this);}
+        @JavascriptInterface public String liveStatus(){return LiveTask.status(MainActivity.this);}
+        @JavascriptInterface public void promotionSettings(){
+            page.post(()->{if(visibleForExit(null))LiveTask.settings(MainActivity.this);});
+        }
+        @JavascriptInterface public boolean linkedPower(){return PhonePower.linked(MainActivity.this);}
+        @JavascriptInterface public void requestExit(){
+            page.post(()->{
+                if(!visibleForExit(null)||!PhonePower.linked(MainActivity.this)||lastTap==0||
+                   android.os.SystemClock.uptimeMillis()-lastTap>1500){
+                    js("window.powerBusy=false;toast('请从更多页点按关机退出')");
+                    return;
+                }
+                lastTap=0;
+                if(shutdown==null)shutdown=new Shutdown(MainActivity.this,link);
+                shutdown.request();
+            });
+        }
         @JavascriptInterface public boolean resident(){return WorkspaceSession.enabled(MainActivity.this);}
         @JavascriptInterface public void setResident(boolean on){
             page.post(()->{
@@ -349,6 +374,9 @@ public class MainActivity extends Activity {
         deliveredInsets=null;
         page=new WebView(this){
             @Override public boolean dispatchTouchEvent(MotionEvent event){
+                if(event.getActionMasked()==MotionEvent.ACTION_UP&&
+                   (event.getFlags()&(MotionEvent.FLAG_WINDOW_IS_OBSCURED|MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED))==0)
+                    lastTap=event.getEventTime();
                 touchRate(this,event.getActionMasked());
                 panelMotion.touch(event);
                 return super.dispatchTouchEvent(event);

@@ -301,3 +301,10 @@ body[data-skin=glass] :is(.tile,#toolSearch){background:var(--glass);box-shadow:
  #tiles .tile{padding:11px 13px;min-height:80px;gap:10px}
  #hub .bar{margin-bottom:10px}
 }
+#powerExit{display:inline-flex;gap:7px;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid currentColor;border-radius:24px;font-weight:550;font-size:15px;color:light-dark(#a72e31,#ffaaa5);background:color-mix(in srgb,currentColor 7%,transparent)}
+#powerExit svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+#powerExit:active{background:color-mix(in srgb,currentColor 18%,transparent)}
+#tiles .resumePoints .row{width:100%;text-align:left}
+#tiles .resumePoints span{min-width:0;flex:1;overflow-wrap:anywhere}
+#tiles .resumePoints .row>svg:last-child{transform:rotate(-90deg)}
+#tiles .resumePoints small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;color:var(--muted);font-size:13px;margin:4px 0}

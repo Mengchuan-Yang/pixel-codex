@@ -65,15 +65,35 @@ function toolGrid(keepPosition=false){
   return '<div class="toolLink">'+btn('quick:'+id,glyph,esc(label),'quickOpen')+
    '<button data-a="pinQuick:'+id+'" aria-pressed="'+pinned+'" aria-label="'+(pinned?'取消固定':'固定到底栏')+' · '+esc(label)+'">'+icon('pin')+'</button></div>';
  }).join('');
- tiles.innerHTML=(cards+(links?'<div class="toolLinks"><h4>快捷入口</h4>'+links+'</div>':''))||
+ const points=service?.resumePoints||[];
+ const resume=points.length&&!$('#query').value.trim()?'<div class="toolLinks resumePoints"><h4>继续上次任务</h4>'+
+  points.map((r,i)=>{
+   const p=state.projects.find(p=>p.cwd===r.cwd),c=p&&linked(p,r.remote);
+   return '<button class="row" data-resume="'+i+'">'+icon('pin')+'<span>'+esc(c?.title||p?.name||'已保存的断点')+'<small>'+esc(r.note.slice(0,80))+'</small></span>'+icon('chev')+'</button>';
+  }).join('')+'</div>':'';
+ tiles.innerHTML=(resume+cards+(links?'<div class="toolLinks"><h4>快捷入口</h4>'+links+'</div>':''))||
   '<p class="noTools" role="status">没有匹配的功能</p>';
+ if(resume)for(const button of tiles.querySelectorAll('[data-resume]'))button.onclick=()=>{
+  const r=points[+button.dataset.resume],p=state.projects.find(p=>p.cwd===r.cwd);
+  if(!p){toast('请先重新添加原项目');return}
+  const c=linked(p,r.remote)||mergeChat(p,{remote:r.remote,title:'已保存的断点',updated:r.saved});
+  if(!c.running&&!c.pending&&!c.draft&&!c.files?.length)c.draft='请从上次保存的断点继续，先核对现场和已完成的操作。';
+  c.loaded=false;jumpToTurn(p,c,r.turn);
+ };
  tiles.scrollTop=top;
 }
 function showHub(){
  closePanel();input.blur();state.hub=true;render(false);
 }
 function setupHub(){
- $('#hub').innerHTML='<div class="bar"><button class="circle" data-a="menu" aria-label="侧栏">'+icon('menu')+'</button><span>长按卡片固定到底栏</span><button class="circle" data-a="preferences" aria-label="设置">'+icon('settings')+'</button></div><div id="tiles"></div>';
+ const paired=window.PixelDevice?.linkedPower?.();
+ const center=paired?'<button id="powerExit" aria-label="关机退出 Pixel Codex 和 Termux"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M7 5a9 9 0 1 0 10 0"/></svg>关机退出</button>':'<span>长按卡片固定到底栏</span>';
+ $('#hub').innerHTML='<div class="bar"><button class="circle" data-a="menu" aria-label="侧栏">'+icon('menu')+'</button>'+center+'<button class="circle" data-a="preferences" aria-label="设置">'+icon('settings')+'</button></div><div id="tiles"></div>';
+ if(paired)$('#powerExit').onclick=e=>{
+  if(!e.isTrusted||window.powerBusy||!state.hub||document.hidden||body.classList.contains('open')||!save())return;
+  window.powerBusy=true;
+  PixelDevice.requestExit();
+ };
  $('#query').value='';toolGrid();
 }
 function pinTool(i){
@@ -119,7 +139,8 @@ function preferences(){
    pinnedItem()&&['unpin','pin','恢复默认底栏']])+
   menuGroup('工作台',[['manage','folder','项目与权限'],['models','code','模型与推理强度'],
    ['recall','pin','记忆库'],['nativeMemory','pin','Codex 记忆设置'],
-   ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权']])+
+   ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权'],
+   window.PixelDevice?.liveStatus&&['liveStatus','wave','实时活动',PixelDevice.liveStatus()]])+
   menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],
    window.PixelDevice?.resident&&['resident','pin','后台常驻',PixelDevice.resident()?'已开启':'已关闭'],
    ['maintenance','down','更新与备份'],
@@ -127,14 +148,17 @@ function preferences(){
 }
 function residentPanel(){
  const on=PixelDevice.resident();
- panel('后台常驻','<section id="residentPanel"><p>保持工作台在后台运行，方便往返 Termux。空闲时不轮询，也不会唤醒手机。</p>'+
-  '<p>从最近任务划掉 Pixel Codex 会结束本次常驻。下次打开时按此设置恢复。关闭常驻不影响正在执行的任务。</p>'+
-  (PixelDevice.permission()?'<p>可从常驻通知返回工作台或关闭常驻。</p>':'<p>允许任务通知后，可以从通知栏快速返回。</p>')+
+ const paired=window.PixelDevice?.linkedPower?.();
+ panel('后台常驻','<section id="residentPanel"><p>从最近任务划掉应用，工作台仍会在后台运行。系统强行停止、重启或资源不足仍可能中断任务。</p>'+
+  (paired?'<p>打开应用会通过 Root 在后台唤起 Termux 并保持 CPU 唤醒，锁屏也能执行任务，会增加耗电。关闭常驻会释放 Termux 的唤醒锁。</p><p>请从底栏「更多」选择「关机退出」关闭两个应用和全部终端。独立终端里的其他工作请提前保存。</p>':'')+
+  (PixelDevice.permission()?'<p>点按常驻通知可返回工作台。</p>':'<p>允许任务通知后，可以从通知栏快速返回。</p>')+
   btn(on?'residentOff':'residentOn','pin',on?'关闭常驻':'开启常驻','primary')+
   btn('preferences','back','返回设置')+'</section>');
 }
 function refreshResident(){
  if(!body.classList.contains('modal')||!window.PixelDevice?.resident)return;
+ const live=$('[data-a=liveStatus] small');
+ if(live&&window.PixelDevice?.liveStatus)live.textContent=PixelDevice.liveStatus();
  const on=PixelDevice.resident(),label=$('[data-a=resident] small');
  if(label)label.textContent=on?'已开启':'已关闭';
  if($('#residentPanel')&&!!$('[data-a=residentOff]')!==on)residentPanel();

@@ -15,7 +15,7 @@ final class RootRequest {
     private static final AtomicBoolean pending = new AtomicBoolean();
     private static final String INFO =
         "向 Magisk 请求授予 Pixel Codex 超级用户权限。授权范围是整个应用。\n\n"
-        + "本次只执行 id -u 验证权限。不会更改 Termux 授权或任务权限，也不会启动常驻 Root 进程。";
+        + "此处用 id -u 验证。启用双应用联动后，还会用 Root 唤醒 Termux、控制唤醒锁及按你的指令关闭两个应用。任务权限另行设置。";
     private static final String WAIT = "等待超级用户管理器响应…";
     private final MainActivity activity;
     private final SharedPreferences history;

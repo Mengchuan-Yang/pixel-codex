@@ -89,6 +89,7 @@ final class Link {
     }
     private String attach(String payload)throws Exception{
         JSONObject req=new JSONObject(payload);
+        if("power".equals(req.optString("op")))throw new IOException();
         org.json.JSONArray list=req.optJSONArray("attachments");
         if(!"send".equals(req.optString("op"))||list==null)return payload;
         long total=0;

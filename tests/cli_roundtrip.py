@@ -18,6 +18,13 @@ class Local(BaseHTTPRequestHandler):
         requests.append(raw)
         i=str(len(requests))
         text='answer-px'+i
+        if '--checkpoint' in sys.argv:
+            body=json.dumps(json.loads(raw),ensure_ascii=False)
+            if 'checkpoint-px' in body and '续办断点' not in body:
+                import time
+                time.sleep(1.2)
+            match=re.search(r'【续办断点 [0-9a-f]+】',body)
+            if match:text=match.group(0)+'已完成第一步。下一步校验本地文件。'
         item=dict(type='message',id='msg_'+i,role='assistant',status='completed',
             content=[dict(type='output_text',text=text,annotations=[])])
         self.send_response(200)
@@ -67,6 +74,22 @@ trust_level="trusted"
             raise TimeoutError('Chat submit')
         fd=slave=proc=None
         try:
+            if '--checkpoint' in sys.argv:
+                pending=asyncio.create_task(send(None,'checkpoint-px'))
+                for _ in range(120):
+                    if any(b'checkpoint-px' in req for req in requests):break
+                    await asyncio.sleep(.05)
+                assert (await w.checkpoints.power('check'))['active']==1
+                state=await w.checkpoints.power('save')
+                assert state['waiting']==1 and not state['ready']
+                tid=await pending
+                assert (await w.checkpoints.power('reserve'))['ready']
+                assert w.checkpoints.saved()[0]['remote']==tid
+                assert w.checkpoints.saved()[0]['note'].startswith('已完成第一步')
+                await w.checkpoints.power('cancel')
+                assert await send(tid,'continue-px')==tid and not w.checkpoints.saved()
+                print('PASS real app-server steer, persisted checkpoint and resume using local model fixture')
+                return
             tid=await send(None,'chat-px1')
             print('chat acknowledged',len(requests),flush=True)
             d=dict(op='termuxOpen',cwd=cwd,remote=tid,permissionMode='read',readonly=True)
