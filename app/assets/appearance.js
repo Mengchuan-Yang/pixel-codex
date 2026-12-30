@@ -97,6 +97,19 @@ function settings(){
  $('#reduceMotion').onclick=()=>applyAppearance('reduceMotion',!state.reduceMotion);
 }
 
+// Android reports window pixels. Keep the bottom edge flush even at a
+// fractional WebView scale or when only one corner belongs to our window.
+let smoothScreen=0;
+function fitScreenCorners(tl,tr,br,bl,mask){
+ const shape='superellipse(1.208)';
+ smoothScreen=mask&&CSS.supports('corner-top-left-shape',shape)?mask:0;
+ // Bits run clockwise from the top left. A split divider stays circular.
+ Object.entries({tl,tr,br,bl}).forEach(([key,r],i)=>{
+  const bit=1<<i,scale=(mask&bit)&&!smoothScreen?131/146:1;
+  body.style.setProperty('--shape-'+key,smoothScreen&bit?shape:'round');
+  body.style.setProperty('--screen-'+key,r*scale/devicePixelRatio+'px');
+ });
+}
 // Preserve the DOM for hit testing and accessibility. The native compositor
 // takes over just the moving layer when the page beneath it is stationary.
 let nativePanel=null,panelSerial=0;
@@ -157,8 +170,12 @@ function armNativePanel(){
  const n=nativePanel;
  if(!n?.mounted||!n.ready)return;
  if(!canComposePanel()||grip||!body.classList.contains('open'))return endNativePanel();
- const node=n.side?aside:sheet;
- PixelDevice.armPanel(n.id,node.offsetWidth*devicePixelRatio,node.offsetHeight*devicePixelRatio,n.side);
+ const node=n.side?aside:sheet,box=node.getBoundingClientRect(),style=getComputedStyle(node);
+ // offsetHeight rounds away part of the last physical row on the 1008 px mode.
+ const px=value=>Math.round(value*devicePixelRatio);
+ const radii=['TopLeft','TopRight','BottomRight','BottomLeft'].map(c=>
+  parseFloat(style['border'+c+'Radius'])*devicePixelRatio);
+ PixelDevice.armPanel(n.id,px(box.width),px(box.height),n.side,...radii,smoothScreen);
 }
 function panelArmed(id){
  const n=nativePanel;

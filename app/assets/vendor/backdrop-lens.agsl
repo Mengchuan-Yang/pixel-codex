@@ -22,6 +22,8 @@
 uniform float2 size;
 uniform float2 offset;
 uniform float4 cornerRadii;
+// Pixel Codex: only corners touching a shaped display use an Lp contour.
+uniform float4 cornerPowers;
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
@@ -39,6 +41,11 @@ float radiusAt(float2 centeredCoord, float4 radii) {
 
 float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    float n = radiusAt(coord, cornerPowers);
+    if (n > 2.0 && min(cornerCoord.x,cornerCoord.y) > 0.0) {
+        float2 q = cornerCoord / radius;
+        return radius * (pow(pow(q.x,n) + pow(q.y,n),1.0/n) - 1.0);
+    }
     float outside = length(max(cornerCoord, 0.0)) - radius;
     float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
     return outside + inside;
@@ -47,6 +54,10 @@ float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
 float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
     if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+        float n = radiusAt(coord,cornerPowers);
+        if (n > 2.0 && min(cornerCoord.x,cornerCoord.y) > 0.0) {
+            return sign(coord) * normalize(pow(cornerCoord, float2(n-1.0)));
+        }
         return sign(coord) * normalize(max(cornerCoord, 0.0));
     } else {
         float gradX = step(cornerCoord.y, cornerCoord.x);

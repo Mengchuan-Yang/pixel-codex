@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [下载 3.2.1](https://github.com/Mengchuan-Yang/pixel-codex/releases/tag/v3.2.1) · [安装与升级](#安装与升级) · [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 3.2.2 · Pixel 9 Pro XL 本机适配
+
+侧栏左上角和左下角的玻璃高光沿屏幕边缘连续过渡。贴底菜单、全屏编辑器和原生弹窗使用同一组机身曲线。软键盘升起时，编辑器底边与键盘平接。[本机测量与验收](docs/ui-3.0.0.md)
+
 ## 3.2.1 在 Termux 继续对话
 
 在已保存的对话右上角点终端图标，或在「更多」里选「在 Termux 中继续」。手机会打开已安装的 Termux，由它提供终端、字体、键盘和快捷键。用系统返回手势或最近任务回到 Pixel Codex。两边使用同一个 Codex 会话，聊天草稿单独保留。键盘展开时，第一次返回可能先收起键盘。

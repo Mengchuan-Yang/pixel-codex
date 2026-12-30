@@ -23,7 +23,6 @@ body[data-skin=glass] :is(aside,#sheet,#attach){
  background:color-mix(in srgb,var(--paper) 85%,transparent);
  backdrop-filter:saturate(140%) blur(32px);box-shadow:var(--rim)
 }
-body[data-skin=glass] aside{border-radius:0 30px 30px 0}
 body[data-skin=glass] .user{background:color-mix(in srgb,var(--blue) 11%,var(--paper))}
 body[data-skin=glass] nav{gap:clamp(10px,5vw,24px)}
 body[data-skin=glass] nav button[aria-current=page]{background:var(--glass);box-shadow:var(--rim);color:var(--ink)}

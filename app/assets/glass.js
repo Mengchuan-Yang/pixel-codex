@@ -15,10 +15,10 @@
   if(end&&!drag)toEnd();
  };
  // Match the refractive plane to the actual sheet, including IME insets.
- new ResizeObserver(()=>{
-  const overlay=$('#sheetLens'),next=sheet.offsetHeight+'px';
+ new ResizeObserver(([entry])=>{
+  const overlay=$('#sheetLens'),next=(entry.borderBoxSize?.[0]?.blockSize??sheet.offsetHeight)+'px';
   if(overlay.style.height!==next)overlay.style.height=next;
- }).observe(sheet);
+ }).observe(sheet,{box:'border-box'});
  new ResizeObserver(sync).observe(tray);
  sync();
  // Keep the original filter untouched. The active pointer has its own lens.

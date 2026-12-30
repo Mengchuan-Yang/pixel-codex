@@ -144,7 +144,7 @@ function preferences(){
   menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],
    window.PixelDevice?.resident&&['resident','pin','后台常驻',PixelDevice.resident()?'已开启':'已关闭'],
    ['maintenance','down','更新与备份'],
-   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.2.1']])+'</section>');
+   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.2.2']])+'</section>');
 }
 function residentPanel(){
  const on=PixelDevice.resident();

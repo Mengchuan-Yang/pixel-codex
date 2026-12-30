@@ -20,6 +20,7 @@ final class AppSheet extends Dialog {
     Runnable onTheme, onClose;
     private int dp(int value){return Math.round(value*host.getResources().getDisplayMetrics().density);}
     private int width,height,bottom;
+    private ScreenCorners corners=ScreenCorners.NONE;
     boolean owns(View view){return content==view;}
     void refit(){resize();}
 
@@ -64,16 +65,19 @@ final class AppSheet extends Dialog {
         root.setOnApplyWindowInsetsListener((v,insets)->{
             Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             root.setPadding(i.left,i.top+dp(12),i.right,0);
+            corners=ScreenCorners.read(host,insets,i);
             bottom=i.bottom;
             if(content instanceof VideoPlayer)panel.setPadding(0,0,0,bottom);
             else panel.setPadding(dp(16),dp(10),dp(16),dp(22)+i.bottom);
-            resize();return WindowInsets.CONSUMED;
+            resize();
+            if(panel.getWidth()>0&&host.sheet==this)material();
+            return WindowInsets.CONSUMED;
         });
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             width=r-l;height=b-t;resize();
         });
         panel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            if(host.liquid&&!(content instanceof VideoPlayer)&&host.sheet==this)material();
+            if(host.sheet==this)material();
         });
         setOnDismissListener(d->{
             if(a.sheet==this)a.sheetLens.clear();
@@ -116,14 +120,17 @@ final class AppSheet extends Dialog {
     }
     private void material(){
         if(content instanceof VideoPlayer)return;
-        boolean glass=host.sheetLens.refit(panel);
+        ScreenCorners edge=panel.getWidth()==width?corners:ScreenCorners.NONE;
+        boolean glass=host.sheetLens.refit(panel,edge);
         getWindow().setDimAmount(glass?.18f:.53f);
         int p=host.colors[0]&0xffffff;
-        GradientDrawable bg=glass?new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            host.darkMode?new int[]{0x94374455,0x9c000000|p,0x91313545}:
-                new int[]{0xcaffffff,0xac000000|p,0xc5eef2fa}):fill(host.colors[0],0);
-        if(glass)bg.setStroke(Math.max(1,dp(1)),host.darkMode?0x55ffffff:0xbcffffff);
-        float r=dp(glass?32:28);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
+        GradientDrawable bg=edge.background(dp(glass?32:28),glass?Math.max(1,dp(1)):0,
+            host.darkMode?0x55ffffff:0xbcffffff);
+        if(glass){
+            bg.setOrientation(GradientDrawable.Orientation.TL_BR);
+            bg.setColors(host.darkMode?new int[]{0x94374455,0x9c000000|p,0x91313545}:
+                new int[]{0xcaffffff,0xac000000|p,0xc5eef2fa});
+        }else bg.setColor(host.colors[0]);
         panel.setBackground(bg);
     }
     void refresh(){

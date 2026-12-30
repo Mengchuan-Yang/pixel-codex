@@ -102,8 +102,9 @@ function persistEdit(owner){
 function flushEdit(){if(pendingEdit)save()}
 input.addEventListener('blur',flushEdit);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushEdit()});
-function insets(t,b,ime){
+function insets(t,b,ime,tl=0,tr=0,br=0,bl=0,mask=0){
  let end=atEnd();body.style.setProperty('--top',t+'px');body.style.setProperty('--bot',b+'px');body.classList.toggle('ime',ime);
+ fitScreenCorners(tl,tr,br,bl,mask);
  updateWindowSpace();
  if(end)toEnd();fitMenu();
 }
@@ -510,7 +511,7 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.2.1 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.2.2 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  cli:openTerminal,back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:()=>nativePanel?.active?settleNativePanel(true):closePanel(),end:toEnd,
  more:morePanel,focusRead:()=>focusReading(true),leaveReading:()=>focusReading(false),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),

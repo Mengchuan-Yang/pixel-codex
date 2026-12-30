@@ -26,8 +26,11 @@ final class Experience {
     void tap(String selector)throws Exception{t.press272(selector);}
     void screen(int id)throws Exception{screen(id,false);}
     void screen(int id,boolean nativePixels)throws Exception{
+        screen(id,nativePixels,host.getWindow());
+    }
+    void screen(int id,boolean nativePixels,android.view.Window window)throws Exception{
         waitMs(380);
-        if(!t.w.hasWindowFocus())throw new AssertionError("QA out of focus");
+        if(!window.getDecorView().hasWindowFocus())throw new AssertionError("QA out of focus");
         int width=t.w.getWidth(),height=t.w.getHeight();
         int output=nativePixels?width:360;
         Bitmap bitmap=Bitmap.createBitmap(output,height*output/width,Bitmap.Config.ARGB_8888);
@@ -37,7 +40,7 @@ final class Experience {
                 int[] xy=new int[2];
                 t.w.getLocationInWindow(xy);
                 android.graphics.Rect r=new android.graphics.Rect(xy[0],xy[1],xy[0]+width,xy[1]+height);
-                PixelCopy.request(host.getWindow(),r,bitmap,result::offer,new Handler(Looper.getMainLooper()));
+                PixelCopy.request(window,r,bitmap,result::offer,new Handler(Looper.getMainLooper()));
             });
             if(!Integer.valueOf(PixelCopy.SUCCESS).equals(result.poll(4,TimeUnit.SECONDS)))
                 throw new AssertionError("window capture");
@@ -90,6 +93,7 @@ final class Experience {
         case "uxLiquid": liquid();break;
         case "uxGradients": gradients();break;
         case "uxReplies": replies();break;
+        case "uxCorners": drawerCorners();break;
         case "uxOptics": drawerGlass();break;
         case "uxEditor": editor();break;
         case "uxIdle": idle();break;
@@ -582,7 +586,15 @@ final class Experience {
                 waitMs(600);
             }
             if(!t.w.hasWindowFocus())throw new AssertionError("missing split focus");
-            t.log.append("\nPASS system split "+js("[innerWidth,innerHeight]"));
+            t.log.append("\nPASS system split "+js("[innerWidth,innerHeight,getComputedStyle(aside).borderRadius,smoothScreen]"));
+            if("komodo".equals(android.os.Build.DEVICE)){
+                android.graphics.Rect window=host.getWindowManager().getCurrentWindowMetrics().getBounds();
+                boolean top=window.top==0;
+                if(window.width()==host.getWindowManager().getMaximumWindowMetrics().getBounds().width()){
+                    ok("split divider is circular","smoothScreen==="+(top?3:12)+"&&"+
+                       "parseFloat(getComputedStyle(aside).borderTopLeftRadius)"+(top?">":"<")+"parseFloat(getComputedStyle(aside).borderBottomLeftRadius)");
+                }
+            }
             tap("#threadMore");
             tap("[data-a=focusRead]");
             ok("split reading maximized","body.classList.contains('focusRead')&&sc.clientHeight>=innerHeight*.68");
@@ -604,6 +616,7 @@ final class Experience {
         }finally{t.runOnMainSync(SplitPeer::leave);}
         waitMs(2000);
         t.check("split to full preserves text","input.value==='分屏后的草稿🍁'&&innerHeight*devicePixelRatio>"+(full-15),5000);
+        if("komodo".equals(android.os.Build.DEVICE))ok("restore four screen corners","smoothScreen===15");
     }
     void benchmark()throws Exception{
         js("qa280.history();current().older=null;state.reduceMotion=true;theme();sc.scrollTop=1200;window.samples280={}");
@@ -1171,6 +1184,108 @@ final class Experience {
                 t.log.append("\nPASS settled "+name);
             }
         }finally{t.runOnMainSync(()->host.getWindow().removeOnFrameMetricsAvailableListener(idle));}
+    }
+    // PixelCopy precedes the hardware mask. Follow the measured komodo
+    // contour independently of CSS and sample only on its visible side.
+    void rim(int id,String corners)throws Exception{
+        int threshold=host.darkMode?20:5;
+        screen(id,true,host.sheet==null?host.getWindow():host.sheet.getWindow());
+        Bitmap image=android.graphics.BitmapFactory.decodeFile(new File(host.getCacheDir(),"panel"+id+".png").getPath());
+        try{
+            int w=image.getWidth(),h=image.getHeight();
+            float scale=Math.round(w*230f/1344f)/34.3f;
+            android.graphics.Path path=new android.graphics.Path();
+            path.moveTo(0,34.3f);
+            path.cubicTo(.1f,29,-.2f,24.6f,.8f,20.1f);
+            path.cubicTo(1.8f,15.6f,4,11,7.5f,7.5f);
+            path.cubicTo(10.9f,4.1f,15.6f,1.8f,20.1f,.8f);
+            path.cubicTo(24.6f,-.2f,29,0,34.3f,0);
+            android.graphics.Matrix matrix=new android.graphics.Matrix();
+            matrix.setScale(scale,scale);path.transform(matrix);
+            android.graphics.PathMeasure curve=new android.graphics.PathMeasure(path,false);
+            float[] pos=new float[2],tan=new float[2],depth={7,.85f,1.15f,1.5f,1.85f,2.15f};
+            for(String name:corners.split(" ")){
+                int min=255,missed=0;
+                for(int i=0;i<404;i++){
+                    curve.getPosTan(curve.getLength()*i/403,pos,tan);
+                    int bg=0,peak=0;
+                    for(float d:depth){
+                        int x=Math.max(0,(int)(pos[0]-d*tan[1])),y=Math.max(0,(int)(pos[1]+d*tan[0]));
+                        int color=image.getPixel(name.endsWith("R")?w-1-x:x,name.startsWith("B")?h-1-y:y);
+                        if(d==7){bg=color;continue;}
+                        for(int shift=0;shift<=16;shift+=8){
+                            int delta=(color>>shift&255)-(bg>>shift&255);
+                            peak=Math.max(peak,host.darkMode?delta:Math.abs(delta));
+                        }
+                    }
+                    min=Math.min(min,peak);
+                    if(peak<threshold)missed++;
+                }
+                t.log.append("\narc322 "+id+" "+name+" min="+min+" missed="+missed+"/404");
+                if(missed!=0)throw new AssertionError("missing rim "+id+" "+name);
+            }
+        }finally{image.recycle();}
+        t.log.append("\nPASS continuous rim "+id);
+    }
+    void drawerCorners()throws Exception{
+        js("state.skin='glass';state.mode='dark';state.reduceMotion=state.reduceGlass=false;theme();go(null);"+
+           "window.geometry322=e=>{const s=getComputedStyle(e);return [s.borderRadius,s.cornerShape,e.getBoundingClientRect().toJSON()]};"+
+           "window.edge322=(e,c)=>parseFloat(getComputedStyle(e)['border'+c+'Radius'])*devicePixelRatio");
+        waitMs(560);
+        js("drawer()");
+        rim(810,"TL BL");
+        t.log.append("\ngeometry "+js("[innerWidth,innerHeight,devicePixelRatio,geometry322(aside),getComputedStyle(aside,'::before').cornerShape]"));
+        ok("left rim follows both rounded corners","smoothScreen===15&&['TopLeft','BottomLeft'].every(c=>Math.abs(edge322(aside,c)-Math.round(screen.width*devicePixelRatio*230/1344)*146/173)<.15)");
+        ok("free edge and rim inherit shape","getComputedStyle(aside,'::before').cornerShape===getComputedStyle(aside).cornerShape&&getComputedStyle(aside).borderTopRightRadius==='36px'");
+        ok("drawer content clear of rim","$('#list .row').getBoundingClientRect().top>=parseFloat(getComputedStyle(body).getPropertyValue('--top'))&&$('.identity').getBoundingClientRect().bottom<=innerHeight-parseFloat(getComputedStyle(body).getPropertyValue('--bot'))");
+        js("state.mode='light';theme()");
+        rim(811,"TL BL");
+        js("closePanel();state.mode='dark';theme()");
+        waitMs(460);
+        tap("header [data-a=menu]");
+        ok("native drawer","nativePanel?.active&&nativePanel.side");
+        rim(812,"TL BL");
+        drag("aside",-100,1,true);
+        ok("cancel restores native drawer","nativePanel?.active&&body.classList.contains('drawer')&&!slide");
+        rim(813,"TL BL");
+        js("invalidatePanel()");
+        rim(814,"TL BL");
+        js("closePanel();go(42)");
+        waitMs(500);
+        drag("#stage",250,1,false);
+        ok("swipe opens drawer","body.classList.contains('drawer')&&!slide");
+        rim(820,"TL BL");
+        js("closePanel()");
+        waitMs(450);
+        tap("#threadMore");
+        ok("native sheet","nativePanel?.active&&!nativePanel.side");
+        rim(815,"BL BR");
+        t.log.append("\ngeometry "+js("[geometry322(sheet),geometry322($('#sheetLens'))]"));
+        ok("sheet matches bottom corners","edge322(sheet,'BottomLeft')>0&&edge322(sheet,'BottomRight')===edge322(aside,'BottomLeft')&&getComputedStyle(sheet).borderRadius===getComputedStyle($('#sheetLens')).borderRadius");
+        js("invalidatePanel()");
+        rim(816,"BL BR");
+        js("closePanel();draftEditor();$('#largeDraft').blur()");
+        waitMs(500);
+        rim(817,"TL TR BL BR");
+        ok("editor matches all four corners","['TopLeft','TopRight','BottomLeft','BottomRight'].every(c=>edge322(sheet,c)===edge322(aside,'TopLeft'))");
+        t.tapControl("#largeDraft");
+        ok("keyboard leaves square lower seam","body.classList.contains('ime')&&edge322(sheet,'BottomLeft')===0&&edge322(sheet,'BottomRight')===0&&edge322(sheet,'TopLeft')>0");
+        js("$('#largeDraft').blur()");
+        ok("bottom corners return with keyboard hidden","!body.classList.contains('ime')&&edge322(sheet,'BottomLeft')>0");
+        js("closePanel()");
+        waitMs(500);
+        t.runOnMainSync(()->{
+            AppSheet d=new AppSheet(host,"界面测试",null,0);
+            d.setMessage("贴底面板");d.action("完成",true,d::dismiss);d.show();
+        });
+        waitMs(450);
+        rim(818,"BL BR");
+        t.runOnMainSync(()->host.sheet.dismiss());
+        waitMs(400);
+        js("state.reduceGlass=true;theme();drawer()");
+        rim(819,"TL BL");
+        ok("reduced transparency retains outline","edge322(aside,'TopLeft')>0&&getComputedStyle(aside).backdropFilter==='none'");
+        js("closePanel()");
     }
     void drawerGlass()throws Exception{
         js("state.skin='glass';state.mode='dark';theme();go(42);drawer();body.classList.add('sliding');"+

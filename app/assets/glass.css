@@ -102,11 +102,11 @@ body[data-skin=glass] :is(aside,#sheet,#attach){
  inset 0 -1px var(--refract),inset 0 0 8px var(--finish),0 8px 29px var(--fall)
 }
 body[data-skin=glass] aside{
- border-radius:0 36px 36px 0;--edge:calc(52% * (1 - var(--p) * var(--p)));
+ --drawer-end:36px;--edge:calc(52% * (1 - var(--p) * var(--p)));
  background:radial-gradient(ellipse 68% 42% at calc(var(--p) * 100%) -4%,var(--shine),transparent),
  linear-gradient(135deg,var(--cell),transparent 50%,var(--finish)),var(--dense)
 }
-body[data-skin=glass] #sheet{border-radius:34px 34px 0 0}
+body[data-skin=glass] :is(#sheet,#sheetLens){--sheet-top:34px}
 body[data-skin=glass] #dock{background:transparent}
 body[data-skin=glass] .identity{border-radius:22px;border-top:none;padding:7px 6px;margin-top:10px}
 body[data-skin=glass] :is(.row.selected,.leaf.selected,.sources .chosen,.modes .chosen,.filters button[aria-pressed=true]){
@@ -154,11 +154,16 @@ body[data-skin=glass] :is(aside,#sheet,#attach){
  box-shadow:inset 0 1px var(--spec),inset 1px 0 var(--shine),inset -1px 0 var(--shine),inset 0 -1px var(--refract),inset 0 0 11px var(--finish),0 12px 38px var(--fall)
 }
 /* Keep the stationary rim on its own layer while the parent mask changes. */
-body[data-skin=glass] aside::before{transform:translateZ(0)}
+body[data-skin=glass] aside::before{transform:translateZ(0);corner-shape:inherit}
 body[data-skin=glass] aside::before,body[data-skin=glass] #attach::before{
  content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;border-radius:inherit;
  background:var(--panelLight);padding:1px;
  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude
+}
+/* The bottom and side shadows both narrow diagonally. Keep the highlight
+   on their shared contour without brightening the straight sections. */
+body[data-skin=glass][data-mode=dark] aside::before{
+ background-image:radial-gradient(circle var(--screen-bl,0px) at left bottom,var(--shine),transparent),var(--panelLight)
 }
 body[data-skin=glass] #sheet .sheetHead:before{background:var(--selection);box-shadow:var(--lip)}
 body[data-skin=glass] .tile{border-radius:25px}
@@ -182,7 +187,7 @@ body[data-skin=glass]:not(.reduceGlass) #sheetLens{
  display:block;position:fixed;
  backdrop-filter:blur(3px) saturate(140%);filter:var(--warp);
  inset:auto 0 0;margin:auto;width:min(100%,620px);
- border-radius:34px 34px 0 0;clip-path:inset(0 round 34px 34px 0 0)
+ clip-path:border-box
 }
 body[data-skin=glass].ime #sheetLens{bottom:var(--bot)}
 /* A parent's inset shadow is underneath its refracted backdrop. Only
@@ -212,8 +217,11 @@ body[data-skin=glass] [aria-checked=true] .switchTrack:after{
 #sheet #correction{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 #sheet.fieldFull,#sheet:has(.draftEditor),#sheetLens:has(+#sheet.fieldFull),#sheetLens:has(+#sheet .draftEditor){
  max-width:none!important;width:100%!important;max-height:none!important;top:0;bottom:0;
- height:auto!important;border-radius:0!important;clip-path:none!important
+ height:auto!important;clip-path:none!important;
+ border-radius:var(--screen-tl,0px) var(--screen-tr,0px) var(--editor-br,0px) var(--editor-bl,0px)!important;
+ corner-shape:var(--shape-tl,round) var(--shape-tr,round) var(--shape-br,round) var(--shape-bl,round)
 }
+body:not(.ime){--editor-br:var(--screen-br);--editor-bl:var(--screen-bl)}
 body.ime #sheet:is(.fieldFull,:has(.draftEditor)),body.ime #sheetLens:has(+#sheet.fieldFull),body.ime #sheetLens:has(+#sheet .draftEditor){bottom:var(--bot)}
 #sheet:is(.fieldFull,:has(.draftEditor)){
  display:flex;flex-direction:column;overflow:hidden;

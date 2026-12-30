@@ -95,7 +95,12 @@ pre{overflow:auto;background:var(--paper);padding:13px;border-radius:12px;font:1
 #shade{position:fixed;inset:0;background:#0008;opacity:0;pointer-events:none;transition:opacity .24s}
 .open #shade{opacity:1;pointer-events:auto}
 aside,#sheet{position:fixed;background:var(--paper);visibility:hidden;transition:transform .27s cubic-bezier(.2,.75,.2,1),visibility .27s;overscroll-behavior:contain}
-aside{inset:0 auto 0 0;width:min(85vw,var(--side));border-radius:0 16px 16px 0;transform:translateX(-102%);overflow:hidden}
+aside{
+ inset:0 auto 0 0;width:min(85vw,var(--side));--drawer-end:16px;
+ border-radius:var(--screen-tl,0px) var(--drawer-end) var(--drawer-end) var(--screen-bl,0px);
+ corner-shape:var(--shape-tl,round) round round var(--shape-bl,round);
+ transform:translateX(-102%);overflow:hidden
+}
 #list{padding:calc(var(--top) + 15px) 16px calc(var(--bot) + 85px);overflow:auto;height:100%}
 .row{width:100%;min-height:42px;border-radius:var(--pill);justify-content:flex-start;gap:16px;padding:0 12px;text-align:left}
 .row.top{margin-bottom:4px;font-weight:600}
@@ -109,7 +114,14 @@ h4{margin:0;padding:7px 12px 10px;font-weight:600}
 .tools{display:flex;padding:0 3px}
 .tools button{height:48px;width:47px}
 .primary{background:var(--blue);color:var(--on);height:48px;padding:0 16px;border-radius:var(--pill);font-weight:600}
-#sheet{overflow-wrap:anywhere;inset:auto 0 0;max-height:calc(100% - var(--top) - var(--bot) - 16px);margin:0 auto;max-width:620px;border-radius:28px 28px 0 0;padding:10px 16px calc(22px + var(--bot));overflow:auto}
+#sheet{overflow-wrap:anywhere;inset:auto 0 0;max-height:calc(100% - var(--top) - var(--bot) - 16px);margin:0 auto;max-width:620px;padding:10px 16px calc(22px + var(--bot));overflow:auto}
+#sheet,#sheetLens{
+ border-radius:var(--sheet-top,28px) var(--sheet-top,28px) var(--sheet-br,0px) var(--sheet-bl,0px);
+ corner-shape:round round var(--shape-br,round) var(--shape-bl,round)
+}
+@media(max-width:620px){
+ body:not(.ime) :is(#sheet,#sheetLens){--sheet-br:var(--screen-br);--sheet-bl:var(--screen-bl)}
+}
 /* max-height already excludes the IME. Keep the sheet above it without
    charging the keyboard height a second time as internal padding. */
 .ime #sheet{bottom:var(--bot);padding-bottom:14px}
