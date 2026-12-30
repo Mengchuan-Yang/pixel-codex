@@ -16,9 +16,8 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
     private static final ConcurrentHashMap<String,VideoPipe> streams=new ConcurrentHashMap<>();
     private final String id=UUID.randomUUID().toString();
     private final HandlerThread worker=new HandlerThread("video-ranges");
-    private final byte[] buffer=new byte[1024*1024];
-    private long size,start=-1;
-    private int count;
+    private long size;
+    private VideoWindow window;
     private DataInputStream in;
     private DataOutputStream out;
     private volatile SSLSocket socket;
@@ -39,42 +38,35 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
     @Override public void onRelease(){}
     @Override public long onGetSize(){return size;}
     @Override public int onRead(long pos,int length,byte[] dst)throws ErrnoException{
-        if(pos>=size)return 0;
-        if(pos<0||closed)throw new ErrnoException("video",OsConstants.EIO);
-        try{
-            if(start<0||pos<start||pos+Math.min(length,size-pos)>start+count){
-                int next=(int)Math.min(buffer.length,size-pos);
-                start=-1;
-                try{readRange(pos,next);}
-                catch(IOException interrupted){
-                    long now=SystemClock.elapsedRealtime();
-                    if(closed||now<retryAfter)throw interrupted;
-                    retryAfter=now+5000;
-                    try{
-                        socket.close();
-                        // The server verifies the original stamp, size and path on reconnect.
-                        connect();
-                        readRange(pos,next);
-                    }catch(Exception retry){throw new IOException("Video unavailable",retry);}
-                }
-                start=pos;count=next;
-            }
-            int offset=(int)(pos-start);
-            int n=Math.min(length,count-offset);
-            System.arraycopy(buffer,offset,dst,0,n);
-            return n;
-        }catch(IOException ex){throw new ErrnoException("video",OsConstants.EIO);}
+        if(closed)throw new ErrnoException("video",OsConstants.EIO);
+        try{return window.read(pos,length,dst);}
+        catch(IOException ex){throw new ErrnoException("video",OsConstants.EIO);}
+    }
+    private void load(long pos,byte[] buffer,int next)throws IOException{
+        try{readRange(pos,buffer,next);}
+        catch(IOException interrupted){
+            long now=SystemClock.elapsedRealtime();
+            if(closed||now<retryAfter)throw interrupted;
+            retryAfter=now+5000;
+            try{
+                socket.close();
+                // The server verifies the original stamp, size and path on reconnect.
+                connect();
+                readRange(pos,buffer,next);
+            }catch(Exception retry){throw new IOException("Video unavailable",retry);}
+        }
     }
     private void close(){
         if(closed)return;
         closed=true;streams.remove(id);
+        if(window!=null)window.close();
         worker.quitSafely();
         SSLSocket active=socket;
         if(active!=null)new Thread(()->{
             try{active.close();}catch(IOException ignored){}
         },"video-close").start();
     }
-    private void readRange(long pos,int next)throws IOException{
+    private void readRange(long pos,byte[] buffer,int next)throws IOException{
         out.writeLong(pos);out.writeInt(next);out.flush();
         in.readFully(buffer,0,next);
     }
@@ -115,6 +107,7 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
                         loading.dismiss();stream.close();return;
                     }
                     loading.onClose=null;loading.dismiss();
+                    stream.window=new VideoWindow(stream.size,stream::load);
                     stream.worker.start();
                     stream.handler=new Handler(stream.worker.getLooper());
                     streams.put(stream.id,stream);

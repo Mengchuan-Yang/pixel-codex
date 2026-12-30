@@ -61,6 +61,7 @@ public class Check extends Instrumentation {
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
             else if(part.equals("native271"))native271(a);
+            else if(part.equals("smooth277"))downloaded274(a);
             else if(part.equals("downloaded274"))downloaded274(a);
             else if(part.equals("video271"))video271(a);
             else if(part.equals("pickers271"))pickers271(a);
@@ -225,6 +226,22 @@ public class Check extends Instrumentation {
         while(v.getCurrentPosition()<=pos+300&&SystemClock.elapsedRealtime()<progressEnd)SystemClock.sleep(75);
         if(v.getCurrentPosition()<=pos+300||a.sheet==null||!a.sheet.isShowing()||duration<2500)throw new AssertionError("progress");
         log.append("\nPASS playing position "+pos+" -> "+v.getCurrentPosition());
+        if(part.equals("smooth277")){
+            SystemClock.sleep(1100);
+            final long started=SystemClock.elapsedRealtime();
+            int initial=v.getCurrentPosition();
+            VideoPipe.slow=VideoPipe.waited=VideoPipe.peak=VideoPipe.reads=0;
+            long base=VideoPipe.bytesRead;
+            SystemClock.sleep(24000);
+            int delta=v.getCurrentPosition()-initial;
+            log.append("\nwindow "+started+" "+SystemClock.elapsedRealtime()+" advanced="+delta+
+                 " reads="+VideoPipe.reads+" over16ms="+VideoPipe.slow+" totalWaitMs="+VideoPipe.waited+
+                 " maxMs="+VideoPipe.peak+" transferred="+(VideoPipe.bytesRead-base)+" "+VideoPipe.qaFailure);
+            if(!v.isPlaying()||delta<22500)throw new AssertionError("playback interrupted");
+            log.append("\nPASS sustained playback");
+            runOnMainSync(()->a.sheet.dismiss());
+            return;
+        }
         runOnMainSync(()->Outputs.controls274.show(4000));
         SystemClock.sleep(240);
         android.widget.SeekBar bar=videoTrack(Outputs.controls274);

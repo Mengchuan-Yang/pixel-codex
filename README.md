@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 2.7.7 视频流畅度
+
+视频直读增加有界内存预读，降低周期性画面停顿。详见[真机出帧测试](docs/ui-2.7.7.md)。
+
 ## 2.7.6 播放器
 
 播放器控制条融入视频画面，可切换全屏、轻触隐藏和唤回控件。详见[播放器操作和测试说明](docs/ui-2.7.6.md)。
