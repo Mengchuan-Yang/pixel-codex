@@ -123,7 +123,7 @@
  page('会话正文',()=>{c.files=[];c.plugin=null;c.plan=false;chat()},'.snippet',277);
  page('代码折叠','.snippet [data-code=fold]',()=>$('.snippet pre').hidden);
  page('刷新保留折叠',()=>paint(c),()=>$('.snippet pre').hidden);
- page('消息操作',a('message:0'),title('消息操作'));
+ page('消息操作',a('message'),title('消息操作'));
  page('更多操作',()=>{chat();actions.more()},s('taskOptions'));
  page('任务操作',s('taskOptions'),s('checkpoint'));
  page('排队与备注',()=>{c.running=true;c.queue=[{text:'稍后处理'}];c.checkpoint='检查';taskOptions()},s('restorePoint'));
@@ -133,7 +133,7 @@
  page('已有计划',()=>timedDesk(p),b('remove0'));
  page('移除计划确认',b('remove0'),b('confirm'));
  page('等待审批',()=>{c.approval={reason:'模拟确认',command:long,cwd:p.cwd,token:'test'};chat()},'.approval');
- page('失败重试',()=>{c.running=false;c.queue=[];c.approval=null;c.messages[0].status='failed';paint(c)},a('retryText:0'));
+ page('失败重试',()=>{c.running=false;c.queue=[];c.approval=null;c.messages[0].status='failed';paint(c)},a('retryText'));
  page('用量与额度',()=>{c.messages[0].status='completed';usagePanel()},'#quota progress');
  page('压缩确认',s('compact'),title('压缩'));
  page('置顶列表',actions.pins,'#sheet .chatLine');

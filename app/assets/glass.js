@@ -16,7 +16,8 @@
  };
  // Match the refractive plane to the actual sheet, including IME insets.
  new ResizeObserver(()=>{
-  $('#sheetLens').style.height=sheet.offsetHeight+'px';
+  const overlay=$('#sheetLens'),next=sheet.offsetHeight+'px';
+  if(overlay.style.height!==next)overlay.style.height=next;
  }).observe(sheet);
  new ResizeObserver(sync).observe(tray);
  sync();
@@ -77,6 +78,9 @@
   if(!goal&&pressure<.01){detach();return}
   if(scrolling){
    const step=Math.round(y*fieldCount);
+   // The base and zero-displacement fields are identical. Stop the
+   // animation as soon as the decaying impulse rounds back to zero.
+   if(!goal&&!step){detach();return}
    if(step!==previousStep){
     const value=scrollLens(step);
     for(const node of group){

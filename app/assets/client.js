@@ -8,6 +8,19 @@ const nextId=()=>state.serial=Math.max(Date.now(),(state.serial||0)+1);
 const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 // Native callbacks can arrive after a WebView navigation. Never reuse IDs across pages.
 const pageId=nonce();
+// Do not parse replies as JavaScript source. Native code waits for the
+// per-page ID before switching away from the compatibility callback.
+let replyPort=null;
+window.addEventListener('message',event=>{
+ if(replyPort||event.data!=='workspace-replies'||event.ports?.length!==1)return;
+ replyPort=event.ports[0];
+ replyPort.onmessage=({data})=>{
+  if(typeof data!=='string'||!data.startsWith(pageId+'-'))return;
+  const end=data.indexOf('\n');
+  if(end>0)receive(data.slice(0,end),data.slice(end+1));
+ };
+ replyPort.postMessage(pageId);
+});
 function rpc(op,args={}){
  return new Promise((resolve,reject)=>{
   if(!window.PixelLink){reject({offline:true,error:'本机服务不可用'});return}
@@ -20,7 +33,7 @@ function receive(id,line){
  const entry=calls.get(id);calls.delete(id);if(!entry)return;
  let reply;
  try{reply=JSON.parse(line)}catch{reply={error:'响应不完整',uncertain:true}}
- if(reply.offline){service=null;offline=reply.error;connectionLabel()}
+ if(reply.offline){service=null;offline=reply.error;connectionLabel();planReconnect()}
  if(reply.ok)entry.resolve(reply.data);else entry.reject(reply);
 }
 function accountName(){
@@ -83,8 +96,17 @@ async function openDispatch(){
  }catch{}
  activity();
 }
+let retryConnection=0;
+function planReconnect(){
+ if(service||connecting||document.hidden||retryConnection)return;
+ retryConnection=setTimeout(()=>{
+  retryConnection=0;
+  if(!service&&!document.hidden)reconnect();
+ },6000);
+}
 async function reconnect(){
  if(connecting)return;
+ clearTimeout(retryConnection);retryConnection=0;
  connecting=true;connectionLabel();
  try{
   service=await rpc('hello');offline='';connectionLabel();
@@ -96,14 +118,13 @@ async function reconnect(){
   await openDispatch();
 
  }catch(e){service=null;offline=e.error||'连接失败'}
- finally{connecting=false;connectionLabel()}
+ finally{connecting=false;connectionLabel();planReconnect()}
 }
 let backgroundSince=0;
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){backgroundSince=Date.now();return}
+ if(document.hidden){clearTimeout(retryConnection);retryConnection=0;backgroundSince=Date.now();return}
  if(!service||Date.now()-backgroundSince>30000)reconnect();
 });
-setInterval(()=>{if(!service&&!document.hidden)reconnect()},6000);
 function paint(c,follow=false){
  if(current()!==c)return;
  $('#threadDirectory').hidden=!c.messages.length;
@@ -252,8 +273,11 @@ async function watch(p,c){
    c.approval=item.approval;
    updateMessage(c,item);
    c.running=item.status==='inProgress';
-   if(c===current()&&changed){syncSelection();sizeInput()}
-   if(changed&&!window.getSelection()?.toString())paint(c);
+   if(c===current()&&changed)syncSelection();
+   if(changed){
+    if(!window.getSelection()?.toString())paint(c);
+    else if(c===current())sizeInput();
+   }
    if(!c.running){
     rememberOutputs(p,c);
     c.dot=current()!==c;c.loaded=false;save();refreshTrees();
@@ -298,9 +322,9 @@ function turnMarkup(c,m,i){
    (steps.length?'<details><summary>'+steps.length+' 个操作</summary>'+steps.map(x=>'<pre>'+esc(x)+'</pre>').join('')+'</details>':'')+
    (long?'<details class="long"><summary>展开长回复 · '+m.a.length+' 字</summary>':'')+
    '<div class="reply rich">'+markdown(m.a,m)+'</div>'+(long?'</details>':'')+
-   (m.a&&m.status!=='inProgress'?'<div class="replyTools">'+btn('copyReply:'+i,'','复制','')+btn('quoteReply:'+i,'','引用','')+btn('message:'+i,'dots',c.stars?.includes(m.id)?'已收藏':'更多','')+'</div>':'')+
+   (m.a&&m.status!=='inProgress'?'<div class="replyTools">'+btn('copyReply','','复制','')+btn('quoteReply','','引用','')+btn('message','dots',c.stars?.includes(m.id)?'已收藏':'更多','')+'</div>':'')+
    outputRows(m)+runtimeTag(c,m)+
-   (m.q&&['failed','interrupted'].includes(m.status)?btn('retryText:'+i,'edit','取回问题，核对后重试'):'')+
+   (m.q&&['failed','interrupted'].includes(m.status)?btn('retryText','edit','取回问题，核对后重试'):'')+
    (status||m.error?'<div class="meta">'+esc(status)+' '+esc(m.error||'')+'</div>':'')+'</div>';
 }
 function transcript(c){
@@ -523,7 +547,7 @@ function editName(p,c){
    closePanel();
    if(project&&p===proj()){
     syncComposer();
-    $('#project').innerHTML=!current()&&state.pid===0?'':cut(p.name)+icon('chev');
+    drawControl($('#project'),!current()&&state.pid===0?'':cut(p.name)+icon('chev'));
    }
    if(project&&p===proj())newIdeas();
    toast(project?'已修改项目名称':'已修改对话名称');
@@ -619,20 +643,21 @@ function strengthName(value){
 function syncComposer(){
  meter();
  const p=proj(),a=$('#workdir'),b=$('#pickModel'),e=$('#pickEffort'),permission=$('#permission');
- a.innerHTML=icon('laptop')+cut(p.name)+icon('chev');
+ drawControl(a,icon('laptop')+cut(p.name)+icon('chev'));
  a.ariaLabel='切换项目，当前为 '+p.name;
  const owner=attachmentOwner(),mode=permissionMode(p,owner);
  const [,glyph,modeLabelText,description]=permissionModes.find(m=>m[0]===mode);
- permission.innerHTML=icon(glyph);
+ drawControl(permission,icon(glyph));
  permission.classList.toggle('fullAccess',mode==='full');
  permission.ariaLabel='项目与权限，'+(owner.plan?'Plan 模式，本轮只读':modeLabelText+'，'+description);
  const {model,effort,invalid}=selection();
  const label=!service?'未连接':invalid?'重新选择模型':model.label;
- b.innerHTML=cut(compactModel(label));
+ drawControl(b,cut(compactModel(label)));
  b.classList.toggle('invalid',invalid);
  b.ariaLabel='下次发送的模型，'+label;
  e.hidden=!model||invalid||!effort;
- e.textContent=strengthName(effort);
+ const strength=strengthName(effort);
+ if(e.textContent!==strength)e.textContent=strength;
  e.ariaLabel='下次发送的推理强度，'+e.textContent;
 }
 function workspaces(){

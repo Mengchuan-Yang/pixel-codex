@@ -152,6 +152,8 @@ body[data-skin=glass] :is(aside,#sheet,#attach){
  backdrop-filter:var(--frost);
  box-shadow:inset 0 1px var(--spec),inset 1px 0 var(--shine),inset -1px 0 var(--shine),inset 0 -1px var(--refract),inset 0 0 11px var(--finish),0 12px 38px var(--fall)
 }
+/* Keep the stationary rim on its own layer while the parent mask changes. */
+body[data-skin=glass] aside::before{transform:translateZ(0)}
 body[data-skin=glass] aside::before,body[data-skin=glass] #attach::before{
  content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;border-radius:inherit;
  background:var(--panelLight);padding:1px;
@@ -200,4 +202,52 @@ body[data-skin=glass] [aria-checked=true] .switchTrack:after{
 }
 @media(prefers-reduced-transparency:reduce){
  body[data-skin=glass]:not(.reduceGlass) #sheetLens{display:none}
+}
+
+/* Use the full window for editing. Keep the original input attached to its form. */
+#sheet .fieldLaunch{margin:0 0 3px auto;font-size:14px;color:var(--blue);height:44px;padding:0 10px;border-radius:22px;gap:6px}
+.fieldLaunch svg{width:17px;height:17px}
+#sheet #commitMessage{height:76px}
+#sheet #correction{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+#sheet.fieldFull,#sheet:has(.draftEditor),#sheetLens:has(+#sheet.fieldFull),#sheetLens:has(+#sheet .draftEditor){
+ max-width:none!important;width:100%!important;max-height:none!important;top:0;bottom:0;
+ height:auto!important;border-radius:0!important;clip-path:none!important
+}
+body.ime #sheet:is(.fieldFull,:has(.draftEditor)),body.ime #sheetLens:has(+#sheet.fieldFull),body.ime #sheetLens:has(+#sheet .draftEditor){bottom:var(--bot)}
+#sheet:is(.fieldFull,:has(.draftEditor)){
+ display:flex;flex-direction:column;overflow:hidden;
+ padding:calc(var(--top) + 5px) 14px calc(var(--bot) + 8px)!important
+}
+body.ime #sheet:is(.fieldFull,:has(.draftEditor)){padding-bottom:5px!important}
+#sheet.fieldFull :is(.fieldParent){display:contents!important}
+#sheet.fieldFull>:not(.fieldTools,.editKeys,.fieldParent,.fieldText),
+#sheet.fieldFull .fieldParent>:not(.fieldText,.fieldParent){display:none!important}
+#sheet.fieldFull .fieldText,#sheet:has(.draftEditor) #largeDraft{
+ flex:1;min-height:0;height:auto;margin:0;width:100%;padding:10px 7px;
+ background:transparent!important;box-shadow:none!important;border-radius:0;outline:none;overscroll-behavior:contain
+}
+#sheet.fieldFull textarea:not(.sourceEditor){font-size:var(--reading,16px);line-height:1.65}
+#sheet .fieldTools{display:flex;gap:6px;align-items:center;flex:none;border-bottom:1px solid var(--line);padding-bottom:4px}
+.fieldTools strong{flex:1;min-width:0;text-align:left}
+.fieldTools span{color:var(--dim);font-size:12px;white-space:nowrap}
+.fieldTools button,#sheet .draftEditor .indexActions button{min-height:44px;padding:0 9px;border-radius:24px;min-width:44px;font-size:15px;flex:none}
+#sheet .fieldDone{background:var(--ink);color:var(--bg);padding:0 16px}
+#sheet .draftEditor{min-height:0}
+#sheet .draftEditor .indexActions{gap:3px;flex:none;flex-wrap:nowrap;padding:5px 0 0}
+#sheet .draftEditor .indexActions .primary{min-width:66px}
+#sheet:has(.draftEditor) .sheetHead{min-height:52px;padding-top:0;margin:0 -4px 4px;padding-left:10px}
+#sheet:has(.draftEditor) .sheetHead::before{display:none}
+#sheet .editKeys{display:flex;overflow:auto;gap:4px;flex:none;padding:4px 0;overscroll-behavior-x:contain}
+#sheet .editKeys[hidden]{display:none}
+#sheet .editKeys button{background:var(--soft);padding:0 10px;height:42px;border-radius:15px;min-width:42px;flex:auto;font-size:15px}
+#sheet .editKeys button[aria-pressed=true],#sheet .showKeys[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+body[data-skin=glass]:not(.reduceGlass) #sheet .editKeys button:not([aria-pressed=true]){
+ background:var(--glass);box-shadow:var(--lip)
+}
+body.compactHeight #sheet:has(.draftEditor) :is(.sheetHead,.draftLabel){display:none}
+body.compactHeight #sheet:is(.fieldFull,:has(.draftEditor)){padding-inline:8px!important}
+@media(max-width:340px){
+ #sheet .fieldTools{gap:2px}
+ .fieldTools strong{font-size:14px}
+ #sheet .fieldTools button,#sheet .draftEditor .indexActions button{padding-inline:7px;font-size:14px}
 }

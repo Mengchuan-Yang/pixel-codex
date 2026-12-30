@@ -11,7 +11,6 @@ import static android.view.ViewGroup.LayoutParams.*;
 /** Native content uses the same palette, spacing and sheet shape as the chat. */
 final class AppSheet extends Dialog {
     private final MainActivity host;
-    final SheetLens lens;
     private final LinearLayout panel, actions;
     private final TextView heading, message;
     private final View handle, content;
@@ -27,7 +26,7 @@ final class AppSheet extends Dialog {
 
     AppSheet(MainActivity a,String title,View viewer,int percent){
         super(a,android.R.style.Theme_Translucent_NoTitleBar);
-        host=a;heightPercent=percent;lens=new SheetLens(a);
+        host=a;heightPercent=percent;
         Window win=getWindow();
         win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         win.setDimAmount(.53f);win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -77,7 +76,7 @@ final class AppSheet extends Dialog {
             if(host.liquid&&!(content instanceof VideoPlayer)&&host.sheet==this)material();
         });
         setOnDismissListener(d->{
-            if(a.sheet==this)lens.clear();
+            if(a.sheet==this)a.sheetLens.clear();
             if(a.sheet==this)a.sheet=null;
             if(onClose!=null)onClose.run();
         });
@@ -117,7 +116,7 @@ final class AppSheet extends Dialog {
     }
     private void material(){
         if(content instanceof VideoPlayer)return;
-        boolean glass=lens.refit(panel);
+        boolean glass=host.sheetLens.refit(panel);
         getWindow().setDimAmount(glass?.18f:.53f);
         int p=host.colors[0]&0xffffff;
         GradientDrawable bg=glass?new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -130,10 +129,9 @@ final class AppSheet extends Dialog {
     void refresh(){
         int[] c=host.colors;
         boolean video=content instanceof VideoPlayer;
-        GradientDrawable bg=fill(video?Color.BLACK:c[0],0);
-        float r=video?0:dp(28);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
-        panel.setBackground(bg);handle.setBackground(fill((c[2]&0xffffff)|0x26000000,4));
-        if(!video)material();
+        handle.setBackground(fill((c[2]&0xffffff)|0x26000000,4));
+        if(video)panel.setBackground(fill(Color.BLACK,0));
+        else if(host.sheet==this)material();
         heading.setTextColor(c[2]);message.setTextColor(c[3]);
         for(int i=0;i<actions.getChildCount();i++){
             Button b=(Button)actions.getChildAt(i);
@@ -148,7 +146,10 @@ final class AppSheet extends Dialog {
         if(onTheme!=null)onTheme.run();
     }
     @Override public void show(){
-        if(host.sheet!=null&&host.sheet!=this)host.sheet.dismiss();
+        if(host.sheet!=null&&host.sheet!=this){
+            host.sheetLens.clear();
+            host.sheet.dismiss();
+        }
         host.sheet=this;
         super.show();refresh();
         panel.setTranslationY(dp(54));panel.setAlpha(0);

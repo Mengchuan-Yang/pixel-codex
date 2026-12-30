@@ -121,7 +121,7 @@ function preferences(){
    ['recall','pin','记忆库'],['nativeMemory','pin','Codex 记忆设置'],
    ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权']])+
   menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],['maintenance','down','更新与备份'],
-   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.0.4']])+'</section>');
+   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.1.0']])+'</section>');
 }
 function focusReading(on){
  if(on&&(!current()?.messages.length||editingDocument()))return;
@@ -204,9 +204,9 @@ const attachmentOwner=()=>current()||proj();
 function syncSelection(){
  syncComposer();
  const owner=attachmentOwner();
- $('#context').innerHTML=searchShortcut()+(owner.running||owner.queue?.length?btn('taskOptions','wave',owner.running?'追加 / 排队':'队列 '+owner.queue.length,'chip'):'')+(owner.plan?btn('plan','','Plan mode ×','chip'):'')+
+ drawControl($('#context'),searchShortcut()+(owner.running||owner.queue?.length?btn('taskOptions','wave',owner.running?'追加 / 排队':'队列 '+owner.queue.length,'chip'):'')+(owner.plan?btn('plan','','Plan mode ×','chip'):'')+
   (owner.plugin?btn('clearSkill','',cut(owner.plugin)+' ×','chip'):'')+
-  (owner.files?.length?btn('preview','file',cut(owner.files.length+' 个附件 · '+owner.files[0].name),'chip'):'');
+  (owner.files?.length?btn('preview','file',cut(owner.files.length+' 个附件 · '+owner.files[0].name),'chip'):''));
 }
 function fitMenu(){
  if(!body.classList.contains('attaching'))return;

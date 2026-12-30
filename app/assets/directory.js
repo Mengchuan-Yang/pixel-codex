@@ -64,9 +64,10 @@ function turnDirectory(){
   '<div class="filters">'+directoryFilters.map(([key,label])=>'<button data-filter="'+key+'">'+label+'</button>').join('')+'</div>'+
   '<div class="indexActions"><small role="status" id="turnCount"></small><button id="olderScan"></button><button id="selectTurns"></button></div></div>'+
   '<div id="turnList"></div><div class="indexActions selection" hidden><button id="selectFound"></button>'+
-  '<button id="exportSelected" class="primary"></button></div></section>');
+  '<button id="exportSelected" class="primary"></button></div></section>',true);
  const holder=$('.directory'),list=$('#turnList'),field=$('#turnQuery'),more=$('#olderScan');
- const active=()=>holder.isConnected&&body.classList.contains('modal')&&current()===c&&p===proj();
+ const version=surfaceVersion;
+ const active=()=>version===surfaceVersion&&holder.isConnected&&body.classList.contains('modal')&&current()===c&&p===proj();
  let rows=[],loading=false,stop=false,notice='';
  const present=new Set(c.messages.map(m=>m.id));
  for(const id of d.chosen)if(!present.has(id))d.chosen.delete(id);
@@ -88,7 +89,7 @@ function turnDirectory(){
   if(reset){d.count=50;d.top=sheet.scrollTop=0}
   rows=filterTurns(c.messages,c.stars,d.kind,d.query);
   for(const b of holder.querySelectorAll('[data-filter]'))b.ariaPressed=String(b.dataset.filter===d.kind);
-  list.innerHTML=rows.slice(0,d.count).map((m,i)=>{
+  const markup=rows.slice(0,d.count).map((m,i)=>{
    const star=c.stars?.includes(m.id),issue=m.error||({failed:'执行失败',interrupted:'已停止',inProgress:'正在处理'})[m.status];
    const text=m.a||m.error||issue||'暂无文字回复';
    return '<button class="indexRow" data-result="'+i+'"'+(d.select?' aria-pressed="'+d.chosen.has(m.id)+'"':'')+'>'+
@@ -96,6 +97,8 @@ function turnDirectory(){
     '<small>'+highlight(excerpt(text,d.query),d.query)+'</small>'+(issue?'<em>'+esc(excerpt(issue,'',52))+'</em>':'')+'</span></button>';
   }).join('')+(rows.length>d.count?'<button id="moreTurns" class="row">继续显示 '+Math.min(rows.length-d.count,50)+' 轮</button>':'')+
    (rows.length?'':'<p class="emptyList">'+(!c.messages.length?'还没有消息':c.older?'已读部分没有匹配，试试读取更早的消息。':'没有匹配的消息')+'</p>');
+  // Preserve selection/focus and avoid relayout when an IME repeats input.
+  drawControl(list,markup);
   summary();
  }
  field.value=d.query;
@@ -121,7 +124,7 @@ function turnDirectory(){
   if(!m||!c.messages.some(x=>x.id===m.id)){show();return toast('消息已更新')}
   if(d.select){
    if(!d.chosen.delete(m.id))d.chosen.add(m.id);
-   row.ariaPressed=String(d.chosen.has(m.id));summary();return;
+   row.ariaPressed=String(d.chosen.has(m.id));controlMarkup.delete(list);summary();return;
   }
   d.top=sheet.scrollTop;
   closePanel();

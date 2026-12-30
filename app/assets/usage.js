@@ -5,7 +5,8 @@ function percent(u){
 }
 function meter(){
  const n=percent(current()?.usage);
- $('#meter').textContent=n===null?'用量':'约 '+n+'%';
+ const node=$('#meter'),label=n===null?'用量':'约 '+n+'%';
+ if(node.textContent!==label)node.textContent=label;
 }
 function showQuota(data){
  const bars=data.limits.map(b=>'<div class="softCard"><b>'+esc(b.name)+'</b> · '+esc(b.plan||service?.plan||'套餐未知')+

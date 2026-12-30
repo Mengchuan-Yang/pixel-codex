@@ -59,7 +59,7 @@ function draftEditor(){
  const c=current(),p=proj(),owner=c||p;
  if(state.browse||state.hub)return;
  if(c?.pending)return toast('发送状态确认后再编辑');
- const original=input.value,start=input.selectionStart,end=input.selectionEnd;
+ const original=input.value,start=input.selectionStart,end=input.selectionEnd,direction=input.selectionDirection;
  panel('编辑草稿','<section class="desk draftEditor">'+
   '<div class="draftLabel"><span class="cut"></span><span id="draftInfo" role="status"></span></div>'+
   '<div id="draftWarning" hidden><span role="status"></span><button id="leaveUnsaved"></button></div>'+
@@ -80,7 +80,7 @@ function draftEditor(){
   undo.textContent=reverted?'重做':'还原';
   undo.disabled=field.value===alternative;
   $('#copyDraft').disabled=!field.value;
-  $('#draftInfo').textContent=Array.from(field.value).length+' 字 · '+(written?'已保存':'未保存');
+  $('#draftInfo').textContent=textLength(field.value)+' 字 · '+(written?'已保存':'未保存');
  };
  const update=()=>{
   if(c!==current()||p!==proj()||owner!==attachmentOwner()||input.value!==last){
@@ -98,6 +98,7 @@ function draftEditor(){
  box.guard=()=>{
   if(!written&&mirrored()){written=save();info()}
   if(!written)toast('草稿尚未保存，请先复制文字');
+  else if(mirrored())input.setSelectionRange(field.selectionStart,field.selectionEnd,field.selectionDirection);
   return !written;
  };
  leave.onclick=()=>{
@@ -115,10 +116,105 @@ function draftEditor(){
   reverted=!reverted;update();
  };
  $('#copyDraft').onclick=()=>{if(copyLocalText(field.value))toast('草稿已复制')};
- $('#finishDraft').onclick=()=>{
-  const a=field.selectionStart,b=field.selectionEnd;
-  if(!closePanel()||body.classList.contains('modal'))return;
-  input.setSelectionRange(a,b);
+ $('#finishDraft').onclick=()=>closePanel();
+ addEditingKeys(field,box.querySelector('.indexActions'));
+ info();field.focus({preventScroll:true});field.setSelectionRange(start,end,direction);
+}
+
+// Count code points without allocating a character array on every keystroke.
+function textLength(text){
+ let n=text.length;
+ for(let i=0;i<text.length;i++){
+  const high=text.charCodeAt(i);
+  if(high<0xd800||high>0xdbff)continue;
+  const low=text.charCodeAt(i+1);
+  if(low>=0xdc00&&low<=0xdfff){i++;n--}
+ }
+ return n;
+}
+
+// Keep the original field, form, input listeners, maxlength and native undo
+// stack in place. Returning from full screen never invokes a form action.
+let editingField=null;
+function attachEditors(title){
+ for(const field of sheet.querySelectorAll?.('textarea:not(#largeDraft)')||[]){
+  const label=field.getAttribute('aria-label')||({commitMessage:'提交说明',correction:'记忆修订',jobText:'计划内容'})[field.id]||title;
+  field.setAttribute('aria-label',label);
+  const launch=document.createElement('button');
+  launch.type='button';launch.className='fieldLaunch';
+  launch.innerHTML=icon('expand')+'全屏编辑';
+  launch.onclick=()=>expandField(field,launch,label);
+  field.before(launch);
+ }
+}
+function expandField(field,launch,label){
+ if(editingField||!field.isConnected||field.disabled||field.readOnly||!body.classList.contains('modal'))return;
+ const toolbar=document.createElement('div');
+ toolbar.className='fieldTools';
+ toolbar.innerHTML='<strong class="cut"></strong><span></span>'+
+  '<button type="button" aria-label="复制全文">复制</button>'+
+  '<button type="button" class="fieldDone">完成</button>';
+ toolbar.firstChild.textContent=label;
+ const count=toolbar.querySelector('span');
+ const update=()=>{count.textContent=field.maxLength>=0?field.value.length+' / '+field.maxLength:textLength(field.value)+' 字'};
+ const [copy,done]=toolbar.querySelectorAll('button');
+ copy.onclick=()=>{if(copyLocalText(field.value))toast('已复制')};
+ done.onclick=collapseField;
+ const parents=[];
+ for(let node=field.parentElement;node!==sheet;node=node.parentElement)parents.push(node);
+ editingField={field,launch,toolbar,parents,top:sheet.scrollTop,update};
+ releaseSheet(true);
+ sheet.prepend(toolbar);
+ const keys=addEditingKeys(field,toolbar);editingField.keys=keys;
+ for(const node of parents)node.classList.add('fieldParent');
+ field.classList.add('fieldText');sheet.classList.add('fieldFull');
+ field.addEventListener('input',update);update();
+ field.focus({preventScroll:true});
+}
+function collapseField(){
+ if(!editingField)return;
+ const {field,launch,toolbar,parents,top,update,keys}=editingField;
+ editingField=null;
+ field.removeEventListener('input',update);
+ field.blur();keys.remove();toolbar.remove();sheet.classList.remove('fieldFull');field.classList.remove('fieldText');
+ for(const node of parents)node.classList.remove('fieldParent');
+ sheet.scrollTop=top;
+ if(launch.isConnected)launch.focus({preventScroll:true});
+}
+
+function addEditingKeys(field,bar){
+ const toggle=document.createElement('button'),keys=document.createElement('div');
+ toggle.type='button';toggle.className='showKeys';
+ toggle.setAttribute('aria-label','编辑快捷键');toggle.setAttribute('aria-expanded','false');
+ toggle.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M7 15h10"/></svg>';
+ keys.className='editKeys';keys.hidden=true;keys.setAttribute('role','group');keys.setAttribute('aria-label','编辑快捷键');
+ const buttons=[['shift','Shift','扩展选区'],['left','←','向左'],['right','→','向右'],['up','↑','向上'],['down','↓','向下'],['tab','Tab','插入制表符'],['home','Home','行首'],['end','End','行尾']];
+ keys.innerHTML=buttons.map(([key,text,label])=>'<button type="button" data-key="'+key+'" aria-label="'+label+'">'+text+'</button>').join('');
+ const shift=keys.firstElementChild;
+ const select=on=>shift.setAttribute('aria-pressed',String(on));
+ select(false);
+ bar.insertBefore(toggle,bar.lastElementChild);
+ if(bar.classList.contains('fieldTools'))bar.after(keys);
+ else bar.before(keys);
+ for(const node of [toggle,keys])node.onmousedown=e=>e.preventDefault();
+ toggle.onclick=()=>{
+  keys.hidden=!keys.hidden;select(false);toggle.setAttribute('aria-expanded',String(!keys.hidden));
+  field.focus({preventScroll:true});
  };
- info();field.focus({preventScroll:true});field.setSelectionRange(start,end);
+ keys.onclick=e=>{
+  const key=e.target.closest('button')?.dataset.key;
+  if(!key||field.disabled||field.readOnly)return;
+  field.focus({preventScroll:true});
+  const selecting=shift.getAttribute('aria-pressed')==='true';
+  if(key==='shift'){select(!selecting);return}
+  if(key==='tab'){
+   if(field.maxLength>=0&&field.value.length>=field.maxLength&&field.selectionStart===field.selectionEnd)return;
+   // Use the browser editing command to preserve composition, input and undo.
+   if(!document.execCommand('insertText',false,'\t')){
+    field.setRangeText('\t',field.selectionStart,field.selectionEnd,'end');
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+  }else window.PixelDevice?.moveCaret(key,selecting);
+ };
+ return keys;
 }

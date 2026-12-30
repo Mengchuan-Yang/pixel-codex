@@ -88,6 +88,10 @@ final class Experience {
         case "uxResume": resumeWorkspace();break;
         case "uxLiquid": liquid();break;
         case "uxGradients": gradients();break;
+        case "uxReplies": replies();break;
+        case "uxOptics": drawerGlass();break;
+        case "uxEditor": editor();break;
+        case "uxIdle": idle();break;
         case "uxFrames": frames();break;
         case "uxEdges": edgeProbe();break;
         case "uxSheetFade": sheetFade();break;
@@ -466,7 +470,7 @@ final class Experience {
                 while((host.page==before||!host.hasPage())&&SystemClock.elapsedRealtime()<until)waitMs(100);
                 if(host.page==before||!host.hasPage())throw new AssertionError("not recreated");
                 t.w=host.page;
-                t.check("fresh workspace "+i,"window.reconnect&&pageId!=="+oldPage+"&&service&&!connecting&&input.value==='测试草稿 · 进程恢复🍁'&&input.value===current().draft&&body.dataset.skin==='glass'&&body.dataset.mode==='light'&&body.dataset.readSize==='18'",20000);
+                t.check("fresh workspace "+i,"window.reconnect&&replyPort!==null&&pageId!=="+oldPage+"&&service&&!connecting&&input.value==='测试草稿 · 进程恢复🍁'&&input.value===current().draft&&body.dataset.skin==='glass'&&body.dataset.mode==='light'&&body.dataset.readSize==='18'",20000);
                 ok("no automatic submission "+i,"!current().pending&&!current().running&&!current().remote&&current().messages.length===0");
                 js("window.errors271=[]");
             }
@@ -616,10 +620,10 @@ final class Experience {
         ok("stable markup retained","oldRow===$('[data-turn=r9]')&&oldRow.querySelector('.snippet pre').hidden");
         js("window.testTurn=(id,status='completed')=>({id,q:'位置 '+id,a:'这一轮 '+id,steps:['新增步骤'],status});"+
          "qa280.c.messages.unshift(testTurn('new0'),testTurn('new1'));qa280.c.messages.push(testTurn('tail','inProgress'));qa280.c.running=true;delete qa280.c.older;paint(current())");
-        ok("prepend and append together","oldRow===$('[data-turn=r9]')&&oldRow.dataset.index==='11'&&oldRow.querySelector('[data-a=\"message:11\"]')&&oldRow.querySelector('details').open&&oldRow.querySelector('.snippet pre').hidden&&!$('[data-a=history]')&&flow.lastElementChild.dataset.turn==='tail'");
+        ok("prepend and append together","oldRow===$('[data-turn=r9]')&&oldRow.dataset.index==='11'&&oldRow.querySelector('[data-a=\"message\"]')&&oldRow.querySelector('details').open&&oldRow.querySelector('.snippet pre').hidden&&!$('[data-a=history]')&&flow.lastElementChild.dataset.turn==='tail'");
         js("qa280.c.messages[11].a+='\\n\\n问答变更';qa280.c.messages[11].steps=['原地修改'];qa280.c.stars.push('r9');qa280.c.messages.at(-1).a+='新内容';paint(current());window.rowNow=$('[data-turn=r9]')");
         ok("streaming and historical updates coexist","rowNow!==oldRow&&rowNow.textContent.includes('原地修改')&&rowNow.textContent.includes('已收藏')&&rowNow.querySelector('.snippet pre.wrapped').hidden&&flow.lastElementChild.textContent.includes('新内容')");
-        js("rowNow.querySelector('[data-a=\"message:11\"]').click()");
+        js("rowNow.querySelector('[data-a=\"message\"]').click()");
         ok("row action follows identity","selectedReply.m.id==='r9'&&selectedReply.i===11");
         js("closePanel();qa280.c.older='page';qa280.c.messages.splice(4,1);paint(current())");
         ok("deletion rebuild preserves reading","$('[data-a=history]')&&$('[data-turn=r9]').dataset.index==='10'&&$('[data-turn=r9] .snippet pre').hidden");
@@ -629,8 +633,10 @@ final class Experience {
         ok("approval cleared on error","!$('.approval')&&flow.lastElementChild.textContent.includes('测试异常')");
         js("qa280.c.readError='';qa280.c.running=false;qa280.c.messages.at(-1).status='completed';paint(current())");
         ok("completed restored","flow.lastElementChild.querySelector('.replyTools')&&mountedTurns.nodes.length===367");
-        js("window.priorPage=flow;go(201);qa280.c.messages[0].a='返回之前更新';go(42);sc.scrollTop=345");
-        ok("quick return revalidates content","flow===priorPage&&flow.querySelector('.reply').textContent.includes('返回之前更新')&&flow.querySelector('[data-turn=r9] .snippet pre').hidden");
+        js("window.priorPage=flow;go(201);priorPage.querySelector('button').focus()");
+        ok("parked page cannot receive focus","priorPage.getAttribute('aria-hidden')==='true'&&!priorPage.contains(document.activeElement)&&getComputedStyle(priorPage).contentVisibility==='hidden'");
+        js("qa280.c.messages[0].a='返回之前更新';go(42);sc.scrollTop=345");
+        ok("quick return revalidates content","flow===priorPage&&!flow.hasAttribute('aria-hidden')&&flow.querySelector('.reply').textContent.includes('返回之前更新')&&flow.querySelector('[data-turn=r9] .snippet pre').hidden");
         ok("new mount","mountedTurns.chat===current()&&document.querySelectorAll('.turn').length===367");
         js("projects()");
         ok("inert parked page","$('#stage').inert&&getComputedStyle($('#stage')).contentVisibility==='hidden'&&!current()&&!mountedTurns");
@@ -675,6 +681,14 @@ final class Experience {
             js("save()");
             if(edits.contains("edit"))throw new AssertionError("stale edit");
             t.log.append("\nPASS edit cleared after full save");
+            long before=store.getLong("generation",0);
+            String unchanged=store.getString("state",null);
+            if(!host.workspace.write(unchanged)||store.getLong("generation",0)!=before)
+                throw new AssertionError("redundant state write");
+            if(!host.workspace.draft(patch)||!host.workspace.write(unchanged)||edits.contains("edit")||
+                store.getLong("generation",0)==before||!host.workspace.read().equals(unchanged))
+                throw new AssertionError("reverted text resurrected");
+            t.log.append("\nPASS unchanged snapshot skipped, reverted draft still cleared");
         }finally{
             js("save=()=>true;reconnect=()=>{}");
             host.workspace.write(old);
@@ -877,10 +891,23 @@ final class Experience {
             d.setMessage("预览页面 · 只使用测试内容");d.action("完成",true,d::dismiss);d.show();
         });
         waitMs(750);
-        boolean active=host.sheet!=null&&host.sheet.lens.attached();
-        t.runOnMainSync(()->{if(host.sheet!=null)host.sheet.dismiss();});
-        if(!active)throw new AssertionError("native AGSL lens");
-        waitMs(520);t.log.append("\nPASS Android native refraction");
+        android.graphics.RenderEffect[] sample=new android.graphics.RenderEffect[3];
+        t.runOnMainSync(()->{
+            sample[0]=host.sheetLens.activeEffect();
+            host.sheet.refresh();
+            sample[1]=host.sheetLens.activeEffect();
+            host.sheet.setMessage("增加一行\n改变面板高度\n检查原生折射范围");
+        });
+        waitMs(340);
+        t.runOnMainSync(()->{
+            sample[2]=host.sheetLens.activeEffect();
+            host.sheet.dismiss();
+        });
+        if(sample[0]==null||sample[0]!=sample[1]||sample[2]==null||sample[1]==sample[2])
+            throw new AssertionError("native lens refresh / resize");
+        waitMs(520);
+        if(host.sheetLens.activeEffect()!=null)throw new AssertionError("native lens survived dismiss");
+        t.log.append("\nPASS Android native refraction reuse, resize and release");
         ok("native closed","!body.classList.contains('modal')");
     }
 
@@ -903,6 +930,123 @@ final class Experience {
         js("closePanel();settings()");waitMs(320);screen(625);
     }
 
+    void editor()throws Exception{
+        js("state.skin='glass';state.mode='dark';theme();go(42);input.value='';input.oninput()");
+        ok("short composer","$('#expandDraft').hidden&&input.clientHeight<=26");
+        js("input.value='一行很长的中文'.repeat(35);input.oninput();input.setSelectionRange(7,11,'backward')");
+        ok("long composer","input.scrollHeight>input.clientHeight&&!$('#expandDraft').hidden");
+        tap("#expandDraft");
+        ok("full window draft","sheet.getBoundingClientRect().top<1&&Math.abs(sheet.clientWidth-innerWidth)<2&&$('#largeDraft').value===input.value");
+        ok("draft above keyboard","$('#largeDraft').getBoundingClientRect().bottom<=$('#finishDraft').getBoundingClientRect().top&&sheet.scrollWidth<=sheet.clientWidth+1");
+        ok("selection to editor","$('#largeDraft').selectionStart===7&&$('#largeDraft').selectionEnd===11");
+        tap(".showKeys");
+        js("window.test31=$('#largeDraft');test31.setSelectionRange(6,6)");
+        tap("[data-key=left]");
+        ok("native left","test31.selectionStart===5&&test31.selectionEnd===5");
+        tap("[data-key=shift]");tap("[data-key=right]");
+        ok("native shift right","test31.selectionStart===5&&test31.selectionEnd===6");
+        tap("[data-key=shift]");tap("[data-key=home]");
+        ok("native line start","test31.selectionStart===0");
+        tap("[data-key=down]");
+        ok("native line down","test31.selectionStart>0");
+        tap("[data-key=up]");
+        ok("native line up","test31.selectionStart===0");
+        tap("[data-key=end]");
+        ok("native line end","test31.selectionStart>0");
+        js("test31.setSelectionRange(5,6)");
+        tap("[data-key=tab]");
+        ok("literal tab edits draft","test31.value[5]==='\\t'&&test31.value===input.value");
+        screen(720);
+        js("test31.setSelectionRange(3,6,'forward')");
+        tap("#finishDraft");
+        ok("selection and text returned","input.selectionStart===3&&input.selectionEnd===6&&input.value[5]==='\\t'&&!body.classList.contains('modal')");
+        js("state.mode='light';theme();editMemory()");
+        tap(".fieldLaunch");
+        ok("form expands in place","sheet.classList.contains('fieldFull')&&$('.fieldText').maxLength===240&&$('.fieldText').form&&$('.fieldText').clientHeight>100");
+        js("window.origField=$('.fieldText');origField.value='测试偏好🍁';origField.dispatchEvent(new Event('input'));origField.setSelectionRange(1,3)");
+        screen(721);
+        tap(".fieldDone");
+        ok("finish keeps form unsubmitted","!editingField&&body.classList.contains('modal')&&origField===$('#sheet textarea')&&origField.value==='测试偏好🍁'&&origField.selectionStart===1&&origField.selectionEnd===3&&proj().memory!==origField.value");
+        js("closePanel();editDocument(proj(),'demo.txt',{text:'abc\\r\\ndef',stamp:1})");
+        tap(".fieldLaunch");
+        js("$('.fieldText').value+='\\n文件尚未保存';$('.fieldText').dispatchEvent(new Event('input'));navigateBack()");
+        ok("back only collapses file","!editingField&&$('#sheet .sourceEditor').value.endsWith('尚未保存')&&$('#sheetTitle').textContent==='demo.txt'");
+        js("navigateBack()");
+        ok("existing unsaved guard","!!$('[data-do=stay]')");
+        js("for(const [id,n] of [['correction',8000],['jobText',6000],['commitMessage',500]]){desk('编辑','<textarea id='+id+' maxlength='+n+'></textarea>');$('.fieldLaunch').click();if($('.fieldText').maxLength!==n)throw Error('limit');navigateBack();closePanel()}");
+        ok("secondary fields release","!editingField&&!body.classList.contains('open')");
+        resize(320,310,100);
+        js("go(42);input.value='测'.repeat(60);input.oninput()");
+        ok("actual overflow under 65 characters","input.scrollHeight>input.clientHeight&&!$('#expandDraft').hidden");
+        js("draftEditor();$('#largeDraft').blur()");
+        waitMs(450);
+        ok("compact draft controls","sheet.scrollWidth<=sheet.clientWidth+1&&$('#finishDraft').getBoundingClientRect().right<=innerWidth");
+    }
+    void idle()throws Exception{
+        js("state.skin='glass';theme();qa280.history();go(42);input.blur();sc.scrollTop=1500");
+        waitMs(1500);
+        java.util.concurrent.atomic.AtomicInteger frames=new java.util.concurrent.atomic.AtomicInteger();
+        android.view.Window.OnFrameMetricsAvailableListener idle=(w,m,d)->frames.addAndGet(1+d);
+        t.runOnMainSync(()->host.getWindow().addOnFrameMetricsAvailableListener(idle,new Handler(Looper.getMainLooper())));
+        try{
+            for(String name:new String[]{"chat","home","settings"}){
+                if(name.equals("home"))js("go(null);input.blur()");
+                if(name.equals("settings"))js("settings()");
+                waitMs(1500);
+                frames.set(0);
+                long cpu=android.os.Process.getElapsedCpuTime();
+                waitMs(4500);
+                long used=android.os.Process.getElapsedCpuTime()-cpu;
+                int n=frames.get();
+                t.log.append("\nidle "+name+" frames="+n+" hostCPUms="+used+" duration=4500");
+                if(n>15)throw new AssertionError("continuous idle redraw "+name);
+                t.log.append("\nPASS settled "+name);
+            }
+        }finally{t.runOnMainSync(()->host.getWindow().removeOnFrameMetricsAvailableListener(idle));}
+    }
+    void drawerGlass()throws Exception{
+        js("state.skin='glass';state.mode='dark';theme();go(42);drawer();body.classList.add('sliding');"+
+           "window.old31=document.createElement('style');old31.textContent='body[data-skin=glass] aside::before{transform:none}'");
+        int id=700;
+        for(String mode:new String[]{"dark","light"}){
+            js("state.mode='"+mode+"';theme()");
+            for(String p:new String[]{".5",".96","1"}){
+                js("aside.style.setProperty('--drawer-progress','"+p+"');shade.style.setProperty('--drawer-progress','"+p+"');document.head.append(old31)");
+                screen(id++,true);
+                js("old31.remove()");
+                screen(id++,true);
+                ok(mode+" rim layer "+p,"getComputedStyle(aside,'::before').transform!=='none'&&getComputedStyle(aside).maskImage.includes('gradient')");
+            }
+        }
+        js("body.classList.remove('sliding');aside.style.removeProperty('--drawer-progress');shade.style.removeProperty('--drawer-progress');closePanel()");
+    }
+    void replies()throws Exception{
+        if(!host.repliesReady())throw new AssertionError("no native port");
+        String key=new org.json.JSONArray(js("[pageId]")).getString(0);
+        String payload="测试\\\n🌳'\u2028".repeat(32000);
+        String line=new JSONObject().put("ok",true).put("data",payload).toString();
+        for(boolean nativePort:new boolean[]{false,true}){
+            String prefix=(nativePort?key:"compat")+"-";
+            js("window.results31=[];for(let i=0;i<6;i++)calls.set('"+prefix+"'+i,{resolve:v=>results31.push([i,v.length,v.slice(-2)]),reject:()=>results31.push('error')})");
+            long start=SystemClock.elapsedRealtime();
+            for(int i=5;i>=0;i--)host.reply(prefix+i,line);
+            long posted=SystemClock.elapsedRealtime();
+            String result="false";
+            while(SystemClock.elapsedRealtime()-start<5000){
+                result=js("results31.length===6&&results31.every(([n,len,end],i)=>n===5-i&&len==="+payload.length()+"&&end.charCodeAt(1)===8232)");
+                if("true".equals(result))break;
+                waitMs(4);
+            }
+            if(!"true".equals(result))throw new AssertionError("damaged response");
+            t.log.append("\nPASS "+(nativePort?"channel":"compat")+" encode "+(posted-start)+" ms, decoded "+(SystemClock.elapsedRealtime()-start)+" ms");
+        }
+        js("calls.set(pageId+'-wrong',{resolve:()=>results31.push('unexpected'),reject:()=>results31.push('malformed')})");
+        host.reply(key+"-wrong","{");
+        ok("malformed data rejected","results31.at(-1)==='malformed'");
+        host.reply(key+"-wrong",line);
+        waitMs(150);
+        ok("duplicate ignored","results31.length===7");
+    }
     void frames()throws Exception{
         js("qa280.history();current().older=null;state.mode='dark';state.skin='glass';state.reduceMotion=false;theme();go(42);sc.scrollTop=2400");
         waitMs(650);
@@ -914,7 +1058,17 @@ final class Experience {
                 frames.add(new long[]{
                     m.getMetric(android.view.FrameMetrics.TOTAL_DURATION),
                     m.getMetric(android.view.FrameMetrics.GPU_DURATION),
-                    m.getMetric(android.view.FrameMetrics.DEADLINE),dropped});
+                    m.getMetric(android.view.FrameMetrics.DEADLINE),
+                    m.getMetric(android.view.FrameMetrics.INPUT_HANDLING_DURATION),
+                    m.getMetric(android.view.FrameMetrics.ANIMATION_DURATION),
+                    m.getMetric(android.view.FrameMetrics.LAYOUT_MEASURE_DURATION),
+                    m.getMetric(android.view.FrameMetrics.DRAW_DURATION),
+                    m.getMetric(android.view.FrameMetrics.SYNC_DURATION),
+                    m.getMetric(android.view.FrameMetrics.COMMAND_ISSUE_DURATION),
+                    m.getMetric(android.view.FrameMetrics.SWAP_BUFFERS_DURATION),
+                    m.getMetric(android.view.FrameMetrics.UNKNOWN_DELAY_DURATION),
+                    m.getMetric(android.view.FrameMetrics.INTENDED_VSYNC_TIMESTAMP),
+                    m.getMetric(android.view.FrameMetrics.VSYNC_TIMESTAMP),dropped});
             }
         };
         t.runOnMainSync(()->host.getWindow().addOnFrameMetricsAvailableListener(observer,new Handler(worker.getLooper())));

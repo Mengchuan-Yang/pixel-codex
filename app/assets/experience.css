@@ -30,7 +30,7 @@ body[data-skin=glass] nav button[aria-current=page]{background:var(--glass);box-
 body[data-skin=glass] :is(.selected,.leaf.selected){color:var(--blue);background:var(--softAccent);border-radius:16px}
 body[data-skin=glass] #list .leaf{min-height:46px}
 body[data-skin=glass] .primary{background:var(--ink);color:var(--bg)}
-body[data-skin=glass] #flow .replyTools button{font-weight:500}
+body[data-skin=glass] #scroll .replyTools button{font-weight:500}
 body[data-skin=glass] .fileGroup{background:var(--glass);border-color:transparent;box-shadow:var(--rim)}
 body[data-skin=glass] .filesHeading{background:none;border-bottom:1px solid var(--line)}
 body[data-skin=glass][data-mode=light] #sheet :is(input:not([type=checkbox]),textarea){box-shadow:inset 0 0 0 1px var(--line)}
@@ -80,8 +80,8 @@ body:not(.modal) #sheet{pointer-events:none}
 body[data-read-size="15"]{--reading:15px}
 body[data-read-size="18"]{--reading:18px}
 body[data-read-size="20"]{--reading:20px}
-#flow :is(.reply,.user),#readSample{font-size:var(--reading,16px)}
-#flow .rich :is(table,pre){font-size:calc(var(--reading,16px) - 2px)}
+#scroll :is(.reply,.user),#readSample{font-size:var(--reading,16px)}
+#scroll .rich :is(table,pre){font-size:calc(var(--reading,16px) - 2px)}
 /* Appearance samples retain each theme's own colours while previewing a change. */
 .appearance .modes{margin:8px 0}
 #sheet #modeStatus{font-size:13px;text-align:center;margin:6px 0 16px}
@@ -154,7 +154,7 @@ body[data-skin=glass] #dock{background:transparent}
 #threadTools:has(#threadDirectory:not([hidden])){padding:0 2px}
 body:not(.home) #project{max-width:calc(100% - 160px)}
 ::highlight(found-text){background:#ffd975;color:#222}
-#flow .turn.located{padding-left:0;box-shadow:-8px 0 0 -5px var(--blue);animation:locate 1.3s ease-out}
+#scroll .turn.located{padding-left:0;box-shadow:-8px 0 0 -5px var(--blue);animation:locate 1.3s ease-out}
 @keyframes locate{from{background:var(--softAccent)}}
 .findHead{position:sticky;top:-10px;padding-top:6px;background:var(--paper);z-index:1;border-radius:14px 14px 0 0;box-shadow:0 1px 0 var(--line)}
 .filters,.indexActions{display:flex;align-items:center;gap:7px}

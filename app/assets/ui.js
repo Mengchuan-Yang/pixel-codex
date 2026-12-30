@@ -140,12 +140,17 @@ const readingPositions=new WeakMap();
 let mountedChat=null;
 sc.onscroll=updateJump;
 // A streaming update replaces the last turn, a thread switch replaces the whole flow.
+function blockTurns(root){
+ if(root.matches('.turn'))return [root];
+ const blocks=root.querySelectorAll('.snippet pre,.tableScroll,.katex-display');
+ return new Set(Array.from(blocks,node=>node.closest('.turn')));
+}
 function captureReading(root){
  const blocks=new Map(),opened=new Set();
  for(const el of root.querySelectorAll('details[open]')){
   opened.add(el.closest('.turn').dataset.turn+'-'+el.className);
  }
- for(const turn of root.matches('.turn')?[root]:root.querySelectorAll('.turn')){
+ for(const turn of blockTurns(root)){
   const nodes=turn.querySelectorAll('.snippet pre,.tableScroll,.katex-display');
   nodes.forEach((node,i)=>{
    const wrapped=node.classList.contains('wrapped');
@@ -157,10 +162,11 @@ function captureReading(root){
 function restoreReading(root,reading){
  if(!reading)return;
  for(const el of root.querySelectorAll('details')){
-  el.open=reading.opened.has(el.closest('.turn').dataset.turn+'-'+el.className);
+  const open=reading.opened.has(el.closest('.turn').dataset.turn+'-'+el.className);
+  if(el.open!==open)el.open=open;
  }
  if(!reading.blocks.size)return;
- for(const turn of root.matches('.turn')?[root]:root.querySelectorAll('.turn')){
+ for(const turn of blockTurns(root)){
   turn.querySelectorAll('.snippet pre,.tableScroll,.katex-display').forEach((node,i)=>{
    const saved=reading.blocks.get(turn.dataset.turn+':'+i);
    if(!saved)return;
@@ -176,23 +182,39 @@ function rememberReading(){
  if(!mountedChat?.messages?.length||!flow.querySelectorAll)return;
  readingPositions.set(mountedChat,{top:atEnd()?null:sc.scrollTop,...captureReading(flow)});
 }
+const autoGrow=!!window.CSS?.supports('field-sizing','content');
+const controlMarkup=new WeakMap();
+function drawControl(node,markup){
+ if(controlMarkup.get(node)===markup)return;
+ node.innerHTML=markup;controlMarkup.set(node,markup);
+}
 function sizeInput(){
- const expand=!state.hub&&!state.browse&&(input.value?.length>65||input.value?.includes('\n'));
- $('#expandDraft').hidden=!expand;
- $('#composer').classList.toggle('longDraft',!!expand);
- input.style.height='24px';input.style.height=Math.min(input.scrollHeight,130)+'px';
+ if(!autoGrow){
+  input.style.height='24px';input.style.height=Math.min(input.scrollHeight,130)+'px';
+ }
+ const long=input.value?.length>65||input.value?.includes('\n');
+ const expand=!state.hub&&!state.browse&&!!input.value&&(long||input.scrollHeight>input.clientHeight+1);
+ const expandButton=$('#expandDraft');
+ if(expandButton.hidden===expand)expandButton.hidden=!expand;
+ $('#composer').classList.toggle('longDraft',expand);
  const busy=current()?.running,yes=!!input.value.trim(),send=$('#send');
- send.classList.toggle('active',yes||!!busy);
- send.dataset.a=busy?'stop':'send';
- send.innerHTML=busy?'<i class="stopGlyph"></i>':icon('up');
- send.ariaLabel=busy?'停止任务':'发送';
- send.disabled=!!current()?.sending||(!busy&&!yes);
+ const action=busy?'stop':'send';
+ if(send.classList.contains('active')!==(yes||!!busy))send.classList.toggle('active',yes||!!busy);
+ if(send.dataset.a!==action||!send.firstElementChild){
+  send.dataset.a=action;
+  send.innerHTML=busy?'<i class="stopGlyph"></i>':icon('up');
+  send.ariaLabel=busy?'停止任务':'发送';
+ }
+ const disabled=!!current()?.sending||(!busy&&!yes);
+ if(send.disabled!==disabled)send.disabled=disabled;
 }
 input.oninput=()=>{
- const end=atEnd(),c=current();
+ const c=current(),end=c&&atEnd();
  if(c)c.draft=input.value;else proj().homeDraft=input.value;
  (c||proj()).draftTouched=Date.now();
- sizeInput();if(end)toEnd();feedback(0);return persistEdit(c||proj());
+ sizeInput();
+ if(end)toEnd();
+ feedback(0);return persistEdit(c||proj());
 };
 $('#expandDraft').innerHTML=icon('expand');
 $('#leaveReading').innerHTML=icon('collapse');$('#readerEnd').innerHTML=icon('down');
@@ -255,7 +277,7 @@ function render(animate=true){
  input.placeholder='询问 Codex';
  $('#catalogScroll')?.releaseTitles?.();
  if(state.browse&&!state.hub)displayProjects();else $('#catalog').innerHTML='';
- $('#project').innerHTML=home&&state.pid===0?'':cut(proj().name)+icon('chev');
+ drawControl($('#project'),home&&state.pid===0?'':cut(proj().name)+icon('chev'));
  input.value=home?(proj().homeDraft||''):c.draft;sizeInput();
  if(parked){
   ++ideaRequest;mountedChat=null;
@@ -293,9 +315,10 @@ function fresh(){
 }
 let surfaceVersion=0,deferredLaunch=false;
 function editingDocument(){
- return body.classList.contains('modal')&&!!sheet.querySelector?.('.desk')?.guard;
+ return body.classList.contains('modal')&&(sheet.classList.contains('fieldFull')||!!sheet.querySelector?.('.desk')?.guard);
 }
 function closePanel(){
+ if(sheet.classList.contains('fieldFull')){collapseField();return true}
  releaseSheet(true);
  if(livePreview?.sheet)stopWeb();
  ++surfaceVersion;
@@ -311,15 +334,20 @@ function closePanel(){
  },300);
  return true;
 }
-function panel(title,html){
+function panel(title,html,reuseDirectory=false){
+ if(sheet.classList.contains('fieldFull'))collapseField();
  releaseSheet(true);
  if(livePreview?.sheet)stopWeb();
  ++surfaceVersion;
  hideMenu();
  $('#query').blur();input.blur();body.classList.remove('drawer');body.classList.add('open','modal');
  delete sheet.dataset.outputPath;delete sheet.dataset.fromResults;
+ // The directory owns a fixed shell and rebinds its handlers on each visit.
+ if(reuseDirectory&&sheet.querySelector('.directory'))return;
  sheet.innerHTML='<div class="sheetHead"><h3 id="sheetTitle">'+esc(title)+'</h3>'+
-  '<button class="sheetClose" data-a="dismiss" aria-label="关闭面板">'+icon('close')+'</button></div>'+html;sheet.scrollTop=0;
+  '<button class="sheetClose" data-a="dismiss" aria-label="关闭面板">'+icon('close')+'</button></div>'+html;
+ if(html.includes('<textarea'))attachEditors(title);
+ if(!reuseDirectory)sheet.scrollTop=0;
 }
 // Resolve a long press against the pressed row even when another chat is open.
 let chatHold,swallowChatClick=false;
@@ -356,10 +384,13 @@ function observeTitles(root){
  if(!root||!window.IntersectionObserver||!window.ResizeObserver)return;
  root.releaseTitles?.();
  const size=new ResizeObserver(entries=>{
-  for(const {target:box,contentRect} of entries){
-   const text=box.firstElementChild;
-   const overflow=Math.ceil(text.getBoundingClientRect().width-contentRect.width);
-   if(overflow<=0||!contentRect.width){box.classList.remove('rolling');continue}
+  // Measure together so an overflowing title cannot force a layout
+  // for every subsequent title in the same observer delivery.
+  const measured=entries.map(({target:box,contentRect})=>({
+   box,width:contentRect.width,overflow:Math.ceil(box.firstElementChild.getBoundingClientRect().width-contentRect.width)
+  }));
+  for(const {box,width,overflow} of measured){
+   if(overflow<=0||!width){box.classList.remove('rolling');continue}
    const seconds=2.4+Math.max(1.1,overflow/38);
    box.style.setProperty('--travel',-overflow+'px');
    box.style.setProperty('--duration',seconds+'s');
@@ -418,7 +449,11 @@ function drawer(){
  '<div id="dock"><div class="shortcuts">'+btn('new','edit','新对话','primary')+btn('search','search','搜索','tools')+'</div>'+
  '<div class="identity">'+btn('account','',profileSide(),'profile')+
  btn('preferences','settings','设置','prefs')+'</div></div>';
- revealBranch('#list');
+ const list=$('#list');
+ if(slide?.active)requestAnimationFrame(()=>{
+  if(list.isConnected&&body.classList.contains('drawer'))revealBranch('#list');
+ });
+ else revealBranch('#list');
 }
 function revealBranch(selector){
  const list=$(selector), item=$(selector+' .selected.leaf')||$(selector+' .here');
@@ -443,6 +478,7 @@ function displayProjects(){
  revealBranch('#catalogScroll');
 }
 function navigateBack(){
+ if(sheet.classList.contains('fieldFull')){collapseField();return true}
  if(webBack())return true;
  if(body.classList.contains('modal')){
   if($('#savedTranscript')){turnDirectory();return true}
@@ -466,7 +502,7 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.0.4 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.1.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:morePanel,focusRead:()=>focusReading(true),leaveReading:()=>focusReading(false),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
@@ -475,11 +511,20 @@ const actions={
  ...clientActions
 };
 document.addEventListener('mousedown',e=>{
- if(e.target.closest('#permission,#permissions,.choosing #attachShade'))e.preventDefault();
+ if(e.target.closest('#permission,#permissions,.choosing #attachShade,.fieldLaunch,#expandDraft'))e.preventDefault();
 });
 document.addEventListener('click',e=>{
  let el=e.target.closest('[data-a]');if(!el)return;
- dispatchAction(el.dataset.a);
+ const action=el.dataset.a;
+ if(['copyReply','quoteReply','message','retryText'].includes(action)){
+  // Prepending history only renumbers rows. Resolve buttons against the
+  // active row at click time and reject stale or background controls.
+  const row=el.closest('.turn');
+  if(!row||row.parentNode!==flow)return;
+  const i=Number(row.dataset.index);
+  if(String(current()?.messages[i]?.id)!==row.dataset.turn)return;
+  dispatchAction(action+':'+i);
+ }else dispatchAction(action);
 });
 function dispatchAction(action){
  let [key,arg,id]=action.split(':');
@@ -651,7 +696,7 @@ if(window.ResizeObserver){
  new ResizeObserver(()=>{
   if(!pendingResize)pendingResize=requestAnimationFrame(()=>{
    pendingResize=0;
-   if(!drag){updateJump();feedback(0)}
+   if(!drag){sizeInput();updateJump();feedback(0)}
   });
  }).observe(sc);
 }

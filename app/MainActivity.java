@@ -17,10 +17,63 @@ public class MainActivity extends Activity {
     boolean hasPage(){return !rendererLost&&!isDestroyed()&&!isFinishing();}
     HtmlPreview html;
     AppSheet sheet;
+    final SheetLens sheetLens=new SheetLens(this);
     boolean darkMode=true;
     boolean liquid;
     int[] colors={0xff222222,0xff303030,0xffffffff,0xffc9c9c9,0xff00a6ed,0xffffffff,38};
     private Link link;
+    // Replies travel as data. Only the bundled, network-disabled top page
+    // gets a channel. No actions or requests are accepted on this port.
+    private WebMessagePort replyPort;
+    private volatile String replyPrefix;
+    private void closeReplies(){
+        replyPrefix=null;
+        WebMessagePort old=replyPort;
+        replyPort=null;
+        if(old!=null)try{old.close();}catch(RuntimeException ignored){}
+    }
+    private void openReplies(WebView w){
+        if(replyPort!=null||!HOME.equals(w.getUrl()))return;
+        try{
+            WebMessagePort[] ports=w.createWebMessageChannel();
+            replyPort=ports[0];
+            replyPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
+                @Override public void onMessage(WebMessagePort port,WebMessage message){
+                    if(port!=replyPort||w!=page||!hasPage()||replyPrefix!=null)return;
+                    String key=message.getData();
+                    if(key!=null&&key.matches("[0-9a-f]{32}"))replyPrefix=key+"-";
+                }
+            });
+            // file: has an opaque origin. Transfer just the empty endpoint.
+            w.postWebMessage(new WebMessage("workspace-replies",new WebMessagePort[]{ports[1]}),android.net.Uri.EMPTY);
+        }catch(RuntimeException unsupported){closeReplies();}
+    }
+    boolean repliesReady(){return replyPrefix!=null;}
+    private void legacyReply(String id,String line){
+        js("receive("+org.json.JSONObject.quote(id)+","+org.json.JSONObject.quote(line)+")");
+    }
+    // The normal path constructs the payload off the UI thread.
+    void reply(String id,String line){
+        String prefix=replyPrefix;
+        if(prefix==null||!id.startsWith(prefix)){
+            legacyReply(id,line);
+            return;
+        }
+        String frameData=id+"\n"+line;
+        runOnUiThread(()->{
+            if(!hasPage())return;
+            if(!prefix.equals(replyPrefix)){
+                if(replyPrefix==null)legacyReply(id,line);
+                return;
+            }
+            try{
+                replyPort.postMessage(new WebMessage(frameData));
+            }catch(RuntimeException unsupported){
+                closeReplies();
+                legacyReply(id,line);
+            }
+        });
+    }
     private Picker picker;
     Backups backups;
     WorkspaceStore workspace;
@@ -39,7 +92,9 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(sheet!=null)sheet.dismiss();
+        sheetLens.clear();
         rootRequest.close();
+        closeReplies();
         link.close();
         conversation.close();
         messages.close();
@@ -71,6 +126,7 @@ public class MainActivity extends Activity {
     private static final String HOME="file:///android_asset/index.html";
     void reloadWorkspace(){if(hasPage())page.loadUrl(HOME);}
     private String insetScript="";
+    private String deliveredInsets;
     private void applyMode(){
         if(!hasPage())return;
         boolean night=getResources().getConfiguration().isNightModeActive();
@@ -156,6 +212,29 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public boolean night(){return getResources().getConfiguration().isNightModeActive();}
+        // Only cursor navigation within this WebView. No shell, global
+        // injection or replacement input method is needed.
+        @JavascriptInterface public void moveCaret(String direction,boolean select){
+            final int code;
+            switch(direction){
+                case "left":code=KeyEvent.KEYCODE_DPAD_LEFT;break;
+                case "right":code=KeyEvent.KEYCODE_DPAD_RIGHT;break;
+                case "up":code=KeyEvent.KEYCODE_DPAD_UP;break;
+                case "down":code=KeyEvent.KEYCODE_DPAD_DOWN;break;
+                case "home":code=KeyEvent.KEYCODE_MOVE_HOME;break;
+                case "end":code=KeyEvent.KEYCODE_MOVE_END;break;
+                default:return;
+            }
+            WebView target=page;
+            target.post(()->{
+                if(!hasPage()||page!=target||!target.hasWindowFocus()||!target.hasFocus()||!HOME.equals(target.getUrl()))return;
+                long time=android.os.SystemClock.uptimeMillis();
+                int meta=select?KeyEvent.META_SHIFT_ON|KeyEvent.META_SHIFT_LEFT_ON:0;
+                KeyEvent key=new KeyEvent(time,time,KeyEvent.ACTION_DOWN,code,0,meta);
+                target.dispatchKeyEvent(key);
+                target.dispatchKeyEvent(KeyEvent.changeAction(key,KeyEvent.ACTION_UP));
+            });
+        }
         @JavascriptInterface public void tick(){
             page.post(()->page.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK));
         }
@@ -193,7 +272,10 @@ public class MainActivity extends Activity {
             float d=getResources().getDisplayMetrics().density;
             view.setPadding(p.left,0,p.right,0);
             insetScript="window.insets && insets("+p.top/d+","+p.bottom/d+","+i.isVisible(WindowInsets.Type.ime())+")";
-            if(page!=null&&hasPage())page.evaluateJavascript(insetScript,null);
+            if(page!=null&&hasPage()&&!insetScript.equals(deliveredInsets)){
+                page.evaluateJavascript(insetScript,null);
+                deliveredInsets=insetScript;
+            }
             return WindowInsets.CONSUMED;
         });
         setContentView(frame);
@@ -210,6 +292,7 @@ public class MainActivity extends Activity {
     }
     private void attachWorkspace(boolean restored){
         if(isDestroyed()||isFinishing()||restored&&!rendererLost)return;
+        deliveredInsets=null;
         page=new WebView(this);
         rendererLost=false;
         frame.addView(page,0);
@@ -229,17 +312,20 @@ public class MainActivity extends Activity {
         page.addJavascriptInterface(new Feedback(),"PixelDevice");
         page.setWebViewClient(new WebViewClient(){
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){
-                if(page==w){conversation.reset();html.destroy();}
+                if(page==w){closeReplies();conversation.reset();html.destroy();}
             }
             private boolean notify=restored;
             @Override public void onPageFinished(WebView w,String url){
                 if(page!=w||!hasPage()||!HOME.equals(url))return;
-                w.evaluateJavascript(insetScript,null);applyMode();js("offerShare()");
+                openReplies(w);
+                w.evaluateJavascript(insetScript,null);deliveredInsets=insetScript;
+                applyMode();js("offerShare()");
                 if(notify){notify=false;js("toast('页面已恢复，请核对草稿和任务状态')");}
             }
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
                 if(page!=view||rendererLost)return true;
                 rendererLost=true;
+                closeReplies();
                 frame.removeView(view);
                 view.destroy();
                 // Reuse pairing and native task tracking. A fresh JS page has its
@@ -257,6 +343,7 @@ public class MainActivity extends Activity {
         conversation.reset();
         html.destroy();
         if(sheet!=null)sheet.dismiss();
+        sheetLens.clear();
         long now=android.os.SystemClock.elapsedRealtime();
         recentLosses=(now-lastLoss<=45000?recentLosses:0)+1;
         lastLoss=now;

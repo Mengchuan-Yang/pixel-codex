@@ -116,7 +116,7 @@ final class Link {
                 result = "{\"ok\":false,\"offline\":true,\"uncertain\":true,\"error\":\"本机连接中断 · " +
                     e.getClass().getSimpleName() + "\"}";
             }
-            activity.js("receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")");
+            activity.reply(id,result);
         });
     }
 

@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 3.1.0 全屏编辑与交互性能
+
+长消息写满输入框时，点右上角的展开图标即可全屏编辑。项目文件、记忆修订、推荐设置、计划内容和 Git 提交说明也提供全屏入口。点键盘图标切换快捷键栏，使用方向键、Shift 选区、Tab、Home 和 End。原输入法继续可用。[查看用法和真机测试](docs/ui-3.0.0.md)
+
 ## 3.0.4 底部面板跟手渐隐
 
 右上角「更多」和「设置」等底部面板弹出时渐显，收回时渐隐。拖动顶部把手，面板透明度和顶部柔化范围随位置变化。[查看手势与验证方法](docs/ui-3.0.0.md)

@@ -19,6 +19,9 @@ final class WorkspaceStore {
         typing=context.getSharedPreferences("draft-edits",0);
     }
     synchronized boolean write(String json){
+        // Skip a redundant fsync only after a successful full commit and
+        // with no draft to invalidate, even if the draft text was reverted.
+        if(current&&!typing.contains("edit")&&json!=null&&json.equals(state.getString("state",null)))return true;
         current=false;
         long generation=state.getLong("generation",0)+1;
         if(!state.edit().putLong("generation",generation).putString("state",json).commit())return false;

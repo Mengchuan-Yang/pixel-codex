@@ -56,7 +56,7 @@ async function gitDesk(p){
  const box=desk('Git · '+(branch||'分离状态'),'<p>'+esc(data.branches.join(' · ')||'尚无提交')+'</p>'+
   toolsBar([['branch','新分支'],['checkpoint','创建恢复点'],['pull','拉取'],['push','推送'],['reload','刷新']])+
   '<h4>改动 · '+rows.length+'</h4><p>点文件看差异，勾选后提交。隐藏文件及链接不在列表内。恢复点仅包含已跟踪的内容。</p>'+
-  (list?list+'<input id="commitMessage" maxlength="500" placeholder="本次修改说明">'+toolButton('commit','提交所选文件','','primary'):'<p>没有可选改动</p>')+
+  (list?list+'<textarea id="commitMessage" maxlength="500" placeholder="本次修改说明"></textarea>'+toolButton('commit','提交所选文件','','primary'):'<p>没有可选改动</p>')+
   '<h4>恢复点</h4>'+log(data.saved)+'<h4>最近提交</h4>'+log(data.history)+toolButton('back','项目选项','back'),actions);
  box.onchange=e=>{
   if(e.target.type==='checkbox')chosen[e.target.checked?'add':'delete'](rows[+e.target.value]);

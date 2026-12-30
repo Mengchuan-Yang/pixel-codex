@@ -18,14 +18,6 @@ function indexTranscript(c){
  if(nodes.length!==c.messages.length||flow.childElementCount!==nodes.length+(c.older?1:0))return;
  mountedTurns={chat:c,nodes,rows:c.messages.map(m=>turnSnapshot(c,m)),older:!!c.older};
 }
-function indexActions(turn,index){
- if(turn.dataset.index===String(index))return;
- turn.dataset.index=index;
- for(const el of turn.querySelectorAll('[data-a]')){
-  const action=el.dataset.a.split(':')[0];
-  if(['copyReply','quoteReply','message','retryText'].includes(action))el.dataset.a=action+':'+index;
- }
-}
 function patchTranscript(c){
  const old=mountedTurns;
  if(!old||old.chat!==c||!reusablePage(c)||old.nodes[0].parentNode!==flow)return false;
@@ -44,7 +36,7 @@ function patchTranscript(c){
  // For wholesale replacements fall back to the single-pass renderer.
  if(changed.length>15&&changed.length>old.nodes.length/2)return false;
  if(start){
-  for(let i=start;i<end;i++)indexActions(nodes[i],i);
+  for(let i=start;i<end;i++)nodes[i].dataset.index=i;
  }
  function insert(from,to,before){
   if(from===to)return;
@@ -85,7 +77,7 @@ function cacheableTimeline(previous){
   flow.textContent.length<=350000&&flow.querySelectorAll('*').length<=12000;
 }
 // Hub and Projects are siblings of the transcript. Keep its layout behind
-// an inert display lock until the same 45 s expiry as the detached cache.
+// an inert display lock until the same 45 s expiry as the previous chat.
 function parkForTabs(){
  const stage=$('#stage');
  if(stage.inert)return true;
@@ -99,6 +91,7 @@ function parkForTabs(){
  return true;
 }
 function forgetTimeline(){
+ if(recentTimeline?.locked)recentTimeline.root.remove();
  if(recentTimeline?.stage){
   recentTimeline.stage.inert=false;
   recentTimeline.root.replaceChildren();
@@ -118,17 +111,28 @@ function exchangeTimeline(c){
  }
  const previous=mountedTurns;
  const hit=c&&recentTimeline?.index.chat===c?recentTimeline:null;
- if(hit)forgetTimeline();
- if(document.hidden||!flow.replaceWith)return false;
+ if(document.hidden||!flow.replaceWith){forgetTimeline();return false}
+ if(hit){clearTimeout(expireTimeline);recentTimeline=null}
  const park=previous?.chat!==c&&cacheableTimeline(previous);
  if(!hit&&!park)return false;
  const next=hit?.root||document.createElement('div');
+ // A disconnected document must recreate all layout objects on return.
+ // Prefer a display lock over detaching a large text transcript. Never
+ // retain active media or make a parked page focusable or searchable.
  if(park){
   forgetTimeline();
-  recentTimeline={index:previous,root:flow};
+  const locked=!!window.CSS?.supports('content-visibility','hidden');
+  recentTimeline={index:previous,root:flow,locked};
   expireTimeline=setTimeout(forgetTimeline,45000);
- }
- flow.replaceWith(next);flow=next;flow.id='flow';
+  if(locked){
+   flow.setAttribute('aria-hidden','true');
+   flow.id='parkedFlow';
+   if(!next.isConnected)flow.after(next);
+  }else flow.replaceWith(next);
+ }else if(next.isConnected)flow.remove();
+ else flow.replaceWith(next);
+ flow=next;flow.id='flow';
+ if(hit?.locked)flow.removeAttribute('aria-hidden');
  mountedTurns=hit?.index||null;
  if(!hit)return false;
  flow.querySelector('.located')?.classList.remove('located');

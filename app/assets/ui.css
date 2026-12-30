@@ -20,6 +20,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;pa
 #scroll{position:absolute;inset:0;overflow-anchor:none;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y}
 ::-webkit-scrollbar{display:none}
 #flow{position:relative;min-height:100%;padding:12px 20px 48px;overflow-wrap:anywhere;transition:transform .27s cubic-bezier(.2,.7,.2,1)}
+#parkedFlow[aria-hidden=true]{position:absolute;inset:0;overflow:hidden;content-visibility:hidden;pointer-events:none;user-select:none}
 #flow.enter{animation:arrive .28s ease-out}
 @keyframes arrive{from{opacity:0;transform:translateY(26px)}}
 #flow.empty{display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:10px 20px 14px}
@@ -38,6 +39,9 @@ body:not(.hub) footer{padding:0 12px 9px}
 .hub #workdir{display:none}
 #composer{position:relative;border-radius:26px;padding:14px 4px 3px}
 #input{display:block;resize:none;min-width:0;width:calc(100% - 24px);line-height:24px;font-size:16px;margin:0 12px 6px;height:24px;max-height:130px;outline:none;user-select:text}
+@supports(field-sizing:content){
+ #input{field-sizing:content;height:auto;min-height:24px}
+}
 #input::placeholder{color:var(--dim);opacity:1}
 #composerBar{display:flex;align-items:center}
 #composerBar button{width:44px;height:46px;border-radius:22px}
