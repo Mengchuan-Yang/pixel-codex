@@ -21,6 +21,7 @@ import versioning
 import recall
 import releases
 from schedules import Schedules
+from terminal_ui import Console
 
 
 def project(value, create=False):
@@ -185,6 +186,7 @@ class Workspace:
         self.root = root
         self.profile_lock=asyncio.Lock()
         self.rpc = Codex(self.notice, self.lost)
+        self.console = Console(self)
         self.runs = {}
         self.titles = Titles(self)
         self.starting = set()
@@ -252,6 +254,7 @@ class Workspace:
         return row
 
     def lost(self):
+        self.console.close()
         self.titles.lost()
         for run in self.runs.values():
             if run['status'] == 'inProgress':
@@ -265,6 +268,11 @@ class Workspace:
         tid = p.get('threadId')
         run = self.runs.get(tid)
         if 'id' in packet:
+            # A second subscription must not auto-decline TUI-owned prompts.
+            terminal=self.console.session
+            if terminal and terminal.fd is not None and terminal.thread==tid and (
+                    not run or run['status']!='inProgress'):
+                return
             if method in ('item/commandExecution/requestApproval', 'item/fileChange/requestApproval'):
                 if not run or run.get('noPrompts') or run['status'] != 'inProgress' or run.get('id') not in ('', p.get('turnId')):
                     self.rpc.send(dict(id=packet['id'], result=dict(decision='decline')))
@@ -397,7 +405,7 @@ class Workspace:
         account, catalog = await asyncio.gather(
             self.rpc.call('account/read', {'refreshToken': False}), self.catalog())
         a = account.get('account') or {}
-        return dict(version=self.rpc.version, home=str(Path.home()), permissionModes=True, fullAccess=self.full_access_enabled(), profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
+        return dict(version=self.rpc.version, cli=bool(getattr(self.rpc,'socket',None)), home=str(Path.home()), permissionModes=True, fullAccess=self.full_access_enabled(), profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
                     **catalog, active=[
                         dict(remote=t, turn=r['id'], cwd=r['cwd'], nonce=r.get('nonce')) for t, r in self.runs.items() if r['status']=='inProgress'])
 
@@ -447,7 +455,10 @@ class Workspace:
         if op == 'tasks':
             return self.journal.items(cwd=project(d['cwd']))
         if op == 'health':
-            return dict(active=bool(self.schedules.dispatching or self.batches.active or self.titles.jobs or self.titles.outputs or self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
+            session=self.console.session
+            cli_busy=bool(session and session.fd is not None and
+                          (await self.check_thread(session.thread,session.cwd))['status']['type']=='active')
+            return dict(active=bool(cli_busy or self.schedules.dispatching or self.batches.active or self.titles.jobs or self.titles.outputs or self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
         if op == 'memoryTopics':
             return dict(topics=await asyncio.to_thread(topics, project(d['cwd'])))
         if op == 'createFolder':
@@ -474,6 +485,8 @@ class Workspace:
                         starting=d['nonce'] in self.starting)
         cwd = project(d['cwd'])
         tid = d.get('remote')
+        if op in ('cliOpen','cliRead','cliInput','cliResize'):
+            return await self.console.request(d,tid,cwd)
         if op=='codexMemory':
             action=d.get('action')
             if action=='status':
@@ -576,7 +589,7 @@ class Workspace:
                 if run and run['id'] == message['id']:
                     message['runtime'] = {**run.get('runtime', {}), **message['runtime']}
             usage_info=await asyncio.to_thread(usage,thread.get('path'),tid) if not d.get('cursor') else None
-            return dict(messages=messages,usage=usage_info,
+            return dict(messages=messages,usage=usage_info,active=thread.get('status',{}).get('type')=='active',
                         cursor=page['nextCursor'], **summary(thread))
         if op == 'send':
             return await self.send(d, tid, cwd)
@@ -684,6 +697,8 @@ class Workspace:
             self.starting.add(original)
         run = None
         try:
+            if tid:
+                await self.console.release(tid)
             self.journal.start(nonce,cwd,tid,sandbox=='read-only')
             params = dict(cwd=cwd, approvalPolicy=approval, approvalsReviewer=reviewer, sandbox=sandbox)
             def matches(reply):

@@ -102,8 +102,12 @@ async def main():
     async with server:
         await stop.wait()
     timer.cancel()
+    workspace.console.close()
     if workspace.rpc.proc:
-        workspace.rpc.proc.stdin.close()
+        if workspace.rpc.channel:
+            workspace.rpc.proc.terminate()
+        else:
+            workspace.rpc.proc.stdin.close()
         try:
             await asyncio.wait_for(workspace.rpc.proc.wait(), 4)
         except TimeoutError:

@@ -86,7 +86,37 @@ public class MainActivity extends Activity {
             if(hasPage())page.evaluateJavascript(script,null);
         });
     }
+    // Request fast presentation only during interaction and its settling
+    // animation. This doesn't schedule frames or change system display policy.
+    private final Runnable settleRate=this::releaseRate;
+    private WebView fastView;
+    private float priorRate;
+    private void releaseRate(){
+        if(fastView==null)return;
+        fastView.removeCallbacks(settleRate);
+        if(android.os.Build.VERSION.SDK_INT>=36&&fastView==page&&!rendererLost)
+            fastView.setRequestedFrameRate(priorRate);
+        fastView=null;
+    }
+    private void touchRate(WebView view,int action){
+        if(android.os.Build.VERSION.SDK_INT<36||view!=page||!foreground)return;
+        if(action==MotionEvent.ACTION_DOWN){
+            view.removeCallbacks(settleRate);
+            if(fastView!=null)return;
+            android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+            if(power.isPowerSaveMode()||power.getCurrentThermalStatus()>=android.os.PowerManager.THERMAL_STATUS_MODERATE){
+                releaseRate();
+                return;
+            }
+            priorRate=view.getRequestedFrameRate();
+            fastView=view;
+            view.setRequestedFrameRate(120f);
+        }else if(fastView!=null&&(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP)){
+            view.postDelayed(settleRate,550);
+        }
+    }
     @Override protected void onPause(){
+        releaseRate();
         foreground=false;
         super.onPause();
     }
@@ -293,7 +323,12 @@ public class MainActivity extends Activity {
     private void attachWorkspace(boolean restored){
         if(isDestroyed()||isFinishing()||restored&&!rendererLost)return;
         deliveredInsets=null;
-        page=new WebView(this);
+        page=new WebView(this){
+            @Override public boolean dispatchTouchEvent(MotionEvent event){
+                touchRate(this,event.getActionMasked());
+                return super.dispatchTouchEvent(event);
+            }
+        };
         rendererLost=false;
         frame.addView(page,0);
         page.setBackgroundColor(darkMode?0xff000000:0xfffafafa);
@@ -324,6 +359,7 @@ public class MainActivity extends Activity {
             }
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
                 if(page!=view||rendererLost)return true;
+                releaseRate();
                 rendererLost=true;
                 closeReplies();
                 frame.removeView(view);

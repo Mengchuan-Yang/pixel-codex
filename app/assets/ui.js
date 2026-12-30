@@ -264,6 +264,7 @@ function editMemory(){
  };
 }
 function render(animate=true){
+ if(terminalView&&terminalView.c!==current())disposeTerminal(terminalView);
  ++surfaceVersion;
  rememberReading();
  if(mountedChat!==current())body.classList.remove('focusRead');
@@ -273,6 +274,7 @@ function render(animate=true){
  body.classList.toggle('home',home);body.classList.toggle('browse',!!state.browse);
  navBar();
  if(state.hub)setupHub();else $('#hub').innerHTML='';
+ $('#threadCLI').hidden=!c?.remote||!service?.cli;
  $('#threadDirectory').hidden=!c?.messages.length;
  input.placeholder='询问 Codex';
  $('#catalogScroll')?.releaseTitles?.();
@@ -315,6 +317,7 @@ function fresh(){
 }
 let surfaceVersion=0,deferredLaunch=false;
 function editingDocument(){
+ if(terminalView?.visible)return true;
  return body.classList.contains('modal')&&(sheet.classList.contains('fieldFull')||!!sheet.querySelector?.('.desk')?.guard);
 }
 function closePanel(){
@@ -478,6 +481,7 @@ function displayProjects(){
  revealBranch('#catalogScroll');
 }
 function navigateBack(){
+ if(backToChat())return true;
  if(sheet.classList.contains('fieldFull')){collapseField();return true}
  if(webBack())return true;
  if(body.classList.contains('modal')){
@@ -502,8 +506,8 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.1.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
- back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.2.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ cli:openTerminal,back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:morePanel,focusRead:()=>focusReading(true),leaveReading:()=>focusReading(false),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},
@@ -554,7 +558,7 @@ function dispatchAction(action){
  else if(key==='skin')applyAppearance('skin',arg)
  else actions[key]?.();
 }
-document.onkeydown=e=>{if(e.key==='Escape')navigateBack()};
+document.onkeydown=e=>{if(e.key==='Escape'&&!terminalView?.visible)navigateBack()};
 // Count only the distance beyond the boundary reached in this stroke.
 const threshold=86,prior=$('#prior');
 $('#prior i').innerHTML=icon('down');
@@ -656,6 +660,7 @@ function finishDrawer(cancelled){
 function cancelSlide(){finishDrawer(true)}
 document.addEventListener('touchstart',e=>{
  if(slide)cancelSlide();
+ if(terminalView?.visible)return;
  if(e.touches.length!==1||body.classList.contains('modal')||body.classList.contains('attaching')||
     e.target.closest('textarea,input,pre,.tableScroll,.katex-display,#context,[contenteditable]')||window.getSelection()?.toString())return;
  const t=e.touches[0];

@@ -102,7 +102,7 @@ function morePanel(){
   '<div class="shortcutGrid">'+shortcuts.map(([a,k,t])=>btn(a,k,'<span>'+t+'</span>','')).join('')+'</div>'+
   menuGroup('',[['activity','wave','任务中心'],c&&['taskOptions','pin','任务操作与进度备注'],['projects','folder',p.name]])+
   (c?menuGroup('当前对话',[
-   ['renameChat','edit','重命名对话'],['pin','pin',c.pin?'取消置顶':'置顶当前对话'],
+   c.remote&&service?.cli&&['cli','code','切换到 Codex CLI'],['renameChat','edit','重命名对话'],['pin','pin',c.pin?'取消置顶':'置顶当前对话'],
    ['archive','folder',c.archived?'从本机归档恢复':'在本机归档对话'],['refresh','down','刷新会话']
   ]):'')+
   menuGroup('工作台',[has&&['search','search','搜索对话'],has&&['new','edit','新建对话'],
@@ -121,7 +121,7 @@ function preferences(){
    ['recall','pin','记忆库'],['nativeMemory','pin','Codex 记忆设置'],
    ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权']])+
   menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],['maintenance','down','更新与备份'],
-   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.1.0']])+'</section>');
+   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.2.0']])+'</section>');
 }
 function focusReading(on){
  if(on&&(!current()?.messages.length||editingDocument()))return;

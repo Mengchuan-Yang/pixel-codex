@@ -41,6 +41,7 @@ function accountName(){
  return service.account?([service.account,service.plan].filter(Boolean).join(' · ')):'请在 Termux 登录 Codex';
 }
 function connectionLabel(){
+ $('#threadCLI').hidden=!current()?.remote||!service?.cli;
  if(body.classList.contains('drawer')&&$('.identity .profile'))$('.identity .profile').innerHTML=profileSide();
  if(body.classList.contains('modal')&&$('#profileView'))account();
  syncComposer();
@@ -127,6 +128,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 function paint(c,follow=false){
  if(current()!==c)return;
+ $('#threadCLI').hidden=!c.remote||!service?.cli;
  $('#threadDirectory').hidden=!c.messages.length;
  const end=atEnd(),top=sc.scrollTop;
  flow.className='';
@@ -155,7 +157,7 @@ async function loadCurrent(force=false,older=false){
    [...c.messages.slice(0,Math.max(0,overlap)),...result.messages];
   c.messages=merged;
   if(live&&!older)updateMessage(c,live);
-  if(!older){c.usage=result.usage;meter()}
+  if(!older){c.usage=result.usage;meter();trackCliChat(c,result.active)}
   rememberOutputs(p,c);
   if(overlap<=0)c.older=result.cursor;c.loaded=true;c.readError='';
   paint(c,!older&&!force);
@@ -212,6 +214,7 @@ async function recover(p,c){
 }
 
 async function send(confirmed=false){
+ if(terminalView?.visible)return;
  const text=input.value.trim();if(!text)return;
  if(text==='/model'&&!attachmentOwner().files?.length){
   input.value='';input.oninput();models();return;

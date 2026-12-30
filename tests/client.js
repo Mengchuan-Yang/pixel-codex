@@ -13,7 +13,7 @@ function querySelector(id){
 const context=vm.createContext({hljs:require('../app/assets/vendor/highlight.min.js'),document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['usage','history','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','timeline','client','suggestions','appearance','ui']){
+for(const file of ['usage','history','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','timeline','client','suggestions','appearance','terminal','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);

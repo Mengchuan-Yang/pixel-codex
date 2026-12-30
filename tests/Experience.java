@@ -92,6 +92,8 @@ final class Experience {
         case "uxOptics": drawerGlass();break;
         case "uxEditor": editor();break;
         case "uxIdle": idle();break;
+        case "uxTerminal": terminal();break;
+        case "uxNav": navGeometry();break;
         case "uxFrames": frames();break;
         case "uxEdges": edgeProbe();break;
         case "uxSheetFade": sheetFade();break;
@@ -930,6 +932,64 @@ final class Experience {
         js("closePanel();settings()");waitMs(320);screen(625);
     }
 
+    void terminal()throws Exception{
+        // Only select an existing QA conversation, never issue a model turn.
+        js("rpc=window.real280;state.skin='glass';state.mode='dark';theme();"+
+           "window.testCLI=(async()=>{const cwd="+JSONObject.quote(t.cwd)+";const {chats}=await rpc('list',{cwd});"+
+           "for(const {remote} of chats){const read=await rpc('read',{cwd,remote});if(!read.messages.length||read.active)continue;"+
+           "proj().cwd=cwd;proj().readonly=true;Object.assign(current(),{remote,messages:read.messages,draft:'独立草稿🔍',loaded:true});"+
+           "window.original32=current().messages.map(m=>m.id);window.tid32=remote;render(false);return}})()");
+        t.check("QA thread loaded","!!window.tid32&&service.cli&&!$('#threadCLI').hidden",8000);
+        tap("#threadCLI");
+        t.check("TUI mounted","terminalView?.key&&terminalView.c.remote===tid32&&!terminalView.failed",8000);
+        js("window.termText=()=>{const b=terminalView.term.buffer.active;return Array.from({length:b.length},(_,i)=>b.getLine(i)?.translateToString(true)).join('')}");
+        t.check("real Codex terminal","termText().includes('Codex')&&terminalView.offset>600&&!terminalView.failed",10000);
+        t.check("original question visible","current().messages.some(m=>m.q&&termText().includes(m.q.slice(0,7)))",9000);
+        tap(".cliKeys button");
+        ok("terminal keyboard target","document.activeElement===terminalView.term.textarea");
+        waitMs(950);
+        t.sendStringSync("qaprobe");
+        t.check("keyboard input echoed","termText().includes('qaprobe')",5000);
+        t.runOnMainSync(()->{
+            android.view.inputmethod.InputConnection ic=t.w.onCreateInputConnection(new android.view.inputmethod.EditorInfo());
+            if(ic!=null)ic.commitText("输入法验收",1);
+        });
+        t.check("IME commit echoed","termText().includes('qaprobe输入法验收')",5000);
+        js("cliSend(terminalView,'\\x15');terminalView.term.blur()");
+        waitMs(700);
+        int before=Integer.parseInt(js("terminalView.term.cols"));
+        resize(320,538,100);
+        t.log.append("\nresize cols "+before+" to "+js("[terminalView.term.cols,terminalView.term.rows,!!terminalView.failed]"));
+        ok("PTY resizes","terminalView.term.cols<"+before+"&&!terminalView.failed");
+        tap("#cliBack");
+        ok("chat and its draft preserved","!terminalView.visible&&current().remote===tid32&&input.value==='独立草稿🔍'&&!$('#app').inert");
+        t.check("no duplicate turn","!current().loading&&current().loaded&&JSON.stringify(current().messages.map(m=>m.id))===JSON.stringify(original32)",6000);
+        tap("#threadCLI");
+        ok("same TUI after return","terminalView.visible&&termText().includes('Codex')");
+        js("navigateBack()");
+        ok("back to original chat","current().remote===tid32&&!terminalView.visible");
+    }
+    void navGeometry()throws Exception{
+        js("state.skin='glass';state.mode='dark';delete state.pinTool;theme();go(null);"+
+           "window.geometry=()=>['nav','nav button[aria-current=page]','nav .navIndicator','nav button[aria-current=page] svg','nav button[aria-current=page] .navTitle'].map(sel=>{const r=$(sel).getBoundingClientRect();return [r.width,r.height,innerHeight-r.bottom].map(x=>Math.round(x*devicePixelRatio))})");
+        t.log.append("\nborder area "+js("CSS.supports('background-clip','border-area')"));
+        for(int k=0;k<3;k++){
+            if(k==1){resize(320,540,110);js("state.mode='light';theme()");}
+            if(k==2)resize(388,318,100);
+            waitMs(450);
+            js("window.baseNav=geometry();window.jumps=[];window.checkNav=true;requestAnimationFrame(function observe(){if(!checkNav)return;const r=geometry()[0];if(r.some((v,i)=>v!==baseNav[0][i]))jumps.push(r);requestAnimationFrame(observe)})");
+            int i=0;
+            for(String which:new String[]{"home","projects","hub","home"}){
+                tap("nav [data-a="+which+"]");waitMs(540);
+                t.log.append("\n"+k+" "+which+" "+js("geometry()"));
+                ok("aligned "+k+" "+which,"$('nav [aria-current=page]').dataset.a==='"+which+"'&&geometry().every((a,j)=>a.every((n,i)=>Math.abs(n-baseNav[j][i])<=1))");
+                if(k==0&&i<3)screen(730+i,true);
+                i++;
+            }
+            js("checkNav=false");
+            ok("no vertical jump "+k,"jumps.length===0");
+        }
+    }
     void editor()throws Exception{
         js("state.skin='glass';state.mode='dark';theme();go(42);input.value='';input.oninput()");
         ok("short composer","$('#expandDraft').hidden&&input.clientHeight<=26");
@@ -985,6 +1045,19 @@ final class Experience {
     void idle()throws Exception{
         js("state.skin='glass';theme();qa280.history();go(42);input.blur();sc.scrollTop=1500");
         waitMs(1500);
+        if(android.os.Build.VERSION.SDK_INT>=36){
+            float[] rates=new float[3];
+            t.runOnMainSync(()->rates[0]=t.w.getRequestedFrameRate());
+            long start=SystemClock.uptimeMillis();
+            t.touch(start,0,270,480);
+            t.runOnMainSync(()->rates[1]=t.w.getRequestedFrameRate());
+            t.touch(start,3,270,480);
+            waitMs(1100);
+            t.runOnMainSync(()->rates[2]=t.w.getRequestedFrameRate());
+            t.log.append("\nrequested Hz "+java.util.Arrays.toString(rates));
+            if(Float.compare(rates[0],rates[2])!=0)throw new AssertionError("refresh rate not released");
+            t.log.append("\nPASS restore refresh policy");
+        }
         java.util.concurrent.atomic.AtomicInteger frames=new java.util.concurrent.atomic.AtomicInteger();
         android.view.Window.OnFrameMetricsAvailableListener idle=(w,m,d)->frames.addAndGet(1+d);
         t.runOnMainSync(()->host.getWindow().addOnFrameMetricsAvailableListener(idle,new Handler(Looper.getMainLooper())));
@@ -1006,7 +1079,7 @@ final class Experience {
     }
     void drawerGlass()throws Exception{
         js("state.skin='glass';state.mode='dark';theme();go(42);drawer();body.classList.add('sliding');"+
-           "window.old31=document.createElement('style');old31.textContent='body[data-skin=glass] aside::before{transform:none}'");
+           "window.old31=document.createElement('style');old31.textContent='body[data-skin=glass] #shade~aside{box-shadow:inset 0 1px var(--spec),inset 1px 0 var(--shine),inset -1px 0 var(--shine),inset 0 -1px var(--refract),inset 0 0 11px var(--finish),0 12px 38px var(--fall)} body[data-skin=glass] aside::before{background-clip:border-box;background-origin:padding-box;background-repeat:repeat;padding:1px;border:none;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}'");
         int id=700;
         for(String mode:new String[]{"dark","light"}){
             js("state.mode='"+mode+"';theme()");

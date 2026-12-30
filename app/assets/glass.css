@@ -88,6 +88,7 @@ body[data-skin=glass] nav .navTitle{display:block;font-size:11px;font-weight:550
 body[data-skin=glass] nav button svg{width:22px;height:22px;flex:none}
 body[data-skin=glass].compactHeight nav{height:46px;padding:4px;margin:5px auto 0}
 body[data-skin=glass].compactHeight nav .navTitle{display:none}
+body[data-skin=glass].compactHeight nav .navIndicator{inset:4px auto 4px 4px;width:calc((100% - 8px)/3)}
 /* Panels use the regular material. Do not pre-darken the sampled content. */
 body[data-skin=glass]:not(.modal) #shade{
  background:rgb(0 0 0 / .15);opacity:calc(var(--p) * min(1,3.5 * var(--p)));backdrop-filter:none
@@ -250,4 +251,36 @@ body.compactHeight #sheet:is(.fieldFull,:has(.draftEditor)){padding-inline:8px!i
  #sheet .fieldTools{gap:2px}
  .fieldTools strong{font-size:14px}
  #sheet .fieldTools button,#sheet .draftEditor .indexActions button{padding-inline:7px;font-size:14px}
+}
+
+#threadCLI{font:600 13px monospace;width:41px;height:44px;border-radius:23px}
+#threadCLI[hidden],.focusRead #threadCLI,#cliView[hidden],#cliRetry[hidden]{display:none}
+body:not(.home) #app:has(#threadCLI:not([hidden])) #project{max-width:calc(100% - 203px)}
+.inCLI #app{visibility:hidden;pointer-events:none}
+#cliView{position:fixed;inset:0;bottom:var(--bot);padding:var(--top) 0 4px;z-index:20;background:#101218;
+ display:flex;flex-direction:column;color:var(--ink);--key:var(--soft)}
+body[data-mode=light] #cliView{background:#f7f8fc}
+#cliScreen{min-height:0;flex:1;margin:4px 7px 0;user-select:text}
+#cliScreen .xterm{height:100%}
+.cliTop,.cliKeys{display:flex;flex:none;align-items:center;gap:6px;padding:4px 9px}
+.cliTop strong{font-size:15px;white-space:nowrap}
+.cliTop span{flex:1;font-size:13px;color:var(--dim);text-align:right}
+.cliTop button,.cliKeys button{font-size:14px;min-width:41px;height:42px;padding:0 11px;border-radius:18px;background:var(--key);white-space:nowrap}
+.cliTop button{color:var(--blue);padding-inline:12px;gap:4px;border-radius:22px}
+.cliTop svg{width:18px;height:18px}
+.cliKeys{overflow:auto;overscroll-behavior-x:contain}
+body[data-skin=glass]:not(.reduceGlass) #cliView button{background:var(--glass);box-shadow:var(--lip)}
+#cliView button:active{background:var(--selection,var(--line))}
+body.tinyHeight #cliView button{height:34px}
+body.tinyHeight #cliView :is(.cliTop,.cliKeys){padding-block:1px}
+
+/* The drawer mask clips every pixel outside its border box. Keep all five
+   inner shadows, and skip rasterizing the fully clipped exterior shadow. */
+body[data-skin=glass] #shade~aside{
+ box-shadow:inset 0 1px var(--spec),inset 1px 0 var(--shine),inset -1px 0 var(--shine),inset 0 -1px var(--refract),inset 0 0 11px var(--finish)
+}
+@supports(background-clip:border-area){
+ body[data-skin=glass] aside::before{
+  mask:none;background-clip:border-area;background-origin:border-box;background-repeat:no-repeat;border:1px solid transparent;padding:0
+ }
 }

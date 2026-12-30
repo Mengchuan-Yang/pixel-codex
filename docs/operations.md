@@ -10,7 +10,13 @@
 
 ## 工具链
 
-本机验证 OpenJDK 17、Node 26、Python 3.14、OpenSSL、Git、Termux 原生 aapt 和 zipalign、Android 35 或更高版本的 android.jar、D8、apksigner。服务只使用 Python 标准库。安装配对依赖设备的 su、pm 和 restorecon。构建脚本支持环境变量。
+本机验证 OpenJDK 17、Node 26、Python 3.14、OpenSSL、Git、Termux 原生 aapt 和 zipalign、Android 36 或更高版本的 android.jar、D8、apksigner。安装配对依赖设备的 su、pm 和 restorecon。构建脚本支持环境变量。
+
+### 应用内 CLI
+
+本机验证 Codex CLI 0.180.0。需要支持 Unix 套接字的 App Server 和远程 resume。在 Termux 执行 `python -m pip install --only-binary=:all: websockets==15.0.1` 后再执行安装脚本。缺少该库时，服务保留标准输入输出连接，界面隐藏 CLI 入口。APK 内置 @xterm/xterm 6.0.0 与 @xterm/addon-fit 0.11.0，原始许可证随文件保存在 app/assets/vendor 下。
+
+`python tests/cli_roundtrip.py` 启动临时 CODEX_HOME、回环地址上的模拟模型、真实 App Server 和 Codex 终端。核对 Chat、CLI、Chat 各发送一次后的会话编号、问题顺序以及最后一轮模型输入中的先前回答。测试只使用临时项目和模拟回答。
 
 | 变量 | 目录或文件 |
 | --- | --- |

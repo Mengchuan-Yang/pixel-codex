@@ -32,7 +32,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;pa
 .emoji{font-size:34px;width:39px;text-align:center}
 .suggest strong{font-weight:600}
 .sub{color:var(--muted);white-space:nowrap;mask-image:linear-gradient(90deg,black 83%,transparent 100%)}
-body:not(.hub) footer{padding:0 12px 9px}
+/* A single inset for all routes, including Hub and a pinned shortcut. */
+footer{padding:0 12px 9px}
+.hub #toolSearch{margin-inline:8px}
 #workdir{max-width:100%;padding:0 12px;gap:8px;color:var(--muted);height:46px;margin-bottom:10px;border-radius:22px}
 #workdir svg{width:16px;height:16px}
 #workdir svg:last-child{width:13px;margin-left:2px;stroke-width:2.6}
@@ -68,7 +70,6 @@ nav button{height:38px;width:62px;border-radius:var(--pill);color:var(--dim)}
 nav button:first-child{background:var(--paper);color:var(--ink)}
 nav button svg{width:23px;height:23px}
 .ime nav{display:none}
-footer{padding-bottom:8px}
 .user,.reply{line-height:1.65;font-size:16px;white-space:pre-wrap;user-select:text}
 .user{width:fit-content;max-width:86%;padding:10px 16px;background:var(--soft);border-radius:var(--r);margin:5px 0 24px auto}
 .reply{margin:8px 0 14px}
@@ -136,7 +137,6 @@ body[data-skin="pixel"] nav button:first-child{background:#bdecd4}
 #pull i:after{content:"";position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(var(--ink) var(--amount,0deg),transparent 0);mask:radial-gradient(transparent 59%,black 62% 69%,transparent 71%)}
 .home #flow.empty{padding-bottom:25px}
 nav{padding-top:10px}
-.home footer{padding-bottom:5px}
 #list{mask-image:linear-gradient(black calc(100% - var(--bot) - 72px),transparent calc(100% - var(--bot) - 10px))}
 /* Appearance is independent of the component style. */
 body[data-mode="light"]{color-scheme:light;--bg:#fff;--paper:#f7f7f7;--soft:#ededed;--ink:#171717;--line:#00000018;--dim:#666;--muted:#555;--blue:#007abe;--on:white}
@@ -185,7 +185,7 @@ body{--softAccent:color-mix(in srgb,var(--blue) 12%,transparent)}
 #matches h4{overflow-wrap:anywhere}
 .browse nav button:first-child,body[data-skin="pixel"].browse nav button:first-child{color:var(--dim);background:none}
 .browse nav button:nth-child(2){background:var(--paper);color:var(--ink)}
-@media(max-height:540px){.browse #catalog{padding-top:3px}.bar .tools button,.bar .circle{height:39px}.sources{margin:2px 0}.sources button,.treeHead{height:34px;min-height:34px}.browse nav{height:44px;padding:0}.branch .row,.branchHead{height:42px;min-height:42px}.ime .sources{display:none}}
+@media(max-height:540px){.browse #catalog{padding-top:3px}.bar .tools button,.bar .circle{height:39px}.sources{margin:2px 0}.sources button,.treeHead{height:34px;min-height:34px}.branch .row,.branchHead{height:42px;min-height:42px}.ime .sources{display:none}}
 @media(max-width:360px){#list{padding-left:8px;padding-right:8px}.browse #catalog{padding-left:12px;padding-right:12px}.fold{gap:8px}.modes{margin:6px 0}.sources button{padding:0 9px}}
 /* Tool tab */
 #hub,#toolSearch{display:none}
@@ -243,8 +243,7 @@ body:not(.home) #scroll{
 }
 body:not(.home) #project{flex:0 1 auto;transition:opacity .12s}
 body:not(.home).underBar header #project{visibility:hidden;opacity:0;pointer-events:none}
-body:not(.home) footer{padding-bottom:5px}
-@media(max-height:540px){body:not(.home) nav{height:46px;padding-top:4px}}
+@media(max-height:540px){nav{height:46px;padding-top:4px}}
 @media(prefers-reduced-motion:reduce){#project{transition:none!important}}
 /* Anchored attachment list */
 #attach,#attachShade,.hub #context{display:none}
@@ -392,6 +391,10 @@ body[data-mode="light"] #folderError{color:#b5261c}
 .suggest .cut strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Available window height can be much smaller than 100vh above a split-screen IME. */
+/* In short split windows the welcome header can exhaust the remaining
+   flex height. Give the tray the last row and scroll the welcome content. */
+.compactHeight:not(.ime).home:not(.browse):not(.hub) header{position:absolute;inset:0 0 auto;z-index:1}
+.compactHeight:not(.ime).home #flow.empty{padding-top:64px}
 .compactHeight #input{max-height:72px}
 .compactHeight #composer{padding-top:6px}
 .compactHeight #context{flex-wrap:nowrap;overflow-x:auto}
