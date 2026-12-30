@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 2.7.6 播放器
+
+播放器控制条融入视频画面，可切换全屏、轻触隐藏和唤回控件。详见[播放器操作和测试说明](docs/ui-2.7.6.md)。
+
 ## 2.7.5 直接播放原视频
 
 应用内播放按进度读取原文件，取消了整份视频临时副本和 512 MiB 播放限制。详见[视频直读与本机复测](docs/ui-2.7.5.md)。

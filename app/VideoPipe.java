@@ -24,6 +24,10 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
     private volatile SSLSocket socket;
     private volatile boolean closed;
     private Handler handler;
+    private Link link;
+    private String cwd;
+    private JSONObject metadata;
+    private long retryAfter;
 
     static ParcelFileDescriptor descriptor(android.content.Context ctx,String id)throws IOException{
         VideoPipe stream=streams.get(id);
@@ -40,8 +44,19 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
         try{
             if(start<0||pos<start||pos+Math.min(length,size-pos)>start+count){
                 int next=(int)Math.min(buffer.length,size-pos);
-                out.writeLong(pos);out.writeInt(next);out.flush();
-                in.readFully(buffer,0,next);
+                start=-1;
+                try{readRange(pos,next);}
+                catch(IOException interrupted){
+                    long now=SystemClock.elapsedRealtime();
+                    if(closed||now<retryAfter)throw interrupted;
+                    retryAfter=now+5000;
+                    try{
+                        socket.close();
+                        // The server verifies the original stamp, size and path on reconnect.
+                        connect();
+                        readRange(pos,next);
+                    }catch(Exception retry){throw new IOException("Video unavailable",retry);}
+                }
                 start=pos;count=next;
             }
             int offset=(int)(pos-start);
@@ -59,7 +74,13 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
             try{active.close();}catch(IOException ignored){}
         },"video-close").start();
     }
-    private void connect(Link link,String cwd,JSONObject info)throws Exception{
+    private void readRange(long pos,int next)throws IOException{
+        out.writeLong(pos);out.writeInt(next);out.flush();
+        in.readFully(buffer,0,next);
+    }
+    private void connect()throws Exception{
+        if(closed)throw new InterruptedIOException();
+        JSONObject info=metadata;
         JSONObject req=new JSONObject().put("op","video").put("cwd",cwd)
             .put("path",info.getString("path")).put("stamp",info.getString("stamp"));
         SSLSocket conn=link.connect(req.toString());
@@ -67,8 +88,9 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
         if(closed){conn.close();throw new InterruptedIOException();}
         in=new DataInputStream(conn.getInputStream());
         out=new DataOutputStream(new BufferedOutputStream(conn.getOutputStream()));
-        size=in.readLong();
-        if(size<=0||size!=info.getLong("size"))throw new IOException();
+        long received=in.readLong();
+        if(received<=0||received!=info.getLong("size"))throw new IOException();
+        size=received;
     }
     static void open(MainActivity a,Link link,String cwd,String path){
         VideoPipe stream=new VideoPipe();
@@ -86,7 +108,8 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
                 if(size<=0)throw new IOException();
                 a.runOnUiThread(()->loading.setMessage(name+"\n正在读取原视频 · "+(1+(size-1)/1048576)+" MiB"));
                 if(stream.closed)return;
-                stream.connect(link,cwd,row);
+                stream.link=link;stream.cwd=cwd;stream.metadata=row;
+                stream.connect();
                 a.runOnUiThread(()->{
                     if(a.isDestroyed()||a.isFinishing()||!loading.isShowing()||a.sheet!=loading){
                         loading.dismiss();stream.close();return;

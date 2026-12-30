@@ -50,7 +50,7 @@ public class Outputs extends ContentProvider {
     public int delete(Uri u,String s,String[] a){throw new UnsupportedOperationException();}
     public int update(Uri u,ContentValues v,String s,String[] a){throw new UnsupportedOperationException();}
 
-    private static String clock(int millis){
+    static String clock(int millis){
         int s=Math.max(0,millis)/1000;
         return String.format(java.util.Locale.ROOT,"%d:%02d",s/60,s%60);
     }
@@ -108,19 +108,7 @@ public class Outputs extends ContentProvider {
         playVideo(a,uri,name,()->{});
     }
     static void playVideo(MainActivity a,Uri uri,String name,Runnable release){
-        android.widget.VideoView video=new android.widget.VideoView(a);
-        android.widget.MediaController controls=new android.widget.MediaController(a);
-        video.setMediaController(controls);
-        android.widget.FrameLayout frame=new android.widget.FrameLayout(a);
-        frame.addView(video,new android.widget.FrameLayout.LayoutParams(-1,-1,android.view.Gravity.CENTER));
-        AppSheet dialog=new AppSheet(a,name,frame,80);
-        dialog.action("关闭",false,dialog::dismiss);
-        dialog.onClose=()->{release.run();video.stopPlayback();};
-        video.setOnErrorListener((player,what,extra)->{
-            dialog.dismiss();a.js("toast('系统解码失败，请选择其他应用打开')");return true;
-        });
-        dialog.show();
-        video.setVideoURI(uri);video.start();
+        new VideoPlayer(a,name,release).open(uri);
     }
     static void open(MainActivity a,Link link,String cwd,String path,String action){
         if("playOut".equals(action)&&path.matches("(?i).*\\.(mp4|webm|m4v|mov)$")){

@@ -19,7 +19,9 @@ final class AppSheet extends Dialog {
     private Button primary;
     Runnable onTheme, onClose;
     private int dp(int value){return Math.round(value*host.getResources().getDisplayMetrics().density);}
-    private int width,height;
+    private int width,height,bottom;
+    void refit(){resize();}
+
 
     AppSheet(MainActivity a,String title,View viewer,int percent){
         super(a,android.R.style.Theme_Translucent_NoTitleBar);
@@ -52,12 +54,18 @@ final class AppSheet extends Dialog {
         panel.addView(content,new LinearLayout.LayoutParams(MATCH_PARENT,percent==0?WRAP_CONTENT:0,1));
         actions=new LinearLayout(a);actions.setPadding(0,dp(16),0,0);
         panel.addView(actions,new LinearLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
+        if(content instanceof VideoPlayer){
+            for(View v:new View[]{heading,handle,actions})v.setVisibility(View.GONE);
+            panel.setPadding(0,0,0,0);
+        }
         setContentView(root);
         win.setLayout(MATCH_PARENT,MATCH_PARENT);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             root.setPadding(i.left,i.top+dp(12),i.right,0);
-            panel.setPadding(dp(16),dp(10),dp(16),dp(22)+i.bottom);
+            bottom=i.bottom;
+            if(content instanceof VideoPlayer)panel.setPadding(0,0,0,bottom);
+            else panel.setPadding(dp(16),dp(10),dp(16),dp(22)+i.bottom);
             resize();return WindowInsets.CONSUMED;
         });
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -73,6 +81,17 @@ final class AppSheet extends Dialog {
         ViewGroup.LayoutParams lp=panel.getLayoutParams();
         int w=Math.min(dp(620),width-root.getPaddingLeft()-root.getPaddingRight());
         int h=heightPercent==0?WRAP_CONTENT:(height-root.getPaddingTop())*heightPercent/100;
+        if(content instanceof VideoPlayer){
+            VideoPlayer player=(VideoPlayer)content;
+            int maxHeight=height-root.getPaddingTop()-bottom;
+            if(player.large){
+                w=width-root.getPaddingLeft()-root.getPaddingRight();
+                h=maxHeight+bottom;
+            }else{
+                h=bottom+Math.min(maxHeight,Math.max(dp(196),Math.round(w/player.aspect)));
+            }
+            getWindow().setDimAmount(player.large?1f:.66f);
+        }
         if(w!=lp.width||h!=lp.height){lp.width=w;lp.height=h;panel.setLayoutParams(lp);}
     }
     void heading(String text){heading.setText(text);}
@@ -92,8 +111,9 @@ final class AppSheet extends Dialog {
     }
     void refresh(){
         int[] c=host.colors;
-        GradientDrawable bg=fill(c[0],0);
-        float r=dp(28);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
+        boolean video=content instanceof VideoPlayer;
+        GradientDrawable bg=fill(video?Color.BLACK:c[0],0);
+        float r=video?0:dp(28);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
         panel.setBackground(bg);handle.setBackground(fill((c[2]&0xffffff)|0x26000000,4));
         heading.setTextColor(c[2]);message.setTextColor(c[3]);
         for(int i=0;i<actions.getChildCount();i++){
@@ -105,7 +125,7 @@ final class AppSheet extends Dialog {
                 fill(b==primary?c[4]:c[1],c[6]),null));
         }
         int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        getWindow().getInsetsController().setSystemBarsAppearance(host.darkMode?0:mask,mask);
+        getWindow().getInsetsController().setSystemBarsAppearance((video||host.darkMode)?0:mask,mask);
         if(onTheme!=null)onTheme.run();
     }
     @Override public void show(){

@@ -112,7 +112,13 @@ public class Check extends Instrumentation {
                 }
             }
             ok=true;
-        } catch(Throwable t){log.append("\nFAIL ").append(t.toString());}
+        } catch(Throwable t){
+            log.append("\nFAIL ").append(t.toString());
+            if(part.equals("downloaded274")){
+                log.append("\nstate "+VideoPipe.qaFailure+" resumed="+VideoPipe.reconnected+" read="+VideoPipe.bytesRead);
+                for(StackTraceElement element:t.getStackTrace())log.append("\n "+element);
+            }
+        }
         Bundle result=new Bundle();result.putString("stream",log.toString()+"\n");finish(ok?-1:0,result);
     }
 
@@ -212,7 +218,7 @@ public class Check extends Instrumentation {
         long timeout=start+51000;
         while(SystemClock.elapsedRealtime()<timeout&&(!Outputs.rendered274||Outputs.qaVideo==null||!Outputs.qaVideo.isPlaying()))SystemClock.sleep(85);
         android.widget.VideoView v=Outputs.qaVideo;
-        if(!Outputs.rendered274||v==null||!v.isPlaying())throw new AssertionError("no rendered frame, sheet="+sheetFocus(a)+" player="+(v!=null)+" toast="+js("$('#toast').textContent"));
+        if(!Outputs.rendered274||v==null||!v.isPlaying())throw new AssertionError("no rendered frame, sheet="+sheetFocus(a)+" player="+(v!=null)+" error="+VideoPipe.qaFailure+" toast="+js("$('#toast').textContent"));
         int duration=v.getDuration(),pos=v.getCurrentPosition();
         log.append("\nPASS first frame ms="+(SystemClock.elapsedRealtime()-start)+" duration="+duration+" size="+v.getWidth()+"x"+v.getHeight());
         long progressEnd=SystemClock.elapsedRealtime()+2400;
@@ -238,12 +244,23 @@ public class Check extends Instrumentation {
             throw new AssertionError("seek "+after+" -> "+v.getCurrentPosition()+" complete="+Outputs.seek274+" playing="+v.isPlaying());
         log.append("\nPASS drag, seek complete and continued playback "+after+" -> "+v.getCurrentPosition());
         if(duration>=60000){
+            VideoPipe.dropOnce=true;
             int position=v.getCurrentPosition();
+            final int[] state=new int[3];
             long began=SystemClock.elapsedRealtime(),last=began,longest=0;
             int previous=position;
             while(SystemClock.elapsedRealtime()-began<20000){
                 SystemClock.sleep(200);
-                int now=v.getCurrentPosition();
+                runOnMainSync(()->{
+                    state[0]=v.getCurrentPosition();
+                    state[1]=v.isPlaying()?1:0;
+                    state[2]=a.sheet==null?0:a.sheet.isShowing()?1:2;
+                });
+                int now=state[0];
+                if(state[2]!=1||state[1]==0){
+                    SystemClock.sleep(250);
+                    throw new AssertionError("halted at="+previous+" after "+(SystemClock.elapsedRealtime()-began)+"ms running="+state[1]+" showing="+state[2]+" dialog="+(a.sheet!=null)+" focus="+w.hasWindowFocus()+" read="+VideoPipe.bytesRead+" "+VideoPipe.qaFailure);
+                }
                 if(now>previous){
                     long tick=SystemClock.elapsedRealtime();
                     longest=Math.max(longest,tick-last);last=tick;previous=now;
@@ -251,6 +268,8 @@ public class Check extends Instrumentation {
             }
             int delta=v.getCurrentPosition()-position;
             if(!v.isPlaying()||delta<18500||longest>1500)throw new AssertionError("gap="+longest+" elapsed="+delta);
+            if(!VideoPipe.reconnected)throw new AssertionError("no reconnect");
+            log.append("\nPASS injected disconnect, same-file reconnect");
             log.append("\nPASS sustained playback advanced="+delta+"ms max observed interval="+longest+"ms");
         }
         log.append("\nVideo bytes read="+VideoPipe.bytesRead+" end="+VideoPipe.furthest+" size="+VideoPipe.total);
@@ -269,6 +288,30 @@ public class Check extends Instrumentation {
         if(a.sheet!=null||VideoPipe.activeForTest()!=0)throw new AssertionError("cancel playback");
         log.append("\nPASS inline link retry and cancel");
         check("no page errors","!errors271.length",900);
+    }
+    // Send input only to this dialog. A system notification can overlay the top edge.
+    void tapPlayer(String label)throws Exception{
+        VideoPlayer stage=Outputs.controls274;
+        int[] xy=new int[2];
+        runOnMainSync(()->{
+            java.util.ArrayList<android.view.View> matches=new java.util.ArrayList<>();
+            stage.findViewsWithText(matches,label,android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            for(android.view.View item:matches){
+                if(label.contentEquals(item.getContentDescription())){
+                    android.graphics.Rect r=new android.graphics.Rect(0,0,item.getWidth(),item.getHeight());
+                    stage.offsetDescendantRectToMyCoords(item,r);
+                    xy[0]=r.centerX();xy[1]=r.centerY();
+                }
+            }
+        });
+        if(xy[0]<1||xy[1]<1)throw new AssertionError("missing "+label);
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{0,1}){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,xy[0],xy[1],0);
+            e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            runOnMainSync(()->stage.dispatchTouchEvent(e));e.recycle();SystemClock.sleep(72);
+        }
+        log.append("\nPASS player control "+label);
     }
     void video271(MainActivity a)throws Exception{
         testData271();
@@ -311,7 +354,36 @@ public class Check extends Instrumentation {
         if(!sheetFocus(a)||Outputs.qaVideo==null||!Outputs.qaVideo.isPlaying()||Outputs.qaVideo.getCurrentPosition()<100)
             throw new AssertionError("video playback");
         log.append("\nPASS silent MP4 playback");
-        inspectSheet(a,300);
+        tapPlayer("暂停");SystemClock.sleep(380);
+        int pos=Outputs.qaVideo.getCurrentPosition();
+        SystemClock.sleep(400);
+        if(Outputs.qaVideo.isPlaying()||Math.abs(Outputs.qaVideo.getCurrentPosition()-pos)>120)throw new AssertionError("pause control");
+        log.append("\nPASS pause button holds position");
+        int normal=Outputs.controls274.getHeight();
+        tapPlayer("全屏");SystemClock.sleep(380);
+        if(!Outputs.controls274.large||Outputs.controls274.getHeight()<=normal)throw new AssertionError("expand");
+        tapPlayer("退出全屏");SystemClock.sleep(380);
+        for(int n=0;n<8&&Math.abs(Outputs.controls274.getHeight()-normal)>2;n++)SystemClock.sleep(100);
+        if(Outputs.controls274.large||Math.abs(Outputs.controls274.getHeight()-normal)>2)
+            throw new AssertionError("collapse full="+Outputs.controls274.large+" height="+Outputs.controls274.getHeight()+" expected="+normal);
+        log.append("\nPASS expand and collapse");
+        tapPlayer("后退十秒");SystemClock.sleep(380);
+        tapPlayer("播放");SystemClock.sleep(3360);
+        if(!Outputs.qaVideo.isPlaying()||Outputs.controls274.getChildAt(2).isShown())throw new AssertionError("hide");
+        log.append("\nPASS auto hide");
+        android.view.View stage=Outputs.controls274;
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{0,1}){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,stage.getWidth()/2f,stage.getHeight()/2f,0);
+            e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            runOnMainSync(()->stage.dispatchTouchEvent(e));e.recycle();SystemClock.sleep(80);
+        }
+        SystemClock.sleep(220);
+        if(!stage.isShown()||!Outputs.controls274.getChildAt(2).isShown())throw new AssertionError("reveal controls");
+        log.append("\nPASS tap to reveal");
+        tapPlayer("关闭");SystemClock.sleep(400);
+        if(a.sheet!=null)throw new AssertionError("close player");
+        log.append("\nPASS close player");
     }
     // Only verify that an external picker opens and can be cancelled. Never read its entries.
     void cancelPicker(String selector,String label,String allowed)throws Exception{
