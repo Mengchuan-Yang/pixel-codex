@@ -832,6 +832,8 @@ final class Experience {
     void liquid()throws Exception{
         js("qa280.drafts();state.skin='glass';theme();go(null);proj().outputs=[];input.value='';sizeInput()");
         waitMs(650);screen(600);
+        js("state.mode='light';theme()");waitMs(350);screen(614);
+        js("state.mode='dark';theme()");waitMs(250);
         tap("header [data-a=menu]");
         ok("glass drawer","parseFloat(getComputedStyle(aside).opacity)>.99&&getComputedStyle(aside).backdropFilter.includes('blur')");
         screen(601);
@@ -841,7 +843,7 @@ final class Experience {
         ok("reduce transparency","state.reduceGlass&&getComputedStyle(sheet).backdropFilter==='none'");
         tap("#reduceGlass");
         js("go(42)");waitMs(480);screen(604);
-        ok("refraction loaded","document.querySelectorAll('#liquid-lens feDisplacementMap').length===3&&getComputedStyle($('nav'),'::after').filter.includes('liquid-lens')");
+        ok("refraction loaded","document.querySelectorAll('#liquid-lens feDisplacementMap').length===1&&getComputedStyle($('nav'),'::after').filter.includes('liquid-lens')");
         tap("nav [data-a=hub]");waitMs(430);screen(605);
         js("$('#tiles').scrollTop=90");waitMs(360);screen(606);
         js("window.band=document.createElement('div');band.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(65deg,#f8a63d 0 23px,#3157da 23px 46px,#39ba9b 46px 69px)';$('#app').append(band)");

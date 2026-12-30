@@ -113,7 +113,7 @@ function preferences(){
    ['recall','pin','记忆库'],['nativeMemory','pin','Codex 记忆设置'],
    ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权']])+
   menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],['maintenance','down','更新与备份'],
-   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.0.0']])+'</section>');
+   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.0.1']])+'</section>');
 }
 function focusReading(on){
  if(on&&(!current()?.messages.length||editingDocument()))return;
