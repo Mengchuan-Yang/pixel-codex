@@ -2,7 +2,20 @@
 
 Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 上开发，正式版提供签名 APK 和 Termux 配套服务。它通过本机 Termux 运行 [Codex App Server](https://developers.openai.com/codex/app-server/)，与 OpenAI 和 Google 无隶属关系。
 
-[下载 3.2.1](https://github.com/Mengchuan-Yang/pixel-codex/releases/tag/v3.2.1) · [安装与升级](#安装与升级) · [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
+[下载 3.3.0](https://github.com/Mengchuan-Yang/pixel-codex/releases/tag/v3.3.0) · [安装与升级](#安装与升级) · [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
+
+## 3.3.0 · 长对话与快速切换
+
+- 点对话右上角的目录，输入关键词，选中一条结果。上下箭头会在已读范围内逐处跳转。点中间的计数返回目录，点「回原处」恢复查找前的位置，点「×」留在当前段落。
+- 长按底栏「首页」，或点「项目」右上角的时钟，切回最近看过的对话。可以跨项目，原有的置顶顺序不变。
+- 在普通输入框一次删空多字草稿后，15 秒内点「撤销清空」即可找回。输入新文字、切换对话或离开应用会结束这次撤销。
+- 回看上文时，向下箭头上的蓝点表示有新回复。选中正在生成的文字时，松开选区后即可看到最新内容。
+
+[Pixel 9 Pro XL 真机验收与限制](docs/ui-3.0.0.md)
+
+## Pixel 9 Pro XL 屏幕圆角
+
+侧栏左上角和左下角的玻璃高光沿屏幕边缘连续过渡。贴底菜单、全屏编辑器和原生弹窗使用同一组机身曲线。软键盘升起时，编辑器底边与键盘平接。[本机测量与验收](docs/ui-3.0.0.md)
 
 ## 3.2.1 在 Termux 继续对话
 
@@ -20,7 +33,7 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 ## 安装与升级
 
-首次安装及从旧版升级都请使用 [Termux 完整安装包](https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.2.1/PixelCodex-v3.2.1-termux.tar.gz) 和 [SHA256SUMS](https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.2.1/SHA256SUMS)。完整包包含签名 APK、配套服务和配对脚本。单独的 APK 仅适用于已经部署并配对 3.2.1 服务的设备。自行签名的用户请使用原签名[从源码构建](#构建与安装)。
+首次安装及从旧版升级都请使用 [Termux 完整安装包](https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.3.0/PixelCodex-v3.3.0-termux.tar.gz) 和 [SHA256SUMS](https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.3.0/SHA256SUMS)。完整包包含签名 APK、配套服务和配对脚本。单独的 APK 仅适用于已经部署并配对 3.3.0 服务的设备。自行签名的用户请使用原签名[从源码构建](#构建与安装)。
 
 适用环境为 Android 13 及以上的主用户、已获 Root 授权的 Termux、Python 3.11 及以上、OpenSSL、curl、tar 和已登录的 Codex CLI。实测 Android 17、Termux 0.118.3、Python 3.14、Codex CLI 0.180.0。会话终端还需要 CLI 支持 Unix 套接字和远程恢复。仅在自己的设备上安装。先保存草稿，等待当前任务结束，无需卸载旧版或清空数据。
 
@@ -32,15 +45,15 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
   umask 077
   codex login status
   python -m pip install --only-binary=:all: websockets==15.0.1
-  url=https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.2.1
+  url=https://github.com/Mengchuan-Yang/pixel-codex/releases/download/v3.3.0
   dest="$HOME/.local/share/pixel-codex-install"
   mkdir -p "$dest" "$HOME/pixel-codex" "$HOME/pixel-agent"
-  work=$(mktemp -d "$dest/3.2.1.XXXXXXXX")
+  work=$(mktemp -d "$dest/3.3.0.XXXXXXXX")
   cd "$work"
-  curl -fLO "$url/PixelCodex-v3.2.1-termux.tar.gz"
+  curl -fLO "$url/PixelCodex-v3.3.0-termux.tar.gz"
   curl -fLO "$url/SHA256SUMS"
-  grep '  PixelCodex-v3\.2\.1-termux\.tar\.gz$' SHA256SUMS | sha256sum -c -
-  tar -xzf PixelCodex-v3.2.1-termux.tar.gz
+  grep '  PixelCodex-v3\.3\.0-termux\.tar\.gz$' SHA256SUMS | sha256sum -c -
+  tar -xzf PixelCodex-v3.3.0-termux.tar.gz
   cd pixel-codex
   printf '安装目录 %s\n' "$PWD"
   cat install

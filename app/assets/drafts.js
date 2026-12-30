@@ -218,3 +218,32 @@ function addEditingKeys(field,bar){
  };
  return keys;
 }
+
+// At most one undo of a bulk deletion, held only in the live composer.
+// Clearing a field after send, enqueue or a programmatic edit never arms it.
+let erasedDraft=null,eraseTimer=0;
+function forgetErasure(){
+ if(!erasedDraft)return;
+ clearTimeout(eraseTimer);eraseTimer=0;erasedDraft=null;
+ $('#undoClear').hidden=true;
+}
+function recordErasure(e,owner,previous){
+ forgetErasure();
+ if(input.value||!previous||previous.length<2||!previous.trim()||
+    !e?.inputType?.startsWith('delete')||e.isComposing||owner.pending||owner.sending)return;
+ erasedDraft={owner,text:previous,until:performance.now()+15000};
+ $('#undoClear').hidden=false;
+ eraseTimer=setTimeout(forgetErasure,15000);
+}
+function undoErasure(){
+ const saved=erasedDraft;
+ forgetErasure();
+ const c=current();
+ if(!saved||saved.owner!==(c||proj())||performance.now()>=saved.until||
+    input.value||(c?c.draft:proj().homeDraft)||c?.sending||c?.pending||document.hidden)return;
+ input.value=saved.text;
+ input.oninput();
+ input.focus({preventScroll:true});
+ input.setSelectionRange(input.value.length,input.value.length);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetErasure()});

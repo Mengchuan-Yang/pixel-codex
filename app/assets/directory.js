@@ -8,52 +8,15 @@ function excerpt(text,q,limit=90){
  const start=at<0?0:Math.max(0,at-20),end=start+Math.max(limit,q.length+35);
  return (start?'…':'')+raw.slice(start,end)+(end<raw.length?'…':'');
 }
-function filterTurns(messages,stars,kind,needle){
+function filterTurns(messages,stars,kind,needle,matchRendered){
  const q=needle.trim().toLowerCase(),starred=new Set(stars);
- return messages.filter(m=>{
+ return messages.filter((m,index)=>{
   if(kind==='stars'&&!starred.has(m.id))return false;
   if(kind==='code'&&!/(?:^|\n) {0,3}(?:`{3,}|~{3,})/.test(m.a||''))return false;
   if(kind==='files'&&!messagePaths(m).length)return false;
   if(kind==='issues'&&!m.error&&!['failed','interrupted'].includes(m.status))return false;
-  return !q||[m.q,m.a,m.error].some(s=>s?.toLowerCase().includes(q));
+  return !q||[m.q,m.a,m.error].some(s=>s?.toLowerCase().includes(q))||matchRendered?.(m,index,q);
  }).reverse();
-}
-function locateTurn(id,q=''){
- const target=[...flow.querySelectorAll('.turn')].find(e=>e.dataset.turn===id);
- if(!target)return false;
- flow.querySelector('.located')?.classList.remove('located');
- target.classList.add('located');
- const more=target.querySelector('details.long');if(more)more.open=true;
- const css=window.CSS?.highlights;
- css?.delete('found-text');
- let rect=null;
- if(q){
-  const pattern=q.toLowerCase();
-  for(const root of target.querySelectorAll('.user,.reply,.meta')){
-   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-   let n;
-   while((n=walker.nextNode())){
-    if(n.parentElement.closest('.katex-mathml,.snippet>div,script'))continue;
-    const start=n.data.toLowerCase().indexOf(pattern);
-    if(start<0||start+q.length>n.length)continue;
-    const folded=n.parentElement.closest('.snippet pre[hidden]');
-    if(folded)setCodeFold(folded,false);
-    const range=new Range();
-    range.setStart(n,start);range.setEnd(n,start+q.length);
-    rect=range.getBoundingClientRect();
-    const box=n.parentElement.closest('pre,.tableScroll,.katex-display');
-    if(box)box.scrollLeft+=rect.left-box.getBoundingClientRect().left-20;
-    if(css&&window.Highlight)css.set('found-text',new Highlight(range));
-    break;
-   }
-   if(rect)break;
-  }
- }
- const y=(rect||target.getBoundingClientRect()).top;
- const margin=Math.min(sc.clientHeight*.42,parseFloat(getComputedStyle(sc).scrollPaddingTop)||92);
- sc.scrollTop+=y-sc.getBoundingClientRect().top-margin;
- updateJump();
- return true;
 }
 function turnDirectory(){
  const c=current(),p=proj();if(!c)return;
@@ -87,11 +50,17 @@ function turnDirectory(){
  function show(reset=false){
   if(!active())return;
   if(reset){d.count=50;d.top=sheet.scrollTop=0}
-  rows=filterTurns(c.messages,c.stars,d.kind,d.query);
+  const snippets=new Map(),nodes=visibleTurns();
+  rows=filterTurns(c.messages,c.stars,d.kind,d.query,(m,i,q)=>{
+   if(!/[*_\x60~&[\\$]/.test(m.a||''))return false;
+   const text=renderedExcerpt(nodes?.[i],q);
+   if(text)snippets.set(m.id,text);
+   return !!text;
+  });
   for(const b of holder.querySelectorAll('[data-filter]'))b.ariaPressed=String(b.dataset.filter===d.kind);
   const markup=rows.slice(0,d.count).map((m,i)=>{
    const star=c.stars?.includes(m.id),issue=m.error||({failed:'执行失败',interrupted:'已停止',inProgress:'正在处理'})[m.status];
-   const text=m.a||m.error||issue||'暂无文字回复';
+   const text=snippets.get(m.id)||m.a||m.error||issue||'暂无文字回复';
    return '<button class="indexRow" data-result="'+i+'"'+(d.select?' aria-pressed="'+d.chosen.has(m.id)+'"':'')+'>'+
     (d.select?'<i>'+icon('check')+'</i>':'')+'<span><strong>'+(star?icon('pin'):'')+highlight(excerpt(m.q||'查看回复',d.query,60),d.query)+'</strong>'+
     '<small>'+highlight(excerpt(text,d.query),d.query)+'</small>'+(issue?'<em>'+esc(excerpt(issue,'',52))+'</em>':'')+'</span></button>';
@@ -128,7 +97,7 @@ function turnDirectory(){
   }
   d.top=sheet.scrollTop;
   closePanel();
-  if(!locateTurn(m.id,d.query))toast('暂时无法定位，请刷新');
+  if(!startFinding(m.id,d))toast('暂时无法定位，请刷新');
  };
  more.onclick=async()=>{
   if(loading){stop=true;more.textContent='正在停止';return}
@@ -153,10 +122,8 @@ function turnDirectory(){
    }
    if(!active())return;
    if(c.loading||remote!==c.remote||cursor!==c.older||first!==c.messages[0]?.id)throw Error('历史已更新');
-   const h=sc.scrollHeight,top=sc.scrollTop;
    c.messages=[...pages.reverse().flat(),...c.messages];c.older=after;
    rememberOutputs(p,c);paint(c);
-   sc.scrollTop=top+sc.scrollHeight-h;
    notice=stop?'已暂停 · '+c.messages.length+' 轮':'';
   }catch(e){notice=e.error||e.message||'读取失败，请重试'}
   finally{loading=false;if(active())show()}

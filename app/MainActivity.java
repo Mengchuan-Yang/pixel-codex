@@ -240,7 +240,10 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void preparePanel(int id){page.post(()->panelMotion.prepare(id));}
-        @JavascriptInterface public void armPanel(int id,float w,float h,boolean side){page.post(()->panelMotion.arm(id,w,h,side));}
+        @JavascriptInterface public void armPanel(int id,float w,float h,boolean side,
+                                                   float tl,float tr,float br,float bl,int smooth){
+            page.post(()->panelMotion.arm(id,w,h,side,tl,tr,br,bl,smooth));
+        }
         @JavascriptInterface public void movePanel(int id,String action){page.post(()->panelMotion.move(id,action));}
         @JavascriptInterface public float panelShift(){return panelMotion.position();}
         @JavascriptInterface public void finishPanel(int id){page.post(()->panelMotion.finish(id));}
@@ -350,7 +353,9 @@ public class MainActivity extends Activity {
             Insets p=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             float d=getResources().getDisplayMetrics().density;
             view.setPadding(p.left,0,p.right,0);
-            insetScript="window.insets && insets("+p.top/d+","+p.bottom/d+","+i.isVisible(WindowInsets.Type.ime())+")";
+            ScreenCorners corners=ScreenCorners.read(this,i,p);
+            insetScript="window.insets && insets("+p.top/d+","+p.bottom/d+","+
+                i.isVisible(WindowInsets.Type.ime())+","+corners.arguments()+")";
             if(page!=null&&hasPage()&&!insetScript.equals(deliveredInsets)){
                 page.evaluateJavascript(insetScript,null);
                 deliveredInsets=insetScript;

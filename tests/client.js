@@ -13,7 +13,7 @@ function querySelector(id){
 const context=vm.createContext({hljs:require('../app/assets/vendor/highlight.min.js'),document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['usage','history','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','timeline','client','suggestions','appearance','terminal','ui']){
+for(const file of ['usage','history','finder','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','timeline','client','suggestions','appearance','terminal','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);
@@ -195,6 +195,29 @@ console.log('PASS full access requires paired service opt-in and honors project 
  assert.equal(run('window.pendingChat.remote'),undefined);
  console.log('PASS cyclic history pagination and delayed recovery responses');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+run("window.tick={id:'x',steps:['开始'],a:'答',q:'问',status:'inProgress'}");
+assert.equal(run("statusChanged(window.tick,{...window.tick,steps:['开始']})"),false);
+for(const update of ["steps:['完成']","steps:[]","error:'重试'","runtime:{effort:'high'}","a:'更新'","status:'completed'"]){
+ assert.equal(run("statusChanged(window.tick,{...window.tick,"+update+"})"),true);
+}
+console.log('PASS status updates include same-length step and error edits');
+
+// Literal queries must stay literal even inside highlighted source code.
+for(const q of ['🌱','[]*{}\\|/()^.$?+','𝔄𝔅C','a-b','<img onerror=alert(1)>']){
+ context.literal=q;
+ assert.equal(run("literalQuery(literal).exec('　'+literal+'!')[0]"),q);
+}
+assert.equal(run("literalQuery('MapLE_09').exec('İ 🍁 maple_09')[0]"),'maple_09');
+assert.equal(run("leafAt([{start:0},{start:3},{start:6}],3).start"),3);
+assert.equal(run("leafAt([{start:0},{start:3},{start:6}],5).start"),3);
+console.log('PASS literal search, Unicode and styled text boundaries');
+
+run("window.recentsTest=[{name:'甲',chats:Array.from({length:12},(_,n)=>({id:n,updated:n,remote:'qa'+n}))}];lastVisit.set(window.recentsTest[0].chats[1],5);window.recentsTest[0].chats[8].archived=true");
+assert.equal(run("recentRows(window.recentsTest,window.recentsTest[0].chats[11]).map(r=>r.c.id).join()"),'1,10,9,7,6,5,4,3');
+assert.equal(run("window.recentsTest[0].chats[0].id"),0);
+assert.doesNotMatch(run("JSON.stringify(window.recentsTest)"),/visit|order/i);
+console.log('PASS bounded recent visits without reordering saved projects');
 
 // Turn filtering must never inject raw HTML or mutate the order of a transcript.
 run("window.navData=[{id:1,q:'<img>',a:'~~~JS\\nconst MAPLE=1\\n~~~'},{id:2,a:'\x60file.md\x60'},{id:3,q:'error',status:'failed'}]");

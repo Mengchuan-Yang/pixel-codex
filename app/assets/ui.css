@@ -7,7 +7,9 @@ button,textarea,input{color:inherit;font:inherit;border:none;background:none;pad
 button{display:flex;justify-content:center;align-items:center;gap:9px;cursor:pointer;flex-shrink:0;transition:background .14s,transform .16s}
 button:active{transform:scale(.96);background:var(--line)}
 svg{width:24px;height:24px;flex:none;vertical-align:middle}
-#app{position:absolute;inset:var(--top) 0 var(--bot);display:flex;flex-direction:column;margin:auto;max-width:780px}
+/* Floating headers and trays stay inside the app's stacking context,
+   below the scrim and dialog on every tab, including the project list. */
+#app{isolation:isolate;position:absolute;inset:var(--top) 0 var(--bot);display:flex;flex-direction:column;margin:auto;max-width:780px}
 header,footer{padding:0 20px;flex:none}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;padding-bottom:8px}
 .circle,#composer,.tools,.suggest{background:var(--soft);box-shadow:inset 0 0 0 1px var(--line);border-radius:var(--pill)}
@@ -95,7 +97,12 @@ pre{overflow:auto;background:var(--paper);padding:13px;border-radius:12px;font:1
 #shade{position:fixed;inset:0;background:#0008;opacity:0;pointer-events:none;transition:opacity .24s}
 .open #shade{opacity:1;pointer-events:auto}
 aside,#sheet{position:fixed;background:var(--paper);visibility:hidden;transition:transform .27s cubic-bezier(.2,.75,.2,1),visibility .27s;overscroll-behavior:contain}
-aside{inset:0 auto 0 0;width:min(85vw,var(--side));border-radius:0 16px 16px 0;transform:translateX(-102%);overflow:hidden}
+aside{
+ inset:0 auto 0 0;width:min(85vw,var(--side));--drawer-end:16px;
+ border-radius:var(--screen-tl,0px) var(--drawer-end) var(--drawer-end) var(--screen-bl,0px);
+ corner-shape:var(--shape-tl,round) round round var(--shape-bl,round);
+ transform:translateX(-102%);overflow:hidden
+}
 #list{padding:calc(var(--top) + 15px) 16px calc(var(--bot) + 85px);overflow:auto;height:100%}
 .row{width:100%;min-height:42px;border-radius:var(--pill);justify-content:flex-start;gap:16px;padding:0 12px;text-align:left}
 .row.top{margin-bottom:4px;font-weight:600}
@@ -109,7 +116,14 @@ h4{margin:0;padding:7px 12px 10px;font-weight:600}
 .tools{display:flex;padding:0 3px}
 .tools button{height:48px;width:47px}
 .primary{background:var(--blue);color:var(--on);height:48px;padding:0 16px;border-radius:var(--pill);font-weight:600}
-#sheet{overflow-wrap:anywhere;inset:auto 0 0;max-height:calc(100% - var(--top) - var(--bot) - 16px);margin:0 auto;max-width:620px;border-radius:28px 28px 0 0;padding:10px 16px calc(22px + var(--bot));overflow:auto}
+#sheet{overflow-wrap:anywhere;inset:auto 0 0;max-height:calc(100% - var(--top) - var(--bot) - 16px);margin:0 auto;max-width:620px;padding:10px 16px calc(22px + var(--bot));overflow:auto}
+#sheet,#sheetLens{
+ border-radius:var(--sheet-top,28px) var(--sheet-top,28px) var(--sheet-br,0px) var(--sheet-bl,0px);
+ corner-shape:round round var(--shape-br,round) var(--shape-bl,round)
+}
+@media(max-width:620px){
+ body:not(.ime) :is(#sheet,#sheetLens){--sheet-br:var(--screen-br);--sheet-bl:var(--screen-bl)}
+}
 /* max-height already excludes the IME. Keep the sheet above it without
    charging the keyboard height a second time as internal padding. */
 .ime #sheet{bottom:var(--bot);padding-bottom:14px}
@@ -233,7 +247,7 @@ nav button[aria-current="page"]:last-child svg{fill:currentColor}
 #threadTools{padding:0}
 #threadTools #threadMore{width:48px;height:48px}
 #toolSearch input{padding-right:16px}
-body:not(.home) #app{top:0;isolation:isolate}
+body:not(.home) #app{top:0}
 body:not(.home) header{position:absolute;left:0;right:0;top:var(--top);z-index:1;pointer-events:none}
 body:not(.home) header button{pointer-events:auto}
 body:not(.home) #flow{padding-top:calc(var(--top) + 84px)}

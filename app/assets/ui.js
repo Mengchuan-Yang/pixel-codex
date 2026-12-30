@@ -3,6 +3,7 @@ const $=s=>document.querySelector(s), body=document.body, input=$('#input'),
   sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
 let flow=$('#flow');
 const paths={
+ recent:'M3 10a9 9 0 1 1 1.7 7.3M3 4v6h6M12 7v5l3 2',
  terminal:'M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM6.5 9l3 3-3 3M12 15h5',
  info:'M12 3a9 9 0 1 0 .01 0M12 16v-4M12 8h.01',
  notice:'M5 10a7 7 0 0 1 14 0c0 5 1 5 2 7H3c1-2 2-2 2-7ZM10 20a3 3 0 0 0 4 0',
@@ -102,8 +103,9 @@ function persistEdit(owner){
 function flushEdit(){if(pendingEdit)save()}
 input.addEventListener('blur',flushEdit);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushEdit()});
-function insets(t,b,ime){
+function insets(t,b,ime,tl=0,tr=0,br=0,bl=0,mask=0){
  let end=atEnd();body.style.setProperty('--top',t+'px');body.style.setProperty('--bot',b+'px');body.classList.toggle('ime',ime);
+ fitScreenCorners(tl,tr,br,bl,mask);
  updateWindowSpace();
  if(end)toEnd();fitMenu();
 }
@@ -130,8 +132,19 @@ function theme(){
 }
 function atEnd(){return sc.scrollHeight-sc.scrollTop-sc.clientHeight<3}
 function toEnd(){sc.scrollTop=sc.scrollHeight;updateJump()}
+let hasNewAnswer=false;
+function markNewAnswer(on){
+ if(hasNewAnswer===on)return;
+ hasNewAnswer=on;
+ for(const id of ['#jump','#readerEnd']){
+  const button=$(id);
+  button.classList.toggle('newAnswer',on);
+  button.ariaLabel=on?'有新回复，回到底部':id==='#jump'?'回到底部':'阅读到底部';
+ }
+}
 function updateJump(){
  const end=atEnd(),under=sc.scrollTop>22,reader=$('#readerEnd'),jump=$('#jump');
+ if(end)markNewAnswer(false);
  const display=end||!current()||deckOpen?'none':'flex';
  if(reader.hidden!==end)reader.hidden=end;
  if(body.classList.contains("underBar")!==under)body.classList.toggle("underBar",under);
@@ -148,6 +161,9 @@ function blockTurns(root){
 }
 function captureReading(root){
  const blocks=new Map(),opened=new Set();
+ // Don't collapse a reply under the reader when it finishes streaming.
+ const live=root.matches('.turn[data-live]')?[root]:root.querySelectorAll(':scope>.turn[data-live]');
+ for(const turn of live)opened.add(turn.dataset.turn+'-long');
  for(const el of root.querySelectorAll('details[open]')){
   opened.add(el.closest('.turn').dataset.turn+'-'+el.className);
  }
@@ -160,17 +176,17 @@ function captureReading(root){
  }
  return {opened,blocks};
 }
-function restoreReading(root,reading){
+function restoreReading(root,reading,resetLeft=false){
  if(!reading)return;
  for(const el of root.querySelectorAll('details')){
   const open=reading.opened.has(el.closest('.turn').dataset.turn+'-'+el.className);
   if(el.open!==open)el.open=open;
  }
- if(!reading.blocks.size)return;
+ if(!reading.blocks.size&&!resetLeft)return;
  for(const turn of blockTurns(root)){
   turn.querySelectorAll('.snippet pre,.tableScroll,.katex-display').forEach((node,i)=>{
    const saved=reading.blocks.get(turn.dataset.turn+':'+i);
-   if(!saved)return;
+   if(!saved){if(resetLeft&&node.scrollLeft)node.scrollLeft=0;return}
    if(node.closest('.snippet')){
     if(saved.wrapped)setCodeWrap(node,true);
     if(saved.hidden)setCodeFold(node,true);
@@ -181,7 +197,7 @@ function restoreReading(root,reading){
 }
 function rememberReading(){
  if(!mountedChat?.messages?.length||!flow.querySelectorAll)return;
- readingPositions.set(mountedChat,{top:atEnd()?null:sc.scrollTop,...captureReading(flow)});
+ readingPositions.set(mountedChat,{...readPosition(),...captureReading(flow)});
 }
 const autoGrow=!!window.CSS?.supports('field-sizing','content');
 const controlMarkup=new WeakMap();
@@ -209,8 +225,9 @@ function sizeInput(){
  const disabled=!!current()?.sending||(!busy&&!yes);
  if(send.disabled!==disabled)send.disabled=disabled;
 }
-input.oninput=()=>{
+input.oninput=e=>{
  const c=current(),end=c&&atEnd();
+ recordErasure(e,c||proj(),c?c.draft:proj().homeDraft);
  if(c)c.draft=input.value;else proj().homeDraft=input.value;
  (c||proj()).draftTouched=Date.now();
  sizeInput();
@@ -218,6 +235,8 @@ input.oninput=()=>{
  feedback(0);return persistEdit(c||proj());
 };
 $('#expandDraft').innerHTML=icon('expand');
+$('#undoClear').onpointerdown=e=>e.preventDefault();
+$('#undoClear').onclick=undoErasure;
 $('#leaveReading').innerHTML=icon('collapse');$('#readerEnd').innerHTML=icon('down');
 $('header button').innerHTML=icon('menu');$('#threadMore').innerHTML=icon('dots');$('#threadDirectory').innerHTML=icon('outline');$('#threadCLI').innerHTML=icon('terminal');
 initTools();
@@ -266,6 +285,9 @@ function editMemory(){
 }
 function render(animate=true){
  ++surfaceVersion;
+ pendingPaint=null;forgetErasure();
+ if(mountedChat!==current())markNewAnswer(false);
+ endFinding();clearFound();
  rememberReading();
  if(mountedChat!==current())body.classList.remove('focusRead');
  deckOpen=false;hideMenu();syncSelection();let c=current(),home=!c,empty=home||(!c.messages.length&&!c.remote&&!c.sending);
@@ -291,6 +313,7 @@ function render(animate=true){
  ++ideaRequest;
  if(empty&&!state.browse&&!state.hub)newIdeas();
  else if(!reused)flow.innerHTML=empty?'':transcript(c);
+ if(c&&mountedChat!==c)lastVisit.set(c,++visitOrder);
  mountedChat=c;if(!reused)indexTranscript(empty?null:c);
  const reading=c&&readingPositions.get(c);
  if(!empty){
@@ -299,7 +322,7 @@ function render(animate=true){
  }
  if(animate&&!reused){void flow.offsetWidth;flow.classList.add('enter')}
  feedback(0);
- if(reading?.top!=null&&!c.sending){sc.scrollTop=reading.top;updateJump()}else toEnd();
+ restorePosition(c?.sending?null:reading);
  save();connectionLabel();
 }
 function go(id){state.hub=false;closePanel();input.blur();state.browse=false;state.tid=id;if(id!==null)proj().collapsed=false;if(current())current().dot=false;render();loadCurrent()}
@@ -362,16 +385,17 @@ function cancelChatHold(){
 }
 document.addEventListener('pointerdown',e=>{
  cancelChatHold();swallowChatClick=false;
- const row=e.target.closest('.chatLine .leaf');
+ const row=e.target.closest('.chatLine .leaf,nav [data-a=home]');
  if(!row||!e.isPrimary||e.button!==0)return;
+ const home=row.dataset.a==='home',version=surfaceVersion;
  const [,pid,id]=row.dataset.a.split(':'),p=state.projects[+pid],c=p?.chats.find(v=>v.id===+id);
- if(!c)return;
+ if(!home&&!c)return;
  chatHold={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
   chatHold=null;
-  if(!row.isConnected||slide?.active)return;
+  if(!row.isConnected||slide?.active||surfaceVersion!==version||document.hidden)return;
   swallowChatClick=true;cancelSlide();
   if(state.haptic!==false)window.PixelDevice?.tick?.();
-  titleOptions(p,c);
+  if(home)recentChats();else titleOptions(p,c);
  },500)};
 },true);
 document.addEventListener('pointermove',e=>{
@@ -379,7 +403,7 @@ document.addEventListener('pointermove',e=>{
 },true);
 for(const type of ['pointerup','pointercancel','scroll'])document.addEventListener(type,cancelChatHold,true);
 window.addEventListener('blur',cancelChatHold);
-document.addEventListener('contextmenu',e=>{if(e.target.closest('.chatLine .leaf'))e.preventDefault()});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.chatLine .leaf,nav [data-a=home]'))e.preventDefault()});
 document.addEventListener('click',e=>{
  if(swallowChatClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();swallowChatClick=false}
 },true);
@@ -478,7 +502,7 @@ function projects(){
 }
 function displayProjects(){
  $('#catalog').innerHTML='<div class="bar"><button class="circle" data-a="back" aria-label="返回">'+icon('back')+'</button>'+
- '<div class="tools"><button data-a="search" aria-label="搜索">'+icon('search')+'</button><button data-a="more" aria-label="更多">'+icon('dots')+'</button></div></div>'+
+ '<div class="tools"><button data-a="recentChats" aria-label="最近对话">'+icon('recent')+'</button><button data-a="search" aria-label="搜索">'+icon('search')+'</button><button data-a="more" aria-label="更多">'+icon('dots')+'</button></div></div>'+
  '<div class="sources">'+btn('scope:all','', '全部',state.scope==='all'?'chosen':'')+
  btn('scope:local','laptop','Pixel 9 Pro XL',state.scope!=='all'?'chosen':'')+'</div>'+
  '<div id="catalogScroll">'+treeHeading()+'<div id="fullTree">'+tree()+'</div></div>';
@@ -498,6 +522,7 @@ function navigateBack(){
  if(hideMenu())return true;
  if(nativePanel?.active){settleNativePanel(true);return true}
  if(closePanel())return true;
+ if(finding){endFinding(true);return true}
  if(body.classList.contains('focusRead')){focusReading(false);return true}
  if(returnResults?.chat&&returnResults.chat===current()){search(true);return true}
  if(deckOpen){toggleDeck();return true}
@@ -506,12 +531,12 @@ function navigateBack(){
  return false;
 }
 const actions={
- draftDesk,draftEditor,directory:turnDirectory,deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
+ recentChats,draftDesk,draftEditor,directory:turnDirectory,deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.2.1 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
- cli:openTerminal,back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:()=>nativePanel?.active?settleNativePanel(true):closePanel(),end:toEnd,
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.3.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ cli:openTerminal,back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:()=>nativePanel?.active?settleNativePanel(true):closePanel(),end:()=>{endFinding();toEnd()},
  more:morePanel,focusRead:()=>focusReading(true),leaveReading:()=>focusReading(false),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},

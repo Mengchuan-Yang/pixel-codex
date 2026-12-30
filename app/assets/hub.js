@@ -47,6 +47,8 @@ function navBar(){
    if(button.getAttribute('aria-current')!==value)button.setAttribute('aria-current',value);
   }
  }else nav.innerHTML=items.map(([a,label,glyph],i)=>'<button data-a="'+a+'" aria-label="'+label+'" aria-current="'+(selected===i?'page':'false')+'">'+glyph+'<span class="navTitle">'+esc(label)+'</span></button>').join('')+'<i class="navIndicator" aria-hidden="true"></i>';
+ if(nav.firstElementChild&&!nav.firstElementChild.hasAttribute('aria-description'))
+  nav.firstElementChild.setAttribute('aria-description','长按打开最近对话');
  nav.style.setProperty('--tab',String(selected));
 }
 function toolGrid(keepPosition=false){
@@ -144,7 +146,7 @@ function preferences(){
   menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],
    window.PixelDevice?.resident&&['resident','pin','后台常驻',PixelDevice.resident()?'已开启':'已关闭'],
    ['maintenance','down','更新与备份'],
-   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.2.1']])+'</section>');
+   ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.3.0']])+'</section>');
 }
 function residentPanel(){
  const on=PixelDevice.resident();

@@ -2,6 +2,58 @@
 // Keep only the mounted conversation. A refresh can change older rows, so
 // compare their presentation even if the currently streaming ID is unchanged.
 let mountedTurns=null;
+// Use layout coordinates within #flow. A tab transition may still be
+// translating it, so viewport rectangles would bake in the animation.
+function visibleTurns(){
+ return mountedTurns?.nodes||flow.querySelectorAll?.(':scope > .turn');
+}
+function readPosition(){
+ if(atEnd())return {top:null};
+ const top=sc.scrollTop,nodes=visibleTurns();
+ if(!nodes?.length)return {top};
+ const line=top+Math.min(sc.clientHeight*.42,parseFloat(getComputedStyle(sc).scrollPaddingTop)||92);
+ let lo=0,hi=nodes.length-1;
+ while(lo<hi){
+  const mid=(lo+hi)>>1,row=nodes[mid];
+  if(row.offsetTop+row.offsetHeight<=line)lo=mid+1;else hi=mid;
+ }
+ // The stored state may outlive the cached DOM. Keep just the identifiers
+ // and screen offsets, including neighbours in case a turn disappears.
+ const marks=[];
+ for(const index of [lo,lo+1,lo-1]){
+  const row=nodes[index];
+  if(!row)continue;
+  const mark={index,id:row.dataset.turn,y:row.offsetTop-top};
+  if(index===lo&&row.hasAttribute('data-live')){
+   const offset=replyOffset(row);
+   if(line>=row.offsetTop+offset)mark.reply=offset;
+  }
+  marks.push(mark);
+ }
+ return {top,marks};
+}
+function replyOffset(row){
+ const reply=row.querySelector('.reply');
+ return reply?.offsetHeight?reply.getBoundingClientRect().top-row.getBoundingClientRect().top:0;
+}
+function restorePosition(position){
+ if(position?.top==null){toEnd();return}
+ let top=position.top;
+ if(position.marks){
+  const nodes=visibleTurns();
+  for(const {index,id,y,reply} of position.marks){
+   let row=nodes[index];
+   if(row?.dataset.turn!==id)row=Array.prototype.find.call(nodes,n=>n.dataset.turn===id);
+   if(row){
+    top=row.offsetTop-y;
+    if(reply!=null)top+=replyOffset(row)-reply;
+    break;
+   }
+  }
+ }
+ sc.scrollTop=top;
+ updateJump();
+}
 function turnSnapshot(c,m){
  return {id:m.id,q:m.q,a:m.a,meta:JSON.stringify([
   m.status,m.error,m.steps,m.runtime,!!c.stars?.includes(m.id),
@@ -16,9 +68,55 @@ function indexTranscript(c){
  if(!reusablePage(c)||!flow.querySelectorAll)return;
  const nodes=[...flow.querySelectorAll(':scope > .turn')];
  if(nodes.length!==c.messages.length||flow.childElementCount!==nodes.length+(c.older?1:0))return;
- mountedTurns={chat:c,nodes,rows:c.messages.map(m=>turnSnapshot(c,m)),older:!!c.older};
+ mountedTurns={chat:c,list:c.messages,nodes,rows:c.messages.map(m=>turnSnapshot(c,m)),older:!!c.older};
 }
-function patchTranscript(c){
+function replaceTurn(c,nodes,i){
+ const reading=captureReading(nodes[i]);
+ const replacement=turnElement(c,i);
+ nodes[i].replaceWith(replacement);nodes[i]=replacement;
+ restoreReading(replacement,reading);
+}
+// Only a status packet can opt in. A history read, prepend, star, change of
+// chat or approval must always take the general reconciliation path.
+function streamingRow(c,item){
+ const old=mountedTurns;
+ if(!item||!old||old.chat!==c||!reusablePage(c)||old.list!==c.messages||
+    old.older!==!!c.older||old.rows.length!==c.messages.length||
+    old.rows.at(-1).id!==item.id||c.messages.at(-1)!==item||
+    old.nodes.at(-1)!==flow.lastElementChild)return null;
+ return old.nodes.at(-1);
+}
+// While a task runs, answer-only changes cannot add an output gallery
+// or reply actions. Leave the question, operation log and status mounted.
+function patchAnswer(c,item,row){
+ if(!row||item.status!=='inProgress'||finding||row.classList.contains('located')||
+    row.querySelector('.webRunning'))return false;
+ const i=c.messages.length-1,prev=mountedTurns.rows[i],next=turnSnapshot(c,item);
+ if(prev.q!==next.q||prev.meta!==next.meta||prev.a===next.a)return false;
+ const reply=row.querySelector(':scope>.reply.rich');
+ if(!reply)return false;
+ const html=markdown(item.a,item),p=reply.firstElementChild;
+ // Update a plain paragraph in place only when the renderer returned
+ // exactly the literal answer. A markdown or math transition reparses it.
+ if(p?.tagName==='P'&&reply.childElementCount===1&&p.childNodes.length===1&&
+    p.firstChild.nodeType===3&&html==='<p>'+item.a+'</p>\n'&&!/[<$\\&]/.test(item.a)){
+  p.firstChild.data=item.a;
+ }else{
+  const reading=captureReading(row);
+  reply.innerHTML=html;
+  typeset(row);restoreReading(row,reading);
+ }
+ indexedText.delete(row);
+ mountedTurns.rows[i]=next;
+ return true;
+}
+function patchTranscript(c,latest=null){
+ if(streamingRow(c,latest)){
+  const i=c.messages.length-1;
+  replaceTurn(c,mountedTurns.nodes,i);
+  mountedTurns.rows[i]=turnSnapshot(c,latest);
+  return true;
+ }
  const old=mountedTurns;
  if(!old||old.chat!==c||!reusablePage(c)||old.nodes[0].parentNode!==flow)return false;
  const start=c.messages.findIndex(m=>m.id===old.rows[0].id),end=start+old.rows.length;
@@ -50,13 +148,8 @@ function patchTranscript(c){
  insert(0,start,old.nodes[0]);insert(end,c.messages.length,null);
  if(old.older&&!c.older)flow.firstElementChild.remove();
  if(!old.older&&c.older)flow.insertAdjacentHTML('afterbegin',historyButton());
- for(const i of changed){
-  const reading=captureReading(nodes[i]);
-  const replacement=turnElement(c,i);
-  nodes[i].replaceWith(replacement);nodes[i]=replacement;
-  restoreReading(replacement,reading);
- }
- mountedTurns={chat:c,rows,nodes,older:!!c.older};
+ for(const i of changed)replaceTurn(c,nodes,i);
+ mountedTurns={chat:c,list:c.messages,rows,nodes,older:!!c.older};
  return true;
 }
 function turnElement(c,index){

@@ -26,8 +26,11 @@ final class Experience {
     void tap(String selector)throws Exception{t.press272(selector);}
     void screen(int id)throws Exception{screen(id,false);}
     void screen(int id,boolean nativePixels)throws Exception{
+        screen(id,nativePixels,host.getWindow());
+    }
+    void screen(int id,boolean nativePixels,android.view.Window window)throws Exception{
         waitMs(380);
-        if(!t.w.hasWindowFocus())throw new AssertionError("QA out of focus");
+        if(!window.getDecorView().hasWindowFocus())throw new AssertionError("QA out of focus");
         int width=t.w.getWidth(),height=t.w.getHeight();
         int output=nativePixels?width:360;
         Bitmap bitmap=Bitmap.createBitmap(output,height*output/width,Bitmap.Config.ARGB_8888);
@@ -37,7 +40,7 @@ final class Experience {
                 int[] xy=new int[2];
                 t.w.getLocationInWindow(xy);
                 android.graphics.Rect r=new android.graphics.Rect(xy[0],xy[1],xy[0]+width,xy[1]+height);
-                PixelCopy.request(host.getWindow(),r,bitmap,result::offer,new Handler(Looper.getMainLooper()));
+                PixelCopy.request(window,r,bitmap,result::offer,new Handler(Looper.getMainLooper()));
             });
             if(!Integer.valueOf(PixelCopy.SUCCESS).equals(result.poll(4,TimeUnit.SECONDS)))
                 throw new AssertionError("window capture");
@@ -67,11 +70,14 @@ final class Experience {
         try{switch(t.part){
         case "uxGlass": js("settings()");tap("[data-a=\"skin:glass\"]");ok("glass palette","body.dataset.skin==='glass'");tour(510);break;
         case "uxGestures": gestures();break;
+        case "uxFind": findInPage();break;
         case "uxDirectory": directory();break;
         case "uxExport": exportFile();break;
         case "uxFiles": files();break;
         case "uxWalk": readingCycles(40);break;
         case "uxProbe": readingCycles(3);break;
+        case "uxUndo": undoClear();break;
+        case "uxRecent": recent();break;
         case "uxDrafts": drafts();break;
         case "uxPersist": persist();break;
         case "uxRecovery": recoverRenderer();break;
@@ -80,6 +86,8 @@ final class Experience {
         case "uxSplit": split();break;
         case "uxBench": benchmark();break;
         case "uxTimeline": timeline();break;
+        case "uxStream": streaming();break;
+        case "uxAnchor": anchor();break;
         case "uxJournal": journal();break;
         case "uxCompare": compare();break;
         case "uxSearch": search();break;
@@ -90,6 +98,7 @@ final class Experience {
         case "uxLiquid": liquid();break;
         case "uxGradients": gradients();break;
         case "uxReplies": replies();break;
+        case "uxCorners": drawerCorners();break;
         case "uxOptics": drawerGlass();break;
         case "uxEditor": editor();break;
         case "uxIdle": idle();break;
@@ -183,6 +192,59 @@ final class Experience {
                 waitMs(350);
             }
         }
+    }
+    void findInPage()throws Exception{
+        js("qa280.findFixture()");
+        waitMs(450);
+        js("window.origin330=sc.scrollTop");
+        tap("#threadDirectory");
+        js("qa280.filter('青苔🌱')");
+        ok("across markup, excluding steps and paragraph breaks","$('#turnCount').textContent==='4 条匹配'&&document.querySelectorAll('#turnList mark').length>=4");
+        screen(830);
+        tap("[data-result='1']");
+        ok("linked text spans two nodes","atFind('r22')&&selectedFind().toString()==='青苔🌱'&&selectedFind().startContainer!==selectedFind().endContainer&&exposedFind()");
+        ok("chronological count and nearby highlight","$('#findCount').textContent==='4 / 6'&&CSS.highlights.get('found-near').size===1");
+        screen(831);
+        tap("#findNext");
+        ok("second occurrence in same turn","atFind('r22')&&$('#findCount').textContent==='5 / 6'&&exposedFind()");
+        tap("#findNext");
+        ok("opens long reply","atFind('r55')&&$('.located details.long').open&&exposedFind()");
+        tap("#findNext");
+        ok("wrap to first question","atFind('r7')&&$('#findCount').textContent==='1 / 6'&&!!selectedFind().startContainer.parentElement.closest('.user')");
+        tap("#findPrev");
+        ok("reverse wrap","atFind('r55')&&$('#findCount').textContent==='6 / 6'");
+        js("$('#findPrev').click();$('#findPrev').click();$('#findPrev').click()");
+        ok("horizontal reveal in folded code","atFind('r9')&&!$('.located .snippet pre').hidden&&$('.located .snippet pre').scrollLeft>0&&exposedFind()");
+        screen(832);
+        tap("#findList");
+        ok("back to directory","$('#turnQuery').value==='青苔🌱'&&body.classList.contains('modal')");
+        tap("[data-filter=stars]");
+        tap("[data-result='0']");
+        ok("filter controls traversal","atFind('r55')&&$('#findCount').textContent==='3 / 3'");
+        tap("#findOrigin");
+        ok("original point, folds, draft restored","!finding&&$('#findBar').hidden&&!CSS.highlights.has('found-text')&&!CSS.highlights.has('found-near')&&Math.abs(sc.scrollTop-origin330)<2&&$('[data-turn=r9] .snippet pre').hidden&&!$('[data-turn=r55] details.long').open&&input.value===qa280.c.draft");
+        js("turnDirectory();$('[data-filter=all]').click();qa280.filter('标记[7].*');$('#turnList [data-result]').click()");
+        ok("literal punctuation in table","atFind('r100')&&selectedFind().toString()==='标记[7].*'&&$('#findNext').disabled&&exposedFind()");
+        js("window.old330=$('.located').getBoundingClientRect().top");
+        tap("#findClose");
+        ok("stay at result","!finding&&!$('.located')&&Math.abs($('[data-turn=r100]').getBoundingClientRect().top-old330)<3");
+        js("openFind('const places')");
+        ok("multi-token syntax colour","selectedFind().toString()==='const places'&&selectedFind().startContainer!==selectedFind().endContainer");
+        js("navigateBack();openFind('hiddentarget')");
+        ok("metadata only still locates turn","atFind('r120')&&!finding&&!CSS.highlights.has('found-text')");
+        js("openFind('青苔🌱',1);qa280.c.messages[22].a='这儿的青苔🌱还在。';paint(current())");
+        ok("live row replaced","atFind('r22')&&selectedFind().startContainer.isConnected&&$('#findCount').textContent==='4 / 5'");
+        js("go(201);go(42)");
+        ok("leaving chat releases ranges","!finding&&!$('.located')&&$('#findBar').hidden&&!CSS.highlights.has('found-text')&&!CSS.highlights.has('found-near')");
+        js("focusReading(true);state.mode='light';theme();openFind('青苔🌱',1)");
+        ok("focus reading","exposedFind()&&body.classList.contains('focusRead')");
+        screen(833);
+        resize(320,540,125);
+        js("$('#findPrev').click()");
+        ok("narrow layout","$('#findBar').scrollWidth<=$('#findBar').clientWidth+1&&$('#findClose').getBoundingClientRect().right<innerWidth&&$('#findPrev').offsetWidth>=44&&exposedFind()");
+        screen(834);
+        js("navigateBack()");
+        ok("back preserves focus read","!finding&&body.classList.contains('focusRead')");
     }
     void directory()throws Exception{
         js("qa280.history();qa280.pages()");
@@ -386,6 +448,88 @@ final class Experience {
         }
         t.log.append("\nPASS reading cycles="+rounds+" elapsedMs="+(SystemClock.elapsedRealtime()-begin)+" slowestLoopMs="+worst);
     }
+    void undoClear()throws Exception{
+        js("qa280.drafts();state.mode='dark';theme();go(42);window.note330='一条很长的草稿🍁\\n雨后散步，先去河边看清晨的第一缕阳光。';"+
+           "window.type330=v=>{input.value=v;input.oninput()};window.erase330=()=>{input.value='';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward'}))};"+
+           "type330(note330);window.natural330=[];input.addEventListener('input',e=>natural330.push(e.inputType));input.focus();input.select()");
+        waitMs(550);
+        t.runOnMainSync(()->{
+            t.w.dispatchKeyEvent(new android.view.KeyEvent(0,android.view.KeyEvent.KEYCODE_DEL));
+            t.w.dispatchKeyEvent(new android.view.KeyEvent(1,android.view.KeyEvent.KEYCODE_DEL));
+        });
+        waitMs(450);
+        t.log.append("\nbulk delete "+js("natural330"));
+        ok("Android delete offers undo","input.value===''&&current().draft===''&&!$('#undoClear').hidden&&$('#expandDraft').hidden");
+        ok("removed text not in workspace","!JSON.stringify(state).includes('一条很长的草稿')&&!$('#send').classList.contains('active')");
+        ok("clear target avoids model and send","$('#undoClear').getBoundingClientRect().bottom<=$('#composerBar').getBoundingClientRect().top+1");
+        screen(850);
+        tap("#undoClear");
+        ok("tap restores and focuses","input.value===note330&&current().draft===note330&&document.activeElement===input&&input.selectionStart===note330.length&&!erasedDraft&&$('#undoClear').hidden");
+        js("input.blur();erase330();type330('新文字');undoErasure()");
+        ok("new input wins","input.value==='新文字'&&!erasedDraft");
+        js("erase330();go(201);undoErasure()");
+        ok("no transfer","!erasedDraft&&input.value!==note330&&input.value!=='新文字'&&qa280.c.draft===''");
+        js("go(null);type330(note330);erase330();undoErasure()");
+        ok("home draft without chat","!current()&&proj().homeDraft===note330&&qa280.c.draft===''");
+        js("input.blur();type330('')");
+        ok("programmatic clear never arms","!erasedDraft&&$('#undoClear').hidden");
+        js("type330('🍁');erase330();proj().homeDraft='其他窗口更新';undoErasure()");
+        ok("owner changed out of band","!input.value&&!erasedDraft&&proj().homeDraft==='其他窗口更新'");
+        js("go(42);type330(note330);erase330()");
+        ok("temporary only","!!erasedDraft");
+        waitMs(15300);
+        ok("expires with field empty","!input.value&&!erasedDraft&&$('#undoClear').hidden");
+    }
+    void recent()throws Exception{
+        js("qa280.history();state.skin='glass';state.mode='dark';state.reduceMotion=true;theme();"+
+           "window.visits330=proj().chats.map(c=>c.id).join();window.first330=proj().chats[1];first330.draft='不要在列表里显示的草稿';"+
+           "proj().chats[2].archived=true;proj().chats[3].title='<img src=x>宽度测试'.repeat(9);"+
+           "proj().chats[4].dot=true;proj().chats[5].running=true;go(42);sc.scrollTop=6300;go(201);go(42)");
+        waitMs(520);
+        org.json.JSONArray point=new org.json.JSONArray(js("(()=>{const r=$('nav [data-a=home]').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()"));
+        int x=Math.round((float)point.getDouble(0)*density),y=Math.round((float)point.getDouble(1)*density);
+        long t0=SystemClock.uptimeMillis();
+        t.touch(t0,0,x,y);waitMs(715);t.touch(t0,1,x,y);waitMs(430);
+        ok("hold exposes recent without going home","current()===qa280.c&&body.classList.contains('modal')&&$('#recentList')");
+        ok("actual order, hidden archive and escaped title","$('#recentList [data-visit]').textContent.includes(first330.title)&&!$('#recentList').textContent.includes('窗边的光')&&!$('#recentList img')&&$('#recentList').textContent.includes('<img src=x>')");
+        ok("private draft withheld","!$('#recentList').textContent.includes(first330.draft)&&$('#recentList').textContent.includes('有草稿')&&$('#recentList').textContent.includes('执行中')&&$('#recentList').textContent.includes('有新回复')");
+        screen(860);
+        tap("#recentList [data-visit='0']");
+        ok("visit same project","current()===first330&&input.value===first330.draft&&proj().chats.map(c=>c.id).join()===visits330");
+        tap("nav [data-a=projects]");
+        tap("#catalog [data-a=recentChats]");
+        ok("projects entry","$('#recentList [data-visit]').textContent.includes(first330.title)");
+        tap("#recentList [data-visit='1']");
+        ok("return position and draft","current()===qa280.c&&Math.abs(sc.scrollTop-6300)<2&&input.value===qa280.c.draft");
+        js("window.peer330={id:201,title:'跨项目切换',draft:'另一个项目的草稿',loaded:true,messages:[]};window.other330={name:'花市速写',chats:[peer330],cwd:'/projects/flowers'};state.projects.push(other330);state.pid=state.projects.indexOf(other330);go(201);state.pid=state.projects.indexOf(qa280.p);go(42);recentChats()");
+        ok("cross project order","$('#recentList [data-visit]').textContent.includes('花市速写')");
+        tap("#recentList [data-visit='0']");
+        ok("same local ID in different project","current()===peer330&&proj()===other330&&input.value===peer330.draft&&first330.draft!==peer330.draft");
+        js("recentChats();qa280.c.archived=true;$('#recentList [data-visit]').click()");
+        ok("stale target ignored","current()===peer330&&!$('#recentList').textContent.includes(qa280.c.title)");
+        js("closePanel();qa280.c.archived=false;state.mode='light';theme();projects()");
+        resize(320,540,125);
+        ok("narrow project header","$('#catalog .bar').scrollWidth<=$('#catalog .bar').clientWidth+1");
+        tap("#catalog [data-a=recentChats]");
+        ok("narrow recent list","sheet.scrollWidth<=sheet.clientWidth+1&&$('#recentList .indexRow').offsetHeight>=48");
+        js("window.sheetHit330=()=>{const r=sheet.getBoundingClientRect();let covered=0;"+
+           "for(const node of document.querySelectorAll('#app footer button,#input,#app header button')){const b=node.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;"+
+           "if(!b.width||!b.height||x<r.left+16||x>r.right-16||y<r.top+18||y>r.bottom-18)continue;"+
+           "if(!sheet.contains(document.elementFromPoint(x,y)))return -1;covered++}return covered}");
+        ok("projects overlay owns hit targets","sheetHit330()>0");
+        t.log.append("\nblocked project controls "+js("sheetHit330()"));
+        screen(861);
+        js("closePanel()");
+        tap("nav [data-a=home]");
+        ok("tap home unchanged","!current()&&!state.hub&&!state.browse&&!body.classList.contains('modal')");
+        js("recentChats()");
+        ok("home overlay owns hit targets","sheetHit330()>0");
+        js("closePanel();showHub();settings()");
+        ok("tool overlay owns hit targets","body.classList.contains('hub')&&sheetHit330()>0");
+        screen(862);
+        js("closePanel();state.pid=state.projects.indexOf(qa280.p);go(42);recentChats()");
+        ok("chat overlay owns hit targets","current()===qa280.c&&sheetHit330()>0");
+    }
     void drafts()throws Exception{
         js("qa280.drafts()");
         tap("header [data-a=menu]");
@@ -499,11 +643,15 @@ final class Experience {
     void readingMode()throws Exception{
         js("state.skin='glass';theme();qa280.history(42);sc.scrollTop=950;updateJump()");
         double start=Double.parseDouble(js("sc.scrollTop"));
-        double before=Double.parseDouble(js("sc.clientHeight"));
+        // The glass tray overlays a full-height scroller. Measure what the
+        // reader can actually see, excluding the tray even when it floats.
+        js("window.readableHeight=()=>{const r=sc.getBoundingClientRect(),f=$('footer');return (f.offsetHeight?Math.min(r.bottom,f.getBoundingClientRect().top):r.bottom)-r.top}");
+        double before=Double.parseDouble(js("readableHeight()"));
         tap("#threadMore");
         screen(550);
         tap("[data-a=focusRead]");
-        ok("reading mode gives more space","body.classList.contains('focusRead')&&!$('footer').offsetHeight&&sc.clientHeight>"+(before+80));
+        t.log.append("\nvisible height "+before+" -> "+js("readableHeight()"));
+        ok("reading mode gives more space","body.classList.contains('focusRead')&&!$('footer').offsetHeight&&readableHeight()>"+(before+80));
         ok("reading position retained","Math.abs(sc.scrollTop-"+start+")<3&&$('#readerEnd').offsetWidth>0");
         screen(551);
         tap("#threadDirectory");
@@ -526,9 +674,9 @@ final class Experience {
         screen(553);
         js("closePanel();go(42);state.mode='light';theme();sc.scrollTop=240");
         waitMs(580);
-        double narrow=Double.parseDouble(js("sc.clientHeight"));
+        double narrow=Double.parseDouble(js("readableHeight()"));
         js("focusReading(true)");
-        ok("small reading space","sc.clientHeight>"+narrow+"&&$('#leaveReading').offsetWidth>=40");
+        ok("small reading space","readableHeight()>"+narrow+"&&$('#leaveReading').offsetWidth>=40");
         tap("#leaveReading");
         ok("close focus directly","!body.classList.contains('focusRead')");
     }
@@ -582,7 +730,15 @@ final class Experience {
                 waitMs(600);
             }
             if(!t.w.hasWindowFocus())throw new AssertionError("missing split focus");
-            t.log.append("\nPASS system split "+js("[innerWidth,innerHeight]"));
+            t.log.append("\nPASS system split "+js("[innerWidth,innerHeight,getComputedStyle(aside).borderRadius,smoothScreen]"));
+            if("komodo".equals(android.os.Build.DEVICE)){
+                android.graphics.Rect window=host.getWindowManager().getCurrentWindowMetrics().getBounds();
+                boolean top=window.top==0;
+                if(window.width()==host.getWindowManager().getMaximumWindowMetrics().getBounds().width()){
+                    ok("split divider is circular","smoothScreen==="+(top?3:12)+"&&"+
+                       "parseFloat(getComputedStyle(aside).borderTopLeftRadius)"+(top?">":"<")+"parseFloat(getComputedStyle(aside).borderBottomLeftRadius)");
+                }
+            }
             tap("#threadMore");
             tap("[data-a=focusRead]");
             ok("split reading maximized","body.classList.contains('focusRead')&&sc.clientHeight>=innerHeight*.68");
@@ -604,6 +760,7 @@ final class Experience {
         }finally{t.runOnMainSync(SplitPeer::leave);}
         waitMs(2000);
         t.check("split to full preserves text","input.value==='分屏后的草稿🍁'&&innerHeight*devicePixelRatio>"+(full-15),5000);
+        if("komodo".equals(android.os.Build.DEVICE))ok("restore four screen corners","smoothScreen===15");
     }
     void benchmark()throws Exception{
         js("qa280.history();current().older=null;state.reduceMotion=true;theme();sc.scrollTop=1200;window.samples280={}");
@@ -663,6 +820,109 @@ final class Experience {
         ok("expired while away","!recentTimeline&&!$('#stage').inert&&!flow.childElementCount");
         js("go(42);projects();go(201)");
         ok("switch while parked","current().id===201&&!$('#stage').inert&&!flow.querySelector('[data-turn=r9]')");
+    }
+    void streaming()throws Exception{
+        js("qa280.streamFixture()");
+        waitMs(350);
+        js("window.br=stream330;window.old330=flow.querySelector('[data-turn=r20]');window.origin330=sc.scrollTop;window.left330=br.left();window.oldRows=mountedTurns.rows;"+
+            "br.row().querySelector('details').open=true;br.send({steps:['已准备好']});");
+        ok("same count step update","br.row().querySelector('details').open&&br.row().textContent.includes('已准备好')&&!br.row().textContent.includes('正在准备')");
+        ok("untouched history","oldRows===mountedTurns.rows&&old330===flow.querySelector('[data-turn=r20]')&&Math.abs(origin330-sc.scrollTop)<2");
+        js("window.stepRow=br.row();br.send({usage:{context:4,window:10}})");
+        ok("usage without redraw","stepRow===br.row()&&$('#meter').textContent.includes('40%')");
+        js("br.send({error:'正在重试'})");
+        ok("error without text change","br.row().textContent.includes('正在重试')&&!hasNewAnswer");
+        js("br.select(old330.querySelector('.reply'));window.selected330=String(getSelection());br.send({a:'第一段更新',error:''})");
+        ok("selection in earlier row remains","!pendingPaint&&selected330.length>0&&String(getSelection())===selected330&&br.row().textContent.includes('第一段更新')");
+        t.log.append("\narrival "+js("[hasNewAnswer,!!$('#jump.newAnswer'),left330,br.left(),origin330,sc.scrollTop,$('#meter').offsetWidth]"));
+        ok("arrival indicator stays in place","hasNewAnswer&&$('#jump.newAnswer')&&Math.abs(br.left()-left330)<1&&Math.abs(origin330-sc.scrollTop)<2");
+        js("getSelection().removeAllRanges()");
+        screen(840);
+        js("br.select(br.row().querySelector('.reply'));br.send({a:'第二段更新'});br.send({a:'第三段更新'})");
+        ok("active selection held","pendingPaint===current()&&String(getSelection())==='第一段更新'&&br.row().textContent.includes('第一段更新')");
+        js("getSelection().removeAllRanges()");
+        ok("selection release coalesces without poll","!pendingPaint&&br.row().textContent.includes('第三段更新')");
+        js("focusReading(true)");
+        ok("focus cue","$('#readerEnd.newAnswer')?.offsetWidth>0");
+        tap("#readerEnd");
+        ok("follow latest resets both cues","atEnd()&&!hasNewAnswer&&!$('.newAnswer')");
+        js("focusReading(false);toEnd();br.send({a:'第三段更新，加一行。'})");
+        ok("end follows stream","atEnd()&&!hasNewAnswer");
+        js("sc.scrollTop=4500;br.select(br.row().querySelector('.reply'));br.send({a:'审批不能被选区阻挡',approval:{command:'模拟操作',token:'mock'}})");
+        ok("approval bypasses selection","!pendingPaint&&$('.approval')?.textContent.includes('模拟操作')");
+        js("getSelection().removeAllRanges();br.send({approval:null});br.send({a:'新的答复'});");
+        ok("approval clears and index rebuilds","!$('.approval')&&mountedTurns.chat===br.c&&br.row().textContent.includes('新的答复')");
+        js("turnDirectory();qa280.filter('新的答复');$('#turnList [data-result]').click();br.send({a:'新的答复，新的答复'})");
+        ok("search survives live updates","$('#findCount').textContent==='1 / 2'&&CSS.highlights.get('found-text').values().next().value.startContainer.isConnected");
+        js("endFinding(true);br.select(br.row().querySelector('.reply'));br.send({a:'另一轮刷新'});go(201);getSelection().removeAllRanges();br.send({a:'后台更新'})");
+        ok("background cannot repaint foreground","current().id===201&&!pendingPaint&&!flow.textContent.includes('后台更新')&&!hasNewAnswer");
+        js("go(42);sc.scrollTop=4500");
+        ok("latest recovered on return","br.row().textContent.includes('后台更新')&&input.value===qa280.c.draft");
+        js("window.tail330=br.row();window.noteNode330=tail330.querySelector('.reply p').firstChild;window.operations330=tail330.querySelector('details');textRuns(tail330);br.send({a:'后台更新又一行'})");
+        ok("plain paragraph and index","br.row()===tail330&&noteNode330===br.row().querySelector('.reply p').firstChild&&noteNode330.data==='后台更新又一行'&&renderedExcerpt(tail330,'又一行')");
+        js("br.send({a:'**加粗** 与 $x^2$\\n\\n~~~js\\nconst value = 9;\\n~~~'})");
+        ok("new formatting and math","br.row().querySelector('strong')?.textContent==='加粗'&&br.row().querySelector('.katex')&&br.row().querySelector('.snippet pre')&&br.row().querySelector('details')===operations330");
+        js("setCodeFold(br.row().querySelector('.snippet pre'),true);br.send({a:br.c.messages.at(-1).a+'\\n\\n后续'})");
+        ok("fold survives answer patch","br.row().querySelector('.snippet pre').hidden&&br.row().querySelectorAll('.katex').length===1");
+        js("br.send({a:'<img src=x onerror=alert(1)> & 🍁'});");
+        ok("escaping preserved","!br.row().querySelector('img')&&br.row().textContent.includes('<img src=x onerror=alert(1)> & 🍁')");
+        js("window.slow330=[];window.fast330=[]");
+        for(int round=0;round<12;round++){
+            js("for(let i=0;i<8;i++){let fast=(i+"+round+")%2===0;(fast?fast330:slow330).push(br.time(fast,"+round+"*8+i))}");
+            waitMs(160);
+        }
+        t.log.append("\nstreaming ms "+js("[slow330,fast330].map(a=>a.slice(4).sort((a,b)=>a-b).map(x=>+x.toFixed(2)))"));
+        js("br.c.messages[3].a='前面一起改';br.c.messages.unshift({id:'earlier',a:'最早一轮'});br.send({a:'稍后答复'})");
+        ok("prepend forces full reconciliation","flow.querySelector('[data-turn=r3]').textContent.includes('前面一起改')&&br.row().textContent.includes('稍后答复')&&mountedTurns.nodes.length===366");
+        js("br.send({status:'completed',a:'结束'})");
+        ok("completion unlocks controls","!br.c.running&&$('#send').dataset.a==='send'&&br.row().querySelector('.replyTools')&&input.value===qa280.c.draft");
+    }
+    void anchor()throws Exception{
+        js("qa280.history();state.skin='glass';state.reduceMotion=true;theme();go(42);qa280.pages();"+
+           "window.spot=id=>flow.querySelector('[data-turn='+id+']').getBoundingClientRect().top-sc.getBoundingClientRect().top;"+
+           "window.place=(id,y=95)=>{sc.scrollTop+=spot(id)-y};"+
+           "window.grow=i=>qa280.c.messages[i].a+='\\n\\n池塘边的花瓣。'.repeat(11);"+
+           "window.here=id=>Math.abs(spot(id)-95)<2");
+        waitMs(500);
+        js("place('r184')");
+        ok("reading in middle","here('r184')&&!atEnd()");
+        js("grow(25);paint(current());");
+        t.log.append("\nanchor after refresh "+js("spot('r184')"));
+        ok("earlier reply grew","here('r184')");
+        js("current().messages.unshift({id:'first',q:'最前面',a:'回复'});current().messages[30].a='';grow(358);paint(current())");
+        ok("both sides changed","here('r184')");
+        js("current().messages.splice(13,2);paint(current())");
+        ok("history removed","here('r184')");
+        js("go(201);grow(31);go(42)");
+        ok("parked with live edit","here('r184')");
+        js("projects();forgetTimeline();grow(37);go(42)");
+        ok("cold return with edits","here('r184')");
+        js("loadCurrent(true,true)");
+        ok("one older page","current().older==='page2'&&!current().loading&&here('r184')");
+        js("turnDirectory();$('#olderScan').click()");
+        ok("all earlier pages","!current().older&&here('r184')");
+        js("closePanel();window.fallback=spot('r185');grow(37);current().messages=current().messages.filter(m=>m.id!=='r184');paint(current())");
+        ok("removed turn falls back to neighbour","Math.abs(spot('r185')-fallback)<2");
+        js("toEnd();grow(10);paint(current());");
+        ok("tail follows","atEnd()");
+        js("place('r200');paint(current(),true)");
+        ok("explicit send follows","atEnd()");
+        js("place('r200');go(201);go(42)");
+        ok("draft and position survived","here('r200')&&input.value===qa280.c.draft");
+        js("window.pass330=()=>{const n=$('[data-turn=r55] .reply p').firstChild,r=new Range();r.setStart(n,2200);r.setEnd(n,2201);return r.getBoundingClientRect().top};"+
+           "window.pin330=()=>{sc.scrollTop+=pass330()-(parseFloat(getComputedStyle(sc).scrollPaddingTop)+8)};"+
+           "$('[data-turn=r55] details.long').open=true;pin330();window.textBefore330=pass330();settings()");
+        tap("[data-size='20']");
+        t.log.append("\nreflow before/after "+js("[textBefore330,pass330()]"));
+        ok("same long paragraph within one line","Math.abs(pass330()-textBefore330)<42&&getComputedStyle($('[data-turn=r55] .reply')).fontSize==='20px'");
+        tap("[data-size='15']");
+        ok("smaller text stays close","Math.abs(pass330()-textBefore330)<54");
+        js("closePanel();qa280.c.messages.find(m=>m.id==='r55').status='inProgress';qa280.c.running=true;paint(current());pin330();window.lineBefore330=pass330();"+
+           "qa280.c.running=false;qa280.c.messages.find(m=>m.id==='r55').status='completed';paint(current())");
+        t.log.append("\nfinished long answer "+js("[lineBefore330,pass330()]"));
+        ok("completion doesn't fold under reader","$('[data-turn=r55] details.long').open&&Math.abs(pass330()-lineBefore330)<2");
+        js("$('[data-turn=r55] details.long').open=false;go(201);go(42)");
+        ok("explicit fold respected","!$('[data-turn=r55] details.long').open");
     }
     void journal()throws Exception{
         android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
@@ -1172,6 +1432,108 @@ final class Experience {
             }
         }finally{t.runOnMainSync(()->host.getWindow().removeOnFrameMetricsAvailableListener(idle));}
     }
+    // PixelCopy precedes the hardware mask. Follow the measured komodo
+    // contour independently of CSS and sample only on its visible side.
+    void rim(int id,String corners)throws Exception{
+        int threshold=host.darkMode?20:5;
+        screen(id,true,host.sheet==null?host.getWindow():host.sheet.getWindow());
+        Bitmap image=android.graphics.BitmapFactory.decodeFile(new File(host.getCacheDir(),"panel"+id+".png").getPath());
+        try{
+            int w=image.getWidth(),h=image.getHeight();
+            float scale=Math.round(w*230f/1344f)/34.3f;
+            android.graphics.Path path=new android.graphics.Path();
+            path.moveTo(0,34.3f);
+            path.cubicTo(.1f,29,-.2f,24.6f,.8f,20.1f);
+            path.cubicTo(1.8f,15.6f,4,11,7.5f,7.5f);
+            path.cubicTo(10.9f,4.1f,15.6f,1.8f,20.1f,.8f);
+            path.cubicTo(24.6f,-.2f,29,0,34.3f,0);
+            android.graphics.Matrix matrix=new android.graphics.Matrix();
+            matrix.setScale(scale,scale);path.transform(matrix);
+            android.graphics.PathMeasure curve=new android.graphics.PathMeasure(path,false);
+            float[] pos=new float[2],tan=new float[2],depth={7,.85f,1.15f,1.5f,1.85f,2.15f};
+            for(String name:corners.split(" ")){
+                int min=255,missed=0;
+                for(int i=0;i<404;i++){
+                    curve.getPosTan(curve.getLength()*i/403,pos,tan);
+                    int bg=0,peak=0;
+                    for(float d:depth){
+                        int x=Math.max(0,(int)(pos[0]-d*tan[1])),y=Math.max(0,(int)(pos[1]+d*tan[0]));
+                        int color=image.getPixel(name.endsWith("R")?w-1-x:x,name.startsWith("B")?h-1-y:y);
+                        if(d==7){bg=color;continue;}
+                        for(int shift=0;shift<=16;shift+=8){
+                            int delta=(color>>shift&255)-(bg>>shift&255);
+                            peak=Math.max(peak,host.darkMode?delta:Math.abs(delta));
+                        }
+                    }
+                    min=Math.min(min,peak);
+                    if(peak<threshold)missed++;
+                }
+                t.log.append("\narc322 "+id+" "+name+" min="+min+" missed="+missed+"/404");
+                if(missed!=0)throw new AssertionError("missing rim "+id+" "+name);
+            }
+        }finally{image.recycle();}
+        t.log.append("\nPASS continuous rim "+id);
+    }
+    void drawerCorners()throws Exception{
+        js("state.skin='glass';state.mode='dark';state.reduceMotion=state.reduceGlass=false;theme();go(null);"+
+           "window.geometry322=e=>{const s=getComputedStyle(e);return [s.borderRadius,s.cornerShape,e.getBoundingClientRect().toJSON()]};"+
+           "window.edge322=(e,c)=>parseFloat(getComputedStyle(e)['border'+c+'Radius'])*devicePixelRatio");
+        waitMs(560);
+        js("drawer()");
+        rim(810,"TL BL");
+        t.log.append("\ngeometry "+js("[innerWidth,innerHeight,devicePixelRatio,geometry322(aside),getComputedStyle(aside,'::before').cornerShape]"));
+        ok("left rim follows both rounded corners","smoothScreen===15&&['TopLeft','BottomLeft'].every(c=>Math.abs(edge322(aside,c)-Math.round(screen.width*devicePixelRatio*230/1344)*146/173)<.15)");
+        ok("free edge and rim inherit shape","getComputedStyle(aside,'::before').cornerShape===getComputedStyle(aside).cornerShape&&getComputedStyle(aside).borderTopRightRadius==='36px'");
+        ok("drawer content clear of rim","$('#list .row').getBoundingClientRect().top>=parseFloat(getComputedStyle(body).getPropertyValue('--top'))&&$('.identity').getBoundingClientRect().bottom<=innerHeight-parseFloat(getComputedStyle(body).getPropertyValue('--bot'))");
+        js("state.mode='light';theme()");
+        rim(811,"TL BL");
+        js("closePanel();state.mode='dark';theme()");
+        waitMs(460);
+        tap("header [data-a=menu]");
+        ok("native drawer","nativePanel?.active&&nativePanel.side");
+        rim(812,"TL BL");
+        drag("aside",-100,1,true);
+        ok("cancel restores native drawer","nativePanel?.active&&body.classList.contains('drawer')&&!slide");
+        rim(813,"TL BL");
+        js("invalidatePanel()");
+        rim(814,"TL BL");
+        js("closePanel();go(42)");
+        waitMs(500);
+        drag("#stage",250,1,false);
+        ok("swipe opens drawer","body.classList.contains('drawer')&&!slide");
+        rim(820,"TL BL");
+        js("closePanel()");
+        waitMs(450);
+        tap("#threadMore");
+        ok("native sheet","nativePanel?.active&&!nativePanel.side");
+        rim(815,"BL BR");
+        t.log.append("\ngeometry "+js("[geometry322(sheet),geometry322($('#sheetLens'))]"));
+        ok("sheet matches bottom corners","edge322(sheet,'BottomLeft')>0&&edge322(sheet,'BottomRight')===edge322(aside,'BottomLeft')&&getComputedStyle(sheet).borderRadius===getComputedStyle($('#sheetLens')).borderRadius");
+        js("invalidatePanel()");
+        rim(816,"BL BR");
+        js("closePanel();draftEditor();$('#largeDraft').blur()");
+        waitMs(500);
+        rim(817,"TL TR BL BR");
+        ok("editor matches all four corners","['TopLeft','TopRight','BottomLeft','BottomRight'].every(c=>edge322(sheet,c)===edge322(aside,'TopLeft'))");
+        t.tapControl("#largeDraft");
+        ok("keyboard leaves square lower seam","body.classList.contains('ime')&&edge322(sheet,'BottomLeft')===0&&edge322(sheet,'BottomRight')===0&&edge322(sheet,'TopLeft')>0");
+        js("$('#largeDraft').blur()");
+        ok("bottom corners return with keyboard hidden","!body.classList.contains('ime')&&edge322(sheet,'BottomLeft')>0");
+        js("closePanel()");
+        waitMs(500);
+        t.runOnMainSync(()->{
+            AppSheet d=new AppSheet(host,"界面测试",null,0);
+            d.setMessage("贴底面板");d.action("完成",true,d::dismiss);d.show();
+        });
+        waitMs(450);
+        rim(818,"BL BR");
+        t.runOnMainSync(()->host.sheet.dismiss());
+        waitMs(400);
+        js("state.reduceGlass=true;theme();drawer()");
+        rim(819,"TL BL");
+        ok("reduced transparency retains outline","edge322(aside,'TopLeft')>0&&getComputedStyle(aside).backdropFilter==='none'");
+        js("closePanel()");
+    }
     void drawerGlass()throws Exception{
         js("state.skin='glass';state.mode='dark';theme();go(42);drawer();body.classList.add('sliding');"+
            "window.old31=document.createElement('style');old31.textContent='body[data-skin=glass] #shade~aside{box-shadow:inset 0 1px var(--spec),inset 1px 0 var(--shine),inset -1px 0 var(--shine),inset 0 -1px var(--refract),inset 0 0 11px var(--finish),0 12px 38px var(--fall)} body[data-skin=glass] aside::before{background-clip:border-box;background-origin:padding-box;background-repeat:repeat;padding:1px;border:none;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}'");
@@ -1403,9 +1765,10 @@ final class Experience {
         waitMs(220);
         ok("reduced transparency","!$('.liquidMotion')&&getComputedStyle($('#composer'),'::after').display==='none'");
         js("act303('pointerup',.5);state.reduceGlass=false;updateAppearance();"+
-           "window.steps303=new Set();window.mo303=new MutationObserver(()=>{const s=$('#composer').style.getPropertyValue('--scrollLens');if(s)steps303.add(s)});mo303.observe($('#composer'),{attributes:true,attributeFilter:['style']})");
+           "window.glide303=false;window.steps303=new Set();window.mo303=new MutationObserver(()=>{glide303||=!!$('#meter.glideLens')&&!!$('header .tools.glideLens');const s=$('#composer').style.getPropertyValue('--scrollLens');if(s)steps303.add(s)});mo303.observe($('#composer'),{attributes:true,attributeFilter:['style']})");
         t.swipe(1050,480);t.swipe(480,1050);
         ok("scroll lens in both directions","[...steps303].some(s=>/scroll--[1-9]/.test(s))&&[...steps303].some(s=>/scroll-[1-9]/.test(s))");
+        ok("small lenses glide and recover","glide303&&!$('.glideLens')&&lens321($('#meter')).includes('liquid-lens')&&lens321($('header .tools')).includes('liquid-lens')");
         ok("scroll returns to rest","!$('.liquidMotion')&&!$('#composer').style.getPropertyValue('--scrollLens')");
         js("mo303.disconnect()");
     }

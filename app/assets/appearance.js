@@ -66,13 +66,39 @@ function updateAppearance(){
  body.classList.toggle("reduceGlass",!!state.reduceGlass);
  body.dataset.readSize=String(readingSizes.includes(state.readSize)?state.readSize:16);
 }
+// A long paragraph may reflow by hundreds of lines after a font change.
+// The settings sheet covers the page, so hit-testing the screen here would
+// find a control in the sheet. Instead anchor the first readable glyph.
+function readingGlyph(position){
+ const first=position.marks?.[0];
+ if(!first||!current())return null;
+ const row=visibleTurns()[first.index],viewport=sc.getBoundingClientRect();
+ const line=viewport.top+Math.min(sc.clientHeight*.42,parseFloat(getComputedStyle(sc).scrollPaddingTop)||92);
+ const range=new Range();
+ for(const run of textRuns(row))for(const {node} of run.leaves){
+  range.selectNodeContents(node);
+  const rect=range.getBoundingClientRect();
+  if(!rect.height||rect.bottom<=line||rect.top>=viewport.bottom)continue;
+  let lo=0,hi=node.length-1;
+  while(lo<hi){
+   const mid=(lo+hi)>>1;
+   range.setStart(node,mid);range.setEnd(node,mid+1);
+   if(range.getBoundingClientRect().bottom<=line)lo=mid+1;else hi=mid;
+  }
+  if(lo&&node.data.charCodeAt(lo)>=0xdc00&&node.data.charCodeAt(lo)<=0xdfff)lo--;
+  range.setStart(node,lo);range.setEnd(node,lo+(node.data.codePointAt(lo)>0xffff?2:1));
+  return {range,y:range.getBoundingClientRect().top};
+ }
+ return null;
+}
 function applyAppearance(key,value){
- const end=atEnd(),top=sheet.scrollTop;
- const anchor=end?null:[...flow.querySelectorAll('.turn')].find(t=>t.getBoundingClientRect().bottom>sc.getBoundingClientRect().top+100);
- const before=anchor?.getBoundingClientRect().top;
+ const position=readPosition(),top=sheet.scrollTop;
+ const glyph=key==='readSize'&&readingGlyph(position);
  state[key]=value;theme();
- if(end)toEnd();
- else if(anchor)sc.scrollTop+=anchor.getBoundingClientRect().top-before;
+ if(glyph){
+  sc.scrollTop+=glyph.range.getBoundingClientRect().top-glyph.y;
+  updateJump();
+ }else restorePosition(position);
  save();settings();sheet.scrollTop=top;
 }
 function settings(){
@@ -97,6 +123,19 @@ function settings(){
  $('#reduceMotion').onclick=()=>applyAppearance('reduceMotion',!state.reduceMotion);
 }
 
+// Android reports window pixels. Keep the bottom edge flush even at a
+// fractional WebView scale or when only one corner belongs to our window.
+let smoothScreen=0;
+function fitScreenCorners(tl,tr,br,bl,mask){
+ const shape='superellipse(1.208)';
+ smoothScreen=mask&&CSS.supports('corner-top-left-shape',shape)?mask:0;
+ // Bits run clockwise from the top left. A split divider stays circular.
+ Object.entries({tl,tr,br,bl}).forEach(([key,r],i)=>{
+  const bit=1<<i,scale=(mask&bit)&&!smoothScreen?131/146:1;
+  body.style.setProperty('--shape-'+key,smoothScreen&bit?shape:'round');
+  body.style.setProperty('--screen-'+key,r*scale/devicePixelRatio+'px');
+ });
+}
 // Preserve the DOM for hit testing and accessibility. The native compositor
 // takes over just the moving layer when the page beneath it is stationary.
 let nativePanel=null,panelSerial=0;
@@ -157,8 +196,12 @@ function armNativePanel(){
  const n=nativePanel;
  if(!n?.mounted||!n.ready)return;
  if(!canComposePanel()||grip||!body.classList.contains('open'))return endNativePanel();
- const node=n.side?aside:sheet;
- PixelDevice.armPanel(n.id,node.offsetWidth*devicePixelRatio,node.offsetHeight*devicePixelRatio,n.side);
+ const node=n.side?aside:sheet,box=node.getBoundingClientRect(),style=getComputedStyle(node);
+ // offsetHeight rounds away part of the last physical row on the 1008 px mode.
+ const px=value=>Math.round(value*devicePixelRatio);
+ const radii=['TopLeft','TopRight','BottomRight','BottomLeft'].map(c=>
+  parseFloat(style['border'+c+'Radius'])*devicePixelRatio);
+ PixelDevice.armPanel(n.id,px(box.width),px(box.height),n.side,...radii,smoothScreen);
 }
 function panelArmed(id){
  const n=nativePanel;

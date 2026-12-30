@@ -115,18 +115,17 @@ final class PanelMotion {
             return new String(stream.readAllBytes(),StandardCharsets.UTF_8);
         }
     }
-    void arm(int token,float w,float h,boolean side){
+    void arm(int token,float w,float h,boolean side,float tl,float tr,float br,float bl,int smooth){
         WebView v=page();
         if(token!=prepared||lens==null||armed!=0||!host.hasPage()||base.getWidth()!=v.getWidth()||
            base.getHeight()!=v.getHeight()||w<=0||h<=0||host.sheet!=null)return;
-        float unit=v.getResources().getDisplayMetrics().density,r=(side?36:34)*unit;
+        float unit=v.getResources().getDisplayMetrics().density;
         horizontal=side;
         extent=side?w:h;
         lens.setFloatUniform("size",w,h);
         lens.setFloatUniform("side",side?1f:0f);
         lens.setFloatUniform("offset",side?0:(w-v.getWidth())*.5f,side?0:h-v.getHeight());
-        if(side)lens.setFloatUniform("cornerRadii",0,r,r,0);
-        else lens.setFloatUniform("cornerRadii",r,r,0,0);
+        ScreenCorners.lens(lens,tl,tr,br,bl,side,smooth);
         lens.setFloatUniform("refractionHeight",16*unit);
         lens.setFloatUniform("refractionAmount",-25*unit);
         lens.setFloatUniform("depthEffect",.14f);
