@@ -188,6 +188,7 @@ body{--softAccent:color-mix(in srgb,var(--blue) 12%,transparent)}
 #hub,#toolSearch{display:none}
 .hub #hub{display:flex;min-height:0;flex:1;flex-direction:column;padding:10px 20px 0}
 .hub #catalog,.hub #stage,.hub header,.hub #composer{display:none}
+#app #stage[inert]{display:block;position:absolute;inset:0;content-visibility:hidden;pointer-events:none;background:none}
 #hub .bar{flex:none;margin-bottom:30px}
 #hub .bar span{font-size:14px;color:var(--muted)}
 #tiles{overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-content:start;flex:1;padding-bottom:20px}
@@ -266,7 +267,11 @@ body:not(.home) footer{padding-bottom:5px}
 .chip{font-size:13px;min-height:30px;padding:0 12px;border-radius:18px;margin:0 0 6px;background:var(--softAccent);color:var(--blue)}
 /* Match the finger while dragging, release into a short deceleration. */
 #catalog,#hub,aside,#shade{touch-action:pan-y pinch-zoom}
-/* One continuous value drives both the drag and the release, including a reversed gesture. */
+/* Drive the drag from one value. Release onto composited transform and opacity. */
+/* Do not cascade intermediate animation values through every sidebar row. */
+@property --p{syntax:"<number>";inherits:false;initial-value:0}
+@property --alpha{syntax:"<number>";inherits:false;initial-value:0}
+@property --edge{syntax:"<percentage>";inherits:false;initial-value:0%}
 @property --drawer-progress{syntax:"<number>";inherits:false;initial-value:0}
 aside{
  --drawer-progress:0;
@@ -278,10 +283,12 @@ aside{
  mask-image:linear-gradient(90deg,#000 calc(100% - var(--edge)),
    #000e calc(100% - var(--edge) * .78),#0008 calc(100% - var(--edge) * .5),
    #0002 calc(100% - var(--edge) * .22),transparent 100%);
- transition:--drawer-progress .26s cubic-bezier(.22,.78,.18,1),visibility .26s;
+ transition:transform .26s cubic-bezier(.22,.78,.18,1),opacity .26s,visibility .26s,--edge .12s ease-out;
+ will-change:transform,opacity;
 }
 .drawer aside{--drawer-progress:1;visibility:visible}
-#shade{transition:--drawer-progress .26s cubic-bezier(.22,.78,.18,1),opacity .24s}
+#shade{transition:opacity .24s}
+body:not([data-skin=glass]):not(.modal) #shade{transition:--drawer-progress .26s cubic-bezier(.22,.78,.18,1),opacity .24s}
 body:not(.modal) #shade{
  --p:var(--drawer-progress);
  opacity:min(1,calc(3.5 * var(--p)));
@@ -289,9 +296,9 @@ body:not(.modal) #shade{
  backdrop-filter:blur(calc(7px * var(--p)));
 }
 .drawer #shade{--drawer-progress:1}
-.sliding aside,.sliding #shade{transition:none;will-change:opacity,transform}
+.sliding aside,body.sliding:not(.modal) #shade{transition:none}
 .sliding aside{visibility:visible}
-@media(prefers-reduced-motion:reduce){aside,#shade{transition:none}}
+@media(prefers-reduced-motion:reduce){aside,#shade{transition:none!important}}
 /* New conversation suggestions */
 .stack{margin-bottom:19px;isolation:isolate}
 .stack:before{z-index:-1}

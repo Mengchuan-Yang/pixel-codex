@@ -3,25 +3,27 @@
 // local highlights without an animation loop or a duplicate transcript.
 (()=>{
  const tray=document.querySelector('footer');
- let height=-1,light;
+ let height=-1,light,rect;
  const sync=()=>{
   const next=tray.offsetHeight;
   if(next===height)return;
-  const end=atEnd();
+  const active=!state.browse&&!state.hub;
+  const end=active&&atEnd();
   height=next;
-  body.style.setProperty('--tray',height+'px');
+  for(const id of ['#stage','#hub','#catalog']){
+   $(id).style.setProperty('--tray',height+'px');
+  }
   if(end&&!drag)toEnd();
  };
  // Match the refractive plane to the actual sheet, including IME insets.
  new ResizeObserver(()=>{
-  body.style.setProperty('--sheetSpan',sheet.offsetHeight+'px');
+  shade.style.setProperty('--sheetSpan',sheet.offsetHeight+'px');
  }).observe(sheet);
  new ResizeObserver(sync).observe(tray);
  sync();
  function clear(){light?.classList.remove('catchLight');light=null}
  function shine(e){
   if(!light)return;
-  const rect=light.getBoundingClientRect();
   light.style.setProperty('--glowX',(e.clientX-rect.left)+'px');
   light.style.setProperty('--glowY',(e.clientY-rect.top)+'px');
  }
@@ -30,6 +32,7 @@
   if(!e.isPrimary||state.skin!=='glass'||state.reduceGlass||state.reduceMotion)return;
   light=e.target.closest('#composer,nav,header .tools,header .circle,.tile,.suggest,#toolSearch');
   if(!light)return;
+  rect=light.getBoundingClientRect();
   shine(e);light.classList.add('catchLight');
  },true);
  document.addEventListener('pointermove',shine,{passive:true});

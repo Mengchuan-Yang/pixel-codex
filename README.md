@@ -4,6 +4,10 @@ Pixel Codex 是 Android 上的个人 Codex 工作台。项目在 Pixel 9 Pro XL 
 
 [验收记录与待办](docs/roadmap.md) · [开发与恢复](docs/operations.md) · [问题反馈](https://github.com/Mengchuan-Yang/pixel-codex/issues)
 
+## 3.0.2 暗部渐变和滑动性能
+
+修正了通透外观的深色条带，优化侧栏松手动画、长对话切回和弹窗拖动。详见[真机复测方法](docs/ui-3.0.0.md)。
+
 ## 3.0.1 通透外观修正
 
 修复深浅两种模式下顶部按钮、建议卡片、用量、输入框和底栏的内圈色差。背景折射改用单次 RGBA 采样，避免重复叠加透明度。详见[渲染和复测说明](docs/ui-3.0.0.md)。

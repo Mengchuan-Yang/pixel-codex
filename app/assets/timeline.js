@@ -78,19 +78,49 @@ function turnElement(c,index){
 // Keep at most one recently visited text timeline for a quick round trip.
 // Active tasks, preview surfaces, very large pages and hidden apps opt out.
 let recentTimeline=null,expireTimeline=0;
+function cacheableTimeline(previous){
+ return previous&&!previous.chat.running&&reusablePage(previous.chat)&&
+  previous.nodes.length>=25&&previous.nodes.length<=600&&
+  !flow.querySelector('.filePeek,.album,.webRunning,img,iframe')&&
+  flow.textContent.length<=350000&&flow.querySelectorAll('*').length<=12000;
+}
+// Hub and Projects are siblings of the transcript. Keep its layout behind
+// an inert display lock until the same 45 s expiry as the detached cache.
+function parkForTabs(){
+ const stage=$('#stage');
+ if(stage.inert)return true;
+ if(document.hidden||!('inert' in stage)||!window.CSS?.supports('content-visibility','hidden')||
+    !cacheableTimeline(mountedTurns))return false;
+ forgetTimeline();
+ stage.inert=true;
+ recentTimeline={index:mountedTurns,root:flow,stage};
+ mountedTurns=null;
+ expireTimeline=setTimeout(forgetTimeline,45000);
+ return true;
+}
 function forgetTimeline(){
+ if(recentTimeline?.stage){
+  recentTimeline.stage.inert=false;
+  recentTimeline.root.replaceChildren();
+ }
  clearTimeout(expireTimeline);recentTimeline=null;
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetTimeline()});
 function exchangeTimeline(c){
+ if(recentTimeline?.stage){
+  const cached=recentTimeline;
+  clearTimeout(expireTimeline);recentTimeline=null;
+  cached.stage.inert=false;
+  if(cached.index.chat!==c)return false;
+  mountedTurns=cached.index;
+  flow.querySelector('.located')?.classList.remove('located');
+  return patchTranscript(c);
+ }
  const previous=mountedTurns;
  const hit=c&&recentTimeline?.index.chat===c?recentTimeline:null;
  if(hit)forgetTimeline();
  if(document.hidden||!flow.replaceWith)return false;
- const park=previous&&previous.chat!==c&&!previous.chat.running&&reusablePage(previous.chat)&&
-  previous.nodes.length>=25&&previous.nodes.length<=600&&
-  !flow.querySelector('.filePeek,.album,.webRunning,img,iframe')&&
-  flow.textContent.length<=350000&&flow.querySelectorAll('*').length<=12000;
+ const park=previous?.chat!==c&&cacheableTimeline(previous);
  if(!hit&&!park)return false;
  const next=hit?.root||document.createElement('div');
  if(park){

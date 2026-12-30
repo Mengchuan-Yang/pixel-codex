@@ -129,7 +129,13 @@ function theme(){
 }
 function atEnd(){return sc.scrollHeight-sc.scrollTop-sc.clientHeight<3}
 function toEnd(){sc.scrollTop=sc.scrollHeight;updateJump()}
-function updateJump(){$('#readerEnd').hidden=atEnd();body.classList.toggle("underBar",sc.scrollTop>22);$('#jump').style.display=atEnd()||!current()||deckOpen?'none':'flex'}
+function updateJump(){
+ const end=atEnd(),under=sc.scrollTop>22,reader=$('#readerEnd'),jump=$('#jump');
+ const display=end||!current()||deckOpen?'none':'flex';
+ if(reader.hidden!==end)reader.hidden=end;
+ if(body.classList.contains("underBar")!==under)body.classList.toggle("underBar",under);
+ if(jump.style.display!==display)jump.style.display=display;
+}
 const readingPositions=new WeakMap();
 let mountedChat=null;
 sc.onscroll=updateJump;
@@ -240,15 +246,22 @@ function render(animate=true){
  rememberReading();
  if(mountedChat!==current())body.classList.remove('focusRead');
  deckOpen=false;hideMenu();syncSelection();let c=current(),home=!c,empty=home||(!c.messages.length&&!c.remote&&!c.sending);
- body.classList.toggle('hub',!!state.hub);navBar();
- if(state.hub)setupHub();else $('#hub').innerHTML='';
+ const parked=(state.hub||state.browse)&&parkForTabs();
+ body.classList.toggle('hub',!!state.hub);
  body.classList.toggle('home',home);body.classList.toggle('browse',!!state.browse);
+ navBar();
+ if(state.hub)setupHub();else $('#hub').innerHTML='';
  $('#threadDirectory').hidden=!c?.messages.length;
  input.placeholder='询问 Codex';
  $('#catalogScroll')?.releaseTitles?.();
  if(state.browse&&!state.hub)displayProjects();else $('#catalog').innerHTML='';
  $('#project').innerHTML=home&&state.pid===0?'':cut(proj().name)+icon('chev');
  input.value=home?(proj().homeDraft||''):c.draft;sizeInput();
+ if(parked){
+  ++ideaRequest;mountedChat=null;
+  $('#jump').style.display='none';
+  save();connectionLabel();return;
+ }
  const reused=exchangeTimeline(empty?null:c);
  flow.className=empty?'empty':'';
  ++ideaRequest;
@@ -260,7 +273,7 @@ function render(animate=true){
   if(!reused)typeset();
   reconnectWeb();restoreReading(flow,reading);
  }
- if(animate){void flow.offsetWidth;flow.classList.add('enter')}
+ if(animate&&!reused){void flow.offsetWidth;flow.classList.add('enter')}
  feedback(0);
  if(reading?.top!=null&&!c.sending){sc.scrollTop=reading.top;updateJump()}else toEnd();
  save();connectionLabel();
@@ -453,7 +466,7 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.0.1 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.0.2 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:morePanel,focusRead:()=>focusReading(true),leaveReading:()=>focusReading(false),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
@@ -500,8 +513,18 @@ document.onkeydown=e=>{if(e.key==='Escape')navigateBack()};
 // Count only the distance beyond the boundary reached in this stroke.
 const threshold=86,prior=$('#prior');
 $('#prior i').innerHTML=icon('down');
+let stretching;
 function feedback(distance,down=false,target=null){
- const c=current(),ready=distance>=threshold&&(!down||!!target);
+ const c=current();
+ // During ordinary scrolling only the bottom hint can change.
+ if(!distance&&stretching===false){
+  const opacity=hasContent(c)&&atEnd()&&!deckOpen?'0.78':'0';
+  if(pull.style.opacity!==opacity)pull.style.opacity=opacity;
+  if(prior.style.opacity!=='0')prior.style.opacity='0';
+  return;
+ }
+ stretching=!!distance;
+ const ready=distance>=threshold&&(!down||!!target);
  const indicator=down?prior:pull;
  if(state.haptic!==false&&ready&&!indicator.classList.contains('ready'))window.PixelDevice?.tick();
  pull.classList.toggle('ready',ready&&!down);prior.classList.toggle('ready',ready&&down);

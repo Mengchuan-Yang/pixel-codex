@@ -85,6 +85,8 @@ final class Experience {
         case "uxReview": acceptance();break;
         case "uxResume": resumeWorkspace();break;
         case "uxLiquid": liquid();break;
+        case "uxGradients": gradients();break;
+        case "uxFrames": frames();break;
         case "uxBase": tour(500); break;
         default: throw new AssertionError("unknown experience suite");
         }
@@ -626,6 +628,14 @@ final class Experience {
         js("window.priorPage=flow;go(201);qa280.c.messages[0].a='返回之前更新';go(42);sc.scrollTop=345");
         ok("quick return revalidates content","flow===priorPage&&flow.querySelector('.reply').textContent.includes('返回之前更新')&&flow.querySelector('[data-turn=r9] .snippet pre').hidden");
         ok("new mount","mountedTurns.chat===current()&&document.querySelectorAll('.turn').length===367");
+        js("projects()");
+        ok("inert parked page","$('#stage').inert&&getComputedStyle($('#stage')).contentVisibility==='hidden'&&!current()&&!mountedTurns");
+        js("qa280.c.messages[1].a='后台编辑';go(42)");
+        ok("tab return","!$('#stage').inert&&flow===priorPage&&flow.textContent.includes('后台编辑')&&Math.abs(sc.scrollTop-345)<2");
+        js("projects();forgetTimeline()");
+        ok("expired while away","!recentTimeline&&!$('#stage').inert&&!flow.childElementCount");
+        js("go(42);projects();go(201)");
+        ok("switch while parked","current().id===201&&!$('#stage').inert&&!flow.querySelector('[data-turn=r9]')");
     }
     void journal()throws Exception{
         android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
@@ -868,6 +878,85 @@ final class Experience {
         if(!active)throw new AssertionError("native AGSL lens");
         waitMs(520);t.log.append("\nPASS Android native refraction");
         ok("native closed","!body.classList.contains('modal')");
+    }
+
+
+    void gradients()throws Exception{
+        js("qa280.drafts();state.mode='dark';theme();go(null);input.value='';sizeInput();if(!deckOpen)toggleDeck();window.fx302=$('#liquid-lens')");
+        ok("packaged filter sRGB","getComputedStyle(fx302).colorInterpolationFilters.toLowerCase()==='srgb'");
+        js("fx302.removeAttribute('color-interpolation-filters')");
+        waitMs(520);
+        t.log.append("\nreference filter "+js("getComputedStyle(fx302).colorInterpolationFilters"));
+        screen(620);
+        js("fx302.setAttribute('color-interpolation-filters','sRGB')");
+        ok("sRGB actually in effect","getComputedStyle(fx302).colorInterpolationFilters.toLowerCase()==='srgb'");
+        screen(621);
+        js("state.mode='light';theme()");
+        screen(622);
+        js("state.mode='dark';theme();qa280.history(65);sc.scrollTop=1800");
+        screen(623);
+        js("drawer()");waitMs(350);screen(624);
+        js("closePanel();settings()");waitMs(320);screen(625);
+    }
+
+    void frames()throws Exception{
+        js("qa280.history();current().older=null;state.mode='dark';state.skin='glass';state.reduceMotion=false;theme();go(42);sc.scrollTop=2400");
+        waitMs(650);
+        android.os.HandlerThread worker=new android.os.HandlerThread("UI measurements");
+        worker.start();
+        java.util.List<long[]> frames=new java.util.ArrayList<>();
+        android.view.Window.OnFrameMetricsAvailableListener observer=(w,m,dropped)->{
+            synchronized(frames){
+                frames.add(new long[]{
+                    m.getMetric(android.view.FrameMetrics.TOTAL_DURATION),
+                    m.getMetric(android.view.FrameMetrics.GPU_DURATION),
+                    m.getMetric(android.view.FrameMetrics.DEADLINE),dropped});
+            }
+        };
+        t.runOnMainSync(()->host.getWindow().addOnFrameMetricsAvailableListener(observer,new Handler(worker.getLooper())));
+        try{
+            for(String name:new String[]{"scroll","drawer","tabs"}){
+                synchronized(frames){frames.clear();}
+                js("window.active302=true;window.stamps302=[];requestAnimationFrame(function tick(t){stamps302.push(t);if(active302)requestAnimationFrame(tick)})");
+                if(name.equals("scroll")){
+                    for(int i=0;i<4;i++)t.swipe(i%2==0?1050:480,i%2==0?480:1050);
+                    ok("scroll settled","!drag&&!slide&&current()===qa280.c&&sc.scrollTop>0");
+                }else if(name.equals("drawer")){
+                    for(int i=0;i<4;i++){
+                        boolean opening=i%2==0;
+                        int from=opening?62:690,to=opening?720:68;
+                        long down=SystemClock.uptimeMillis();
+                        t.touch(down,0,from,610);
+                        for(int j=1;j<=32;j++){
+                            waitMs(14);t.touch(down,2,from+(to-from)*j/32,610);
+                        }
+                        t.touch(down,1,to,610);waitMs(340);
+                        ok("drawer released "+i,"!slide&&body.classList.contains('drawer')==="+opening);
+                    }
+                }else{
+                    for(int i=0;i<3;i++){
+                        t.tapControl("nav [data-a=hub]");waitMs(440);
+                        ok("hub "+i,"!!state.hub");
+                        t.tapControl("nav [data-a=projects]");waitMs(440);
+                        ok("projects "+i,"state.browse&&!state.hub");
+                        js("go(42)");waitMs(490);
+                    }
+                }
+                String samples=js("active302=false;stamps302.slice(1).map((v,i)=>+(v-stamps302[i]).toFixed(1))");
+                org.json.JSONArray times=new org.json.JSONArray(samples);
+                if(times.length()<10)throw new AssertionError("no animation frames");
+                t.log.append("\nrAF "+name+" "+samples);
+                synchronized(frames){
+                    t.log.append("\nwindow "+name+" "+new org.json.JSONArray(frames));
+                }
+                waitMs(390);
+            }
+        }finally{
+            t.runOnMainSync(()->host.getWindow().removeOnFrameMetricsAvailableListener(observer));
+            worker.quitSafely();
+        }
+        ok("restored controls","$('nav [data-a=home]').getAttribute('aria-current')==='page'&&!$('#stage').inert&&$('#pull span').textContent==='上拉新建对话'");
+        ok("frame run retained draft","input.value==='散步清单 · 不应被覆盖'&&!current().pending");
     }
 
     void tour(int start)throws Exception{

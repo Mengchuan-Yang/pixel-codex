@@ -10,7 +10,8 @@ function releaseSheet(cancel=false){
    (g.y>=g.distance||(g.y>32&&g.speed>.65));
  body.classList.remove('dragSheet');
  if(dismiss)closePanel(); // always respect the editor's unsaved-work guard
- body.style.removeProperty('--slide-y');
+ sheet.style.removeProperty('--slide-y');
+ shade.style.removeProperty('--slide-y');
  $('#shade').style.removeProperty('--shade-opacity');
 }
 document.addEventListener('pointerdown',e=>{
@@ -18,8 +19,9 @@ document.addEventListener('pointerdown',e=>{
  const head=e.target.closest('.sheetHead');
  if(!head||!e.isPrimary||e.button!==0||e.target.closest('button'))return;
  head.setPointerCapture(e.pointerId);
- grip={id:e.pointerId,head,version:surfaceVersion,top:e.clientY,y:0,speed:0,time:e.timeStamp,
-  distance:Math.min(126,Math.max(58,sheet.offsetHeight*.23))};
+ const height=sheet.offsetHeight;
+ grip={height,id:e.pointerId,head,version:surfaceVersion,top:e.clientY,y:0,speed:0,time:e.timeStamp,
+  distance:Math.min(126,Math.max(58,height*.23))};
 });
 function trackSheet(e){
  const g=grip;
@@ -34,8 +36,9 @@ function trackSheet(e){
  }
  g.y=y;
  body.classList.add('dragSheet');
- body.style.setProperty('--slide-y',y+'px');
- $('#shade').style.setProperty('--shade-opacity',String(Math.max(.15,1-Math.max(0,y)/sheet.offsetHeight)));
+ sheet.style.setProperty('--slide-y',y+'px');
+ shade.style.setProperty('--slide-y',y+'px');
+ $('#shade').style.setProperty('--shade-opacity',String(Math.max(.15,1-Math.max(0,y)/g.height)));
 }
 document.addEventListener('pointermove',trackSheet);
 document.addEventListener('pointerup',e=>{
