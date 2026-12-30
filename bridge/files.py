@@ -3,6 +3,8 @@ import os
 import re
 import stat
 import shlex
+import select
+import time
 import subprocess
 import tempfile
 import threading
@@ -35,12 +37,12 @@ def download_path(path):
             return files
 
 
-def _shared_read(path,destination=None):
+def _shared_open(path):
     # Quote data once, recheck the actual open descriptor, and never follow
     # aliases out of the canonical shared storage tree. Android toybox only.
     if download_path(path)!=path or path.suffix.lower()[1:] not in EXT:
         raise Error('不支持此下载路径')
-    script='f='+shlex.quote(str(path))+'\n'+r'''
+    return 'f='+shlex.quote(str(path))+'\n'+r'''
 set -e
 [ -f "$f" ] && [ "$(/system/bin/realpath "$f")" = "$f" ] || exit 1
 exec 3<"$f"
@@ -48,6 +50,10 @@ fd=/proc/$$/fd/3
 [ "$(/system/bin/readlink "$fd")" = "$f" ] && [ -f "$fd" ] || exit 1
 stamp=$(/system/bin/stat -Lc '%s|%i|%y' "$fd")
 '''
+
+
+def _shared_read(path,destination=None):
+    script=_shared_open(path)
     if destination is None:
         script+='printf "%s" "$stamp"\n'
     else:
@@ -68,6 +74,78 @@ printf "%s" "$stamp" >&2
         return size,stamp
     except (OSError,ValueError,IndexError,subprocess.SubprocessError):
         raise Error('下载文件不可读、已变化或超出预览限制') from None
+
+
+class SharedVideo:
+    """A fixed, read-only descriptor and a numeric request pipe for one video."""
+    def __init__(self,path):
+        # Reopen the validated descriptor (never the pathname) for each seek.
+        # toybox dd uses lseek on a regular file, including offsets beyond 4 GiB.
+        script=_shared_open(path)+r'''
+printf "%s\n" "$stamp"
+while IFS=' ' read -r pos length; do
+    case "$pos" in ''|*[!0-9]*) exit 1;; esac
+    case "$length" in ''|*[!0-9]*) exit 1;; esac
+    [ "$length" -gt 0 ] && [ "$length" -le 1048576 ] || exit 1
+    /system/bin/dd if="$fd" iflag=skip_bytes,count_bytes bs=131072 skip="$pos" count="$length" status=none
+    [ "$(/system/bin/stat -Lc '%s|%i|%y' "$fd")" = "$stamp" ] || exit 1
+    printf '\n'
+done
+'''
+        self.proc=subprocess.Popen(['su','-c',script],stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
+        try:
+            line=self._receive(None)
+            self.stamp=line.decode('ascii')
+            self.size=int(self.stamp.split('|',1)[0])
+        except BaseException:
+            self.close()
+            raise
+
+    def _receive(self,length):
+        deadline=time.monotonic()+12
+        data=bytearray()
+        while length is None or len(data)<length:
+            remaining=deadline-time.monotonic()
+            if remaining<=0 or not select.select([self.proc.stdout],[],[],remaining)[0]:
+                raise TimeoutError('视频读取超时')
+            chunk=self.proc.stdout.read(256 if length is None else length-len(data))
+            if not chunk:
+                raise OSError('视频已变化或读取中断')
+            data.extend(chunk)
+            if length is None:
+                if len(data)>256:
+                    raise OSError('文件信息无效')
+                if data.endswith(b'\n'):
+                    break
+        if data[-1:]!=b'\n':
+            raise OSError('视频数据不完整')
+        del data[-1:]
+        return data
+
+    def read_at(self,pos,length):
+        if (type(pos)!=int or type(length)!=int or pos<0 or
+                not 0<length<=1048576 or pos+length>self.size):
+            raise Error('文件位置无效')
+        request=f'{pos} {length}\n'.encode('ascii')
+        if self.proc.stdin.write(request)!=len(request):
+            raise OSError('视频连接已中断')
+        return self._receive(length+1)
+
+    def close(self):
+        self.proc.stdin.close()
+        self.proc.stdout.close()
+        try:
+            self.proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+
+
+def read_video(handle,pos,length):
+    if isinstance(handle,SharedVideo):
+        return handle.read_at(pos,length)
+    return os.pread(handle.fileno(),length,pos)
 
 
 def _release_download(handle):
@@ -155,14 +233,8 @@ def _output(cwd,name,offset,document,video):
         if not shared:
             raise
         if video:
-            # A dedicated, unlinked copy belongs to this playback only.
-            handle=tempfile.TemporaryFile()
-            try:
-                size,stamp=_shared_read(shared,handle)
-                return handle,size,stamp
-            except BaseException:
-                handle.close()
-                raise
+            handle=SharedVideo(shared)
+            return handle,handle.size,handle.stamp
         return shared_output(shared,offset,document)
 
 

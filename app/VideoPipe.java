@@ -84,11 +84,7 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
                 String name=row.getString("name");
                 long size=row.getLong("size");
                 if(size<=0)throw new IOException();
-                boolean shared=row.getString("path").startsWith("/storage/emulated/0/");
-                if(shared&&size>536870912L){
-                    fail(a,loading,"视频超过 512 MiB，请用系统播放器直接打开原文件");return;
-                }
-                a.runOnUiThread(()->loading.setMessage(name+"\n正在准备只读预览 · "+((size+1048575)/1048576)+" MiB"));
+                a.runOnUiThread(()->loading.setMessage(name+"\n正在读取原视频 · "+(1+(size-1)/1048576)+" MiB"));
                 if(stream.closed)return;
                 stream.connect(link,cwd,row);
                 a.runOnUiThread(()->{
@@ -106,7 +102,7 @@ final class VideoPipe extends ProxyFileDescriptorCallback {
                 });
             }catch(Exception e){
                 stream.close();
-                fail(a,loading,"无法读取视频，请核对路径、文件是否已变动和剩余空间");
+                fail(a,loading,"无法读取原视频，请检查文件位置和读取权限");
             }
         },"prepare-video").start();
     }

@@ -102,6 +102,42 @@ class Workbench(base.unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(base.Error):
                 await server.send_video(reader,out,dict(req,stamp='changed'))
 
+    @base.unittest.skipUnless(Path('/system/bin/toybox').is_file(),'Android toybox required')
+    def test_direct_video_without_staging(self):
+        import files,tempfile,subprocess
+        from unittest.mock import patch
+        # Exercise the same read-only Android script on a test-owned file, without root.
+        launch=subprocess.Popen
+        def shell(args,**kw):
+            self.assertEqual(args[:2],['su','-c'])
+            return launch(['/system/bin/sh','-c',args[2]],**kw)
+        with tempfile.TemporaryDirectory() as temp:
+            shared=Path(temp).resolve()
+            name=shared/"test ' 中文.mp4"
+            end=5*(1<<30)
+            with name.open('wb') as f:
+                f.write(b'header')
+                f.seek(end)
+                f.write(b'\0\nend\n')
+            with patch.object(files,'SHARED',shared),patch('files.local_output',side_effect=PermissionError), \
+                 patch('files.subprocess.Popen',side_effect=shell), \
+                 patch('files.tempfile.TemporaryFile',side_effect=AssertionError('no video copy')):
+                handle,size,stamp=files.output(self.cwd,str(name),video=True)
+                try:
+                    self.assertEqual(size,end+6)
+                    self.assertEqual(files.read_video(handle,end,6),b'\0\nend\n')
+                    self.assertEqual(files.read_video(handle,0,6),b'header')
+                    self.assertEqual(files.read_video(handle,end-1,3),b'\0\0\n')
+                    for pos,length in ((-1,1),(end,7),(1,0),(2,1048577)):
+                        with self.assertRaises(base.Error):
+                            files.read_video(handle,pos,length)
+                    name.write_bytes(b'changed')
+                    with self.assertRaises(OSError):
+                        files.read_video(handle,0,6)
+                finally:
+                    handle.close()
+                self.assertIsNotNone(handle.proc.poll())
+
     def test_download_scope(self):
         from files import download_path, SHARED
         for path in ('/sdcard/Download','/mnt/sdcard/Download','/storage/self/primary/Download',

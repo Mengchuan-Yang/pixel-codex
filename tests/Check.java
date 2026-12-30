@@ -237,6 +237,25 @@ public class Check extends Instrumentation {
         if(!Outputs.seek274||!v.isPlaying()||after<duration/2-1700||v.getCurrentPosition()<after+400)
             throw new AssertionError("seek "+after+" -> "+v.getCurrentPosition()+" complete="+Outputs.seek274+" playing="+v.isPlaying());
         log.append("\nPASS drag, seek complete and continued playback "+after+" -> "+v.getCurrentPosition());
+        if(duration>=60000){
+            int position=v.getCurrentPosition();
+            long began=SystemClock.elapsedRealtime(),last=began,longest=0;
+            int previous=position;
+            while(SystemClock.elapsedRealtime()-began<20000){
+                SystemClock.sleep(200);
+                int now=v.getCurrentPosition();
+                if(now>previous){
+                    long tick=SystemClock.elapsedRealtime();
+                    longest=Math.max(longest,tick-last);last=tick;previous=now;
+                }
+            }
+            int delta=v.getCurrentPosition()-position;
+            if(!v.isPlaying()||delta<18500||longest>1500)throw new AssertionError("gap="+longest+" elapsed="+delta);
+            log.append("\nPASS sustained playback advanced="+delta+"ms max observed interval="+longest+"ms");
+        }
+        log.append("\nVideo bytes read="+VideoPipe.bytesRead+" end="+VideoPipe.furthest+" size="+VideoPipe.total);
+        if(VideoPipe.total>536870912L&&VideoPipe.bytesRead>=VideoPipe.total)throw new AssertionError("whole video transferred");
+        if(videoName.startsWith("PC-QA-275-sparse-")&&VideoPipe.furthest<=4294967296L)throw new AssertionError("64 bit seek");
         runOnMainSync(()->a.sheet.dismiss());SystemClock.sleep(580);
         if(sheetFocus(a)||VideoPipe.activeForTest()!=0)throw new AssertionError("release");
         log.append("\nPASS closed and released video");
