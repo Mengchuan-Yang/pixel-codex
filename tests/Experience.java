@@ -90,6 +90,7 @@ final class Experience {
         case "uxGradients": gradients();break;
         case "uxFrames": frames();break;
         case "uxEdges": edgeProbe();break;
+        case "uxSheetFade": sheetFade();break;
         case "uxBase": tour(500); break;
         default: throw new AssertionError("unknown experience suite");
         }
@@ -1030,6 +1031,51 @@ final class Experience {
         ok("scroll lens in both directions","[...steps303].some(s=>/scroll--[1-9]/.test(s))&&[...steps303].some(s=>/scroll-[1-9]/.test(s))");
         ok("scroll returns to rest","!$('.liquidMotion')&&!$('#composer').style.getPropertyValue('--scrollLens')");
         js("mo303.disconnect()");
+    }
+    void sheetFade()throws Exception{
+        js("qa280.drafts();state.skin='glass';state.reduceMotion=state.reduceGlass=false;state.mode='dark';theme();go(null);"+
+           "window.fx304=$('#sheetLens');window.alpha304=n=>Number(getComputedStyle(n).opacity);"+
+           "window.trace304=[];for(const type of ['transitionstart','transitionend'])sheet.addEventListener(type,e=>{if(e.target===sheet&&e.propertyName==='opacity'){let a=trace304;requestAnimationFrame(function sample(){let v=alpha304(sheet);a.push(v);if(a.length<50&&e.type==='transitionstart'&&v!==Number(body.classList.contains('modal')))requestAnimationFrame(sample)})}})");
+        waitMs(460);
+        tap("#threadMore");
+        ok("more sheet fades in","$('#sheetTitle').textContent==='更多'&&alpha304(sheet)===1&&trace304.some(a=>a>0&&a<1)");
+        screen(650);
+        org.json.JSONArray rect=new org.json.JSONArray(js("(()=>{const r=sheet.getBoundingClientRect();return [r.x+r.width*.5,r.y+18,r.height]})()"));
+        int x=(int)Math.round(rect.getDouble(0)*density),y=(int)Math.round(rect.getDouble(1)*density),h=(int)Math.round(rect.getDouble(2)*density);
+        long start=SystemClock.uptimeMillis();
+        t.touch(start,0,x,y);
+        int last=0,id=651;
+        for(int pct:new int[]{25,50,76,50,8}){
+            for(int j=1;j<=8;j++){
+                waitMs(17);
+                t.touch(start,2,x,y+h*(last*8+(pct-last)*j)/800);
+            }
+            waitMs(145);
+            double p=1-pct/100.0,expected=p*p*(3-2*p);
+            double actual=Double.parseDouble(js("alpha304(sheet)"));
+            if(Math.abs(actual-expected)>.035)throw new AssertionError("position "+pct+" opacity "+actual);
+            t.log.append("\nsheet "+pct+"% "+actual);
+            ok("lens and shade "+pct,"grip&&body.classList.contains('dragSheet')&&Math.abs(alpha304(fx304)-alpha304(sheet))<.005&&Math.abs(alpha304(shade)-alpha304(sheet))<.005&&Math.abs(sheet.getBoundingClientRect().top-fx304.getBoundingClientRect().top)<1&&getComputedStyle(sheet).maskImage.includes('gradient')");
+            screen(id++);
+            if(Math.abs(actual-Double.parseDouble(js("alpha304(sheet)")))>.005)throw new AssertionError("drift at rest");
+            last=pct;
+        }
+        t.touch(start,3,x,y+h*last/100);
+        waitMs(435);
+        ok("cancel restores all layers","!grip&&alpha304(sheet)===1&&alpha304(fx304)===1&&alpha304(shade)===1");
+        js("trace304=[]");
+        tap(".sheetClose");
+        ok("fade out and release hit testing","alpha304(sheet)===0&&alpha304(fx304)===0&&getComputedStyle(sheet).visibility==='hidden'&&getComputedStyle(sheet).pointerEvents==='none'&&trace304.some(a=>a>0&&a<1)");
+        js("state.mode='light';theme()");
+        tap("#threadMore");
+        tap("#sheet [data-a=preferences]");
+        ok("settings visible","$('#sheetTitle').textContent==='设置'&&alpha304(sheet)===1");
+        drag(".sheetHead",0,176,false);
+        ok("settings swipe dismissed","!body.classList.contains('modal')&&alpha304(sheet)===0&&alpha304(fx304)===0");
+        js("state.reduceMotion=true;updateAppearance();morePanel()");
+        ok("reduced motion opens directly","alpha304(sheet)===1&&!sheet.getAnimations().length");
+        js("closePanel()");
+        ok("reduced motion closes directly","alpha304(sheet)===0&&!sheet.getAnimations().length");
     }
     void tour(int start)throws Exception{
         js("go(null)");waitMs(500);screen(start);

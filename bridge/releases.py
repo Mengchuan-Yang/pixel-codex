@@ -13,7 +13,7 @@ import tempfile
 import time
 from rpc import Error
 
-VERSION='3.0.3'
+VERSION='3.0.4'
 STORE=Path.home()/'.local/share/pixel-codex/versions'
 
 

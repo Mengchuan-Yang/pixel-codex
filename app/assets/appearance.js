@@ -10,35 +10,39 @@ function releaseSheet(cancel=false){
    (g.y>=g.distance||(g.y>32&&g.speed>.65));
  body.classList.remove('dragSheet');
  if(dismiss)closePanel(); // always respect the editor's unsaved-work guard
- sheet.style.removeProperty('--slide-y');
- shade.style.removeProperty('--slide-y');
- $('#shade').style.removeProperty('--shade-opacity');
+ for(const layer of g.layers)layer.style.removeProperty('--sheet-progress');
 }
 document.addEventListener('pointerdown',e=>{
  if(grip)releaseSheet(true);
  const head=e.target.closest('.sheetHead');
- if(!head||!e.isPrimary||e.button!==0||e.target.closest('button'))return;
+ if(!head||!body.classList.contains('modal')||!e.isPrimary||e.button!==0||e.target.closest('button'))return;
  head.setPointerCapture(e.pointerId);
- const height=sheet.offsetHeight;
+ const height=Math.max(1,sheet.getBoundingClientRect().height);
  grip={height,id:e.pointerId,head,version:surfaceVersion,top:e.clientY,y:0,speed:0,time:e.timeStamp,
+  start:null,layers:[sheet,$('#sheetLens'),shade],
   distance:Math.min(126,Math.max(58,height*.23))};
 });
 function trackSheet(e){
  const g=grip;
  if(!g||g.id!==e.pointerId)return;
  if(surfaceVersion!==g.version||!g.head.isConnected)return releaseSheet(true);
- const offset=e.clientY-g.top;
- if(!g.y&&Math.abs(offset)<4)return;
- const y=offset<0?Math.max(-12,offset*.1):offset;
+ const delta=e.clientY-g.top;
+ if(g.start===null){
+  if(Math.abs(delta)<4)return;
+  // A drag can take over while the sheet is still arriving.
+  g.start=new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
+  g.y=g.start;
+  body.classList.add('dragSheet');
+ }
+ const offset=g.start+delta;
+ const y=offset<0?Math.max(-12,offset*.1):Math.min(offset,g.height);
  if(e.timeStamp>g.time){
   if(y!==g.y||e.timeStamp-g.time>70)g.speed=(y-g.y)/Math.max(8,e.timeStamp-g.time);
   g.time=e.timeStamp;
  }
  g.y=y;
- body.classList.add('dragSheet');
- sheet.style.setProperty('--slide-y',y+'px');
- shade.style.setProperty('--slide-y',y+'px');
- $('#shade').style.setProperty('--shade-opacity',String(Math.max(.15,1-Math.max(0,y)/g.height)));
+ const progress=String(1-y/g.height);
+ for(const layer of g.layers)layer.style.setProperty('--sheet-progress',progress);
 }
 document.addEventListener('pointermove',trackSheet);
 document.addEventListener('pointerup',e=>{

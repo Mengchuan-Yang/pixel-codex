@@ -36,7 +36,24 @@ body[data-skin=glass] .filesHeading{background:none;border-bottom:1px solid var(
 body[data-skin=glass][data-mode=light] #sheet :is(input:not([type=checkbox]),textarea){box-shadow:inset 0 0 0 1px var(--line)}
 /* Gesture handle, close target, press and release feedback. */
 #sheet:before{display:none}
-#sheet{transition:transform .29s cubic-bezier(.18,.83,.22,1),visibility .29s;scroll-padding-top:10px}
+#sheet{scroll-padding-top:10px}
+/* Keep the backdrop and the panel on the same path. While the handle is
+   held the position drives the entire fade, regardless of gesture speed. */
+@property --sheet-progress{syntax:"<number>";inherits:false;initial-value:0}
+#sheetLens{display:none;pointer-events:none}
+#sheet,#sheetLens{
+ --p:clamp(0,var(--sheet-progress),1);
+ --edge:calc(36% * (1 - var(--p) * var(--p)));
+ transform:translate3d(0,calc((1 - var(--sheet-progress)) * 100%),0);
+ opacity:calc(var(--p) * var(--p) * (3 - 2 * var(--p)));
+ mask-image:linear-gradient(to bottom,transparent,#0002 calc(var(--edge) * .22),
+   #0008 calc(var(--edge) * .5),#000e calc(var(--edge) * .78),#000 var(--edge));
+ visibility:hidden;
+ transition:transform .29s cubic-bezier(.18,.83,.22,1),opacity .29s cubic-bezier(.24,.66,.26,1),
+  --edge .29s cubic-bezier(.18,.83,.22,1),visibility .29s
+}
+.modal :is(#sheet,#sheetLens){--sheet-progress:1;visibility:visible}
+body:not(.modal) #sheet{pointer-events:none}
 #sheet .sheetHead{
  position:relative;display:flex;align-items:center;gap:10px;touch-action:none;
  margin:-10px -8px 6px;padding:17px 8px 0 18px;min-height:68px;cursor:grab
@@ -52,8 +69,11 @@ body[data-skin=glass][data-mode=light] #sheet :is(input:not([type=checkbox]),tex
 }
 .sheetClose:before{content:"";position:absolute;inset:6px;background:var(--soft);border-radius:50%;z-index:-1}
 .sheetClose svg{width:17px;height:17px;stroke-width:2.5}
-.dragSheet.modal #sheet{transform:translate3d(0,var(--slide-y,0),0);transition:none;will-change:transform}
-.dragSheet.modal #shade{transition:none;opacity:var(--shade-opacity,1)}
+.dragSheet.modal :is(#sheet,#sheetLens,#shade){transition:none}
+.dragSheet.modal #shade{
+ --p:clamp(0,var(--sheet-progress),1);
+ opacity:calc(var(--p) * var(--p) * (3 - 2 * var(--p)))
+}
 .modal #shade{backdrop-filter:blur(3px);background:#0006}
 #sheet .row:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 #sheet input:not([type=checkbox]):focus-visible,#sheet textarea:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}

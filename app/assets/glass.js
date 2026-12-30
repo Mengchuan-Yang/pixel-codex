@@ -16,7 +16,7 @@
  };
  // Match the refractive plane to the actual sheet, including IME insets.
  new ResizeObserver(()=>{
-  shade.style.setProperty('--sheetSpan',sheet.offsetHeight+'px');
+  $('#sheetLens').style.height=sheet.offsetHeight+'px';
  }).observe(sheet);
  new ResizeObserver(sync).observe(tray);
  sync();

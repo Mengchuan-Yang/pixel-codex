@@ -173,16 +173,15 @@ body[data-skin=glass].reduceGlass :is(#composer,#toolSearch,nav,header .circle,h
  body[data-skin=glass]{--warp:none;--lens:none;--frost:none}
 }
 
-/* Only the sheet needs a second, displaced plane. The drawer already
-   samples the backdrop directly and its progress does not inherit. */
-body[data-skin=glass]:not(.reduceGlass).modal #shade:before{
- content:"";pointer-events:none;position:absolute;
+/* Keep the refracted image around through dismissal. Putting it inside
+   the scrim would fade the image twice and detach it as soon as modal clears. */
+body[data-skin=glass]:not(.reduceGlass) #sheetLens{
+ display:block;position:fixed;
  backdrop-filter:blur(3px) saturate(140%);filter:var(--warp);
- inset:auto 0 0;margin:auto;width:min(100%,620px);height:var(--sheetSpan,0px);
- border-radius:34px 34px 0 0;clip-path:inset(0 round 34px 34px 0 0);
- transform:translateY(var(--slide-y,0px));opacity:1
+ inset:auto 0 0;margin:auto;width:min(100%,620px);
+ border-radius:34px 34px 0 0;clip-path:inset(0 round 34px 34px 0 0)
 }
-body[data-skin=glass]:not(.reduceGlass).modal.ime #shade:before{bottom:var(--bot)}
+body[data-skin=glass].ime #sheetLens{bottom:var(--bot)}
 /* A parent's inset shadow is underneath its refracted backdrop. Only
    partially covered boundary pixels used to show through as bright dots.
    Composite a single continuous rim in front of the lens instead. */
@@ -200,5 +199,5 @@ body[data-skin=glass] [aria-checked=true] .switchTrack:after{
  background:linear-gradient(145deg,#fff,#ffffffb8);box-shadow:inset 0 1px white,0 1px 6px #0003
 }
 @media(prefers-reduced-transparency:reduce){
- body[data-skin=glass] #shade:before{display:none}
+ body[data-skin=glass]:not(.reduceGlass) #sheetLens{display:none}
 }
