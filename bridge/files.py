@@ -2,11 +2,118 @@
 import os
 import re
 import stat
+import shlex
+import subprocess
+import tempfile
+import threading
 import base64
 from pathlib import Path
 from rpc import Error
 
-EXT = set('pdf epub png jpg jpeg webp gif mp4 mov webm m4a mp3 wav zip apk txt md docx xlsx csv pptx html json py java js css xml svg'.split())
+EXT = set('pdf epub png jpg jpeg webp gif mp4 mov webm m4a mp3 wav zip apk txt md docx xlsx csv pptx html json py java js css xml svg htm log yaml yml ts tsx jsx kt kts sh sql rs go cpp c h rb toml ini jsonl tex opus ogg flac aac m4v avif bmp heic heif'.split())
+
+
+# Shared storage may be inaccessible to the Termux UID. Only a user-selected
+# shared file can take this path. No elevated process ever executes app code.
+SHARED=Path('/storage/emulated/0')
+_download_lock=threading.Lock()
+_snapshot=None
+
+
+def download_path(path):
+    # Normalize standard Termux and Android aliases without resolving arbitrary links.
+    for prefix,folder in ((Path.home()/'storage/downloads','Download'),
+                          (Path.home()/'storage/shared',''),(SHARED,''),
+                          (Path('/sdcard'),''),(Path('/storage/self/primary'),''),
+                          (Path('/mnt/sdcard'),'')):
+        if path.is_relative_to(prefix):
+            files=SHARED/folder/path.relative_to(prefix)
+            parts=files.relative_to(SHARED).parts
+            if (not parts or parts[0].lower()=='android' or
+                    any(s.startswith('.') or re.search(r'[\x00-\x1f\x7f]',s) for s in parts)):
+                raise Error('无效的共享文件路径')
+            return files
+
+
+def _shared_read(path,destination=None):
+    # Quote data once, recheck the actual open descriptor, and never follow
+    # aliases out of the canonical shared storage tree. Android toybox only.
+    if download_path(path)!=path or path.suffix.lower()[1:] not in EXT:
+        raise Error('不支持此下载路径')
+    script='f='+shlex.quote(str(path))+'\n'+r'''
+set -e
+[ -f "$f" ] && [ "$(/system/bin/realpath "$f")" = "$f" ] || exit 1
+exec 3<"$f"
+fd=/proc/$$/fd/3
+[ "$(/system/bin/readlink "$fd")" = "$f" ] && [ -f "$fd" ] || exit 1
+stamp=$(/system/bin/stat -Lc '%s|%i|%y' "$fd")
+'''
+    if destination is None:
+        script+='printf "%s" "$stamp"\n'
+    else:
+        script+=r'''
+[ "$(/system/bin/stat -Lc '%s' "$fd")" -le 536870912 ] || exit 1
+/system/bin/head -c 536870913 <&3
+[ "$(/system/bin/stat -Lc '%s|%i|%y' "$fd")" = "$stamp" ] || exit 1
+printf "%s" "$stamp" >&2
+'''
+    try:
+        result=subprocess.run(['su','-c',script],stdin=subprocess.DEVNULL,
+            stdout=destination if destination is not None else subprocess.PIPE,
+            stderr=subprocess.PIPE,timeout=38,check=True)
+        stamp=(result.stderr if destination is not None else result.stdout).decode().splitlines()[-1]
+        size=int(stamp.split('|',1)[0])
+        if destination is not None and os.fstat(destination.fileno()).st_size!=size:
+            raise ValueError()
+        return size,stamp
+    except (OSError,ValueError,IndexError,subprocess.SubprocessError):
+        raise Error('下载文件不可读、已变化或超出预览限制') from None
+
+
+def _release_download(handle):
+    global _snapshot
+    with _download_lock:
+        if _snapshot and _snapshot[1] is handle:
+            handle.close()
+            _snapshot=None
+
+
+def shared_output(path,offset,document):
+    global _snapshot
+    if offset is None and not document:
+        size,stamp=_shared_read(path)
+        return dict(name=path.name,path=str(path),size=size,stamp=stamp)
+    if not document and (type(offset)!=int or offset<0):
+        raise Error('文件位置无效')
+    # Reuse only an ongoing sequence of chunk reads, never a new preview.
+    with _download_lock:
+        if not offset or not _snapshot or _snapshot[0]!=path:
+            if _snapshot:
+                _snapshot[1].close()
+                _snapshot=None
+            handle=tempfile.TemporaryFile()
+            try:
+                size,stamp=_shared_read(path,handle)
+            except Exception:
+                handle.close()
+                raise
+            _snapshot=path,handle,size,stamp
+            timer=threading.Timer(180,_release_download,args=(handle,))
+            timer.daemon=True
+            timer.start()
+        _,handle,size,stamp=_snapshot
+        try:
+            if document:
+                handle.seek(0)
+                return office_text(handle.fileno())
+            if offset>size:
+                raise Error('文件位置无效')
+            data=os.pread(handle.fileno(),384*1024,offset)
+            return dict(name=path.name,path=str(path),size=size,stamp=stamp,data=base64.b64encode(data).decode())
+        finally:
+            if document or offset+384*1024>=size:
+                handle.close()
+                _snapshot=None
 
 
 def output(cwd, name, offset=None, document=False):
@@ -15,14 +122,28 @@ def output(cwd, name, offset=None, document=False):
         f = Path(cwd)/f
     if f.suffix.lower()[1:] not in EXT:
         raise Error('此类型暂不提供预览')
-    for base in (Path(cwd),Path('/sdcard/Download'),Path('/storage/emulated/0/Download')):
-        if f.is_relative_to(base):
-            break
-    else:
+    # Termux's personal Downloads folder can be used without elevated access.
+    home_downloads=Path.home()/'Downloads'
+    if f.is_relative_to(home_downloads) and not home_downloads.is_symlink():
+        cwd=home_downloads
+    shared=download_path(f)
+    base=SHARED if shared else Path(cwd)
+    if shared:
+        f=shared
+    if not f.is_relative_to(base):
         raise Error('仅支持当前项目或下载目录的文件')
     parts=f.relative_to(base).parts
     if not parts or any(p.startswith('.') for p in parts):
         raise Error('不允许隐藏文件或上级目录')
+    try:
+        return local_output(base,parts,f,offset,document)
+    except PermissionError:
+        if not shared:
+            raise
+        return shared_output(shared,offset,document)
+
+
+def local_output(base,parts,f,offset,document):
     fd=os.open(base,os.O_RDONLY|os.O_DIRECTORY)
     try:
         for i,p in enumerate(parts):

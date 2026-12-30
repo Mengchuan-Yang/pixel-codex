@@ -99,7 +99,7 @@ public class Outputs extends ContentProvider {
         catch(IOException|RuntimeException e){failed.run();}
     }
     private static void play(MainActivity a,Uri uri,String name){
-        if(name.matches("(?i).*\\.(wav|m4a|mp3)$")){audio(a,uri,name);return;}
+        if(name.matches("(?i).*\\.(wav|m4a|mp3|ogg|opus|aac|flac)$")){audio(a,uri,name);return;}
         android.widget.VideoView video=new android.widget.VideoView(a);
         android.widget.MediaController controls=new android.widget.MediaController(a);
         video.setMediaController(controls);
@@ -144,6 +144,12 @@ public class Outputs extends ContentProvider {
                 String mime=a.getContentResolver().getType(uri);
                 a.runOnUiThread(()->{
                     if(a.isDestroyed()||a.isFinishing()||!a.hasWindowFocus())return;
+                    if("chromeOut".equals(action)&&name.matches("(?i).*\\.html?")){
+                        HtmlPreview.openBrowser(a,uri);return;
+                    }
+                    if("imageOut".equals(action)&&name.matches("(?i).*\\.(png|jpe?g|gif|webp|avif|bmp|heic|heif)")){
+                        Viewer.image(a,local,name);return;
+                    }
                     if("pdfOut".equals(action)&&name.toLowerCase().endsWith(".pdf")){
                         Viewer.pdf(a,local,name);return;
                     }

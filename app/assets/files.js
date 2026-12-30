@@ -37,7 +37,7 @@ function fileActions(k,i,id){
  }
  if(k==='moreFiles'){closePanel();attachments();return true}
  if(k==='out'){openLocal(proj().outputs[i].path);return true}
- if(k==='pdfOut'||k==='openOut'||k==='shareOut'||k==='playOut'){
+ if(k==='imageOut'||k==='chromeOut'||k==='pdfOut'||k==='openOut'||k==='shareOut'||k==='playOut'){
   const f=proj().outputs[i];if(!f)return true;
   PixelDevice.output(proj().cwd,f.path,k);toast('正在准备只读副本');return true;
  }
@@ -57,26 +57,226 @@ function fileActions(k,i,id){
  else if(k==='dropFile'&&f.id)PixelLink.discard(f.id);
  syncSelection();preview();return true;
 }
+const EXT_LOCAL=/\.(?:pdf|epub|png|jpe?g|webp|gif|avif|bmp|heic|heif|svg|mp4|mov|m4v|webm|m4a|mp3|wav|flac|ogg|opus|aac|zip|apk|txt|md|docx|xlsx|csv|pptx|html?|jsonl?|py|java|js|css|xml|tsx?|jsx|kts?|sh|log|sql|ya?ml|rs|go|cpp|c|h|rb|ini|toml|tex)$/i;
+const pictureType=/\.(?:png|jpe?g|gif|webp|avif|bmp|heic|heif|svg)$/i;
+const inlineImage=row=>row.size<=6291456&&!/\.hei[cf]$/i.test(row.name);
+const playerType=/\.(?:mp4|webm|mov|m4v|wav|m4a|mp3|flac|ogg|opus|aac)$/i;
+function fromLink(value){
+ try{value=decodeURIComponent(value)}catch{}
+ return value.replace(/^sandbox:(?=\/)/,'').replace(/^file:\/\/(?=\/)/i,'');
+}
+function localRef(path){
+ return !!path&&(EXT_LOCAL.test(path)||(/^(?:~?\/|\.\/|[^\s\/:]+\/)[^\n]*\.[a-z0-9]{1,12}$/i.test(path)))&&!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(path)&&
+   !/[\n\r\x00]/.test(path)&&!path.split('/').includes('..');
+}
+const detected=new WeakMap();
+function messagePaths(m){
+ const old=detected.get(m);if(old&&old.text===m.a)return old.paths;
+ const paths=new Set();
+ const add=value=>{
+  if(value.length>1800)return;
+  const path=fromLink(value.trim());
+  if(localRef(path))paths.add(path);
+ };
+ const plain=value=>{
+  for(const hit of value.matchAll(/(?:^|[\s：:（(“"'【])((?:file:\/\/|sandbox:)?(?:\/(?!\/)|~\/|\.\/)[^<>\n\x60"'，。；：！？、”】]*?\.[a-zA-Z0-9]{1,12})(?=[\s,.;)\]，。；！？”】、）"']|$)/gm))
+   add(hit[1]);
+ };
+ // Walk Markdown in reading order. Fenced examples, link labels and remote URLs
+ // must not create duplicate or unrelated output rows.
+ let blocks;
+ try{blocks=rich?.parse(m.a||'',{})||[]}catch{blocks=[]}
+ for(const block of blocks){
+  if(block.type!=='inline')continue;
+  let inLink=false;
+  for(const token of block.children){
+   if(token.type==='link_open'){inLink=true;add(token.attrGet('href'))}
+   else if(token.type==='link_close')inLink=false;
+   else if(!inLink){
+    if(token.type==='code_inline')add(token.content);
+    else if(token.type==='image')add(token.attrGet('src'));
+    else if(token.type==='text')plain(token.content);
+   }
+  }
+ }
+ const list=[...paths];detected.set(m,{text:m.a,paths:list});return list;
+}
 function rememberOutputs(p,c){
- const known=p.outputs??=[];
+ const known=p.outputs??=[],seen=new Set(known.map(f=>f.path));
  let dirty=false;
  for(const m of c.messages){
   if(!m.a||m.status!=='completed')continue;
-  const paths=[...m.a.matchAll(/(?:\x60|\]\()((?:\/|~\/|\.\/)[^\n\x60)]{1,500}\.(?:pdf|epub|png|jpe?g|webp|gif|mp4|mov|webm|m4a|mp3|wav|zip|apk|txt|md|docx|xlsx|csv|pptx|html))(?=\x60|\))/gi)];
-  for(const [,path] of paths){
-   if(!known.some(x=>x.path===path)){
-    known.push({path,turn:m.id,remote:c.remote});dirty=true;
+  for(const path of messagePaths(m)){
+   if(!seen.has(path)){
+    known.push({path,turn:m.id,remote:c.remote});seen.add(path);dirty=true;
    }
   }
  }
  if(dirty)save();
 }
-function outputRows(turn){
- return (proj().outputs||[]).map((f,i)=>!turn||f.turn===turn?btn('out:'+i,'file',cut(f.path.split('/').pop())):'').join('');
+function filePaths(p,path){
+ let full=path;
+ const base=p.cwd.replace(/\/+$/,'');
+ if(!/^(\/|~\/)/.test(path))full=base+'/'+path.replace(/^\.\//,'');
+ full=full.replace(/^~\//,(service?.home||'/data/data/com.termux/files/home')+'/');
+ const folder=full.slice(0,full.lastIndexOf('/'))||'/';
+ const line=(label,value)=>'<div><button data-path="'+esc(value)+'">复制'+label+'</button><span>'+esc(value)+'</span></div>';
+ return '<details class="localPaths"><summary>查看文件与文件夹路径</summary>'+line('文件路径',full)+line('文件夹路径',folder)+'</details>';
 }
+function localKind(path){
+ if(pictureType.test(path))return '图片';
+ if(/\.(mp4|mov|webm|m4v)$/i.test(path))return '视频';
+ if(playerType.test(path))return '音频';
+ return path.split('.').pop().toUpperCase().slice(0,10);
+}
+function outputRows(m){
+ if(!m)return (proj().outputs||[]).map((f,i)=>btn('out:'+i,'file',cut(f.path.split('/').pop()))).join('');
+ if(m.status!=='completed')return '';
+ const paths=messagePaths(m);
+ if(!paths.length)return '';
+ const photos=paths.filter(path=>pictureType.test(path));
+ const heading='<div class="filesHeading"><strong>'+paths.length+' 个文件</strong>'+
+   (photos.length>1?'<button data-album>预览 '+photos.length+' 张图片</button>':'')+'</div>';
+ return '<section class="fileGroup">'+heading+paths.map(path=>{
+   const parts=path.split('/'),name=parts.pop(),folder=parts.pop()||'当前项目';
+   return '<div class="fileItem"><button class="chatFile" data-preview="'+esc(path)+'" aria-label="预览 '+esc(path)+'">'+
+    icon('file')+'<span>'+esc(name)+'<small>'+esc(localKind(path))+' · '+esc(folder)+'</small></span>'+
+    '<small>'+(playerType.test(path)?'播放':EXT_LOCAL.test(path)?'预览':'路径')+'</small></button>'+
+    '<button class="fileOptions" aria-label="文件选项" data-location="'+esc(path)+'">'+icon('dots')+'</button></div>';
+ }).join('')+'</section>';
+}
+function gallery(button){
+ const group=button.closest('.fileGroup'),shown=group.querySelector('.album');
+ if(shown){shown.remove();button.textContent=button.dataset.label;return}
+ button.dataset.label=button.textContent;button.textContent='收起图片';
+ const p=proj(),box=document.createElement('section');
+ box.className='album';group.firstElementChild.after(box);
+ const images=[...group.querySelectorAll('.chatFile')].map(x=>x.dataset.preview).filter(path=>pictureType.test(path));
+ let next=0;
+ async function page(){
+  const stop=Math.min(next+6,images.length);
+  for(;next<stop;next++){
+   if(!box.isConnected||p!==proj())return;
+   const path=images[next],cell=document.createElement('button');
+   cell.innerHTML='<span>读取中…</span><small class="cut">'+esc(path.split('/').pop())+'</small>';
+   cell.dataset.preview=path;box.append(cell);
+   const holder=cell.firstElementChild;
+   try{
+    const meta=await rpc('output',{cwd:p.cwd,path});
+    if(!box.isConnected)return;
+    if(!inlineImage(meta)){holder.textContent='查看大图';continue}
+    await previewResult(p,meta,holder,images,path);
+   }catch{holder.textContent='不可用 · 查看路径'}
+  }
+  if(next<images.length){
+   const more=document.createElement('button');more.textContent='继续加载';more.className='morePics';
+   more.onclick=()=>{more.remove();page()};box.append(more);
+  }
+ }
+ page();
+}
+function textFile(name){
+ return /\.(?:txt|md|csv|html?|jsonl?|py|java|js|css|xml|tsx?|jsx|kts?|sh|log|sql|ya?ml|rs|go|cpp|c|h|rb|ini|toml|tex)$/i.test(name);
+}
+async function readTextOutput(p,row,alive){
+ const html=/\.html?$/i.test(row.name),limit=html?maxHTML:384*1024;
+ if(html&&row.size>limit)throw Error('网页超过 2 MiB，点更多选项可用 Chrome 打开');
+ const bytes=new Uint8Array(Math.min(row.size,limit));
+ let offset=0;
+ while(offset<bytes.length){
+  const part=await rpc('output',{cwd:p.cwd,path:row.path,offset});
+  if(!alive())return null;
+  if(row.stamp!==part.stamp||row.size!==part.size||!part.data)throw Error('文件已更改，请重新打开');
+  const raw=atob(part.data);
+  for(let i=0;i<raw.length&&offset<bytes.length;i++)bytes[offset++]=raw.charCodeAt(i);
+ }
+ const bom=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
+ let text;
+ try{text=new TextDecoder(bom,{fatal:true}).decode(bytes,{stream:row.size>limit})}
+ catch{text=new TextDecoder('gb18030').decode(bytes)}
+ if(!text.trim())throw Error('文件没有文字内容');
+ return {text,partial:row.size>limit};
+}
+async function showText(p,row,host,alive){
+ host.textContent='正在读取文件…';
+ try{
+  const data=await readTextOutput(p,row,alive);
+  if(!alive()||!data)return;
+  const {text,partial}=data;
+  host.classList.add('rich','fileText');
+  if(/\.md$/i.test(row.name)&&text.length<=100000){
+   host.innerHTML='<div class="reply rich">'+markdown(text)+'</div>';typeset(host);
+  }else if(!/\.(?:txt|log|csv|md)$/i.test(row.name)){
+   const html=/\.html?$/i.test(row.name);
+   host.innerHTML='<section class="snippet"><div><span>'+esc(row.name.split('.').pop().toUpperCase())+'</span>'+
+    '<button data-code="wrap" aria-pressed="false">自动换行</button>'+
+    '<button data-code="copy">复制</button></div>'+(html?htmlTools():'')+'<pre><code></code></pre></section>';
+   host.querySelector('code').textContent=text;
+  }else{
+   const pre=document.createElement('pre');pre.className='docPreview';pre.textContent=text;host.replaceChildren(pre);
+  }
+  if(partial)host.insertAdjacentHTML('afterbegin','<small>大文件，仅预览前 384 KiB</small>');
+ }catch(e){if(alive()){host.textContent=e.error||e.message||'文字预览不可用';const paths=host.parentElement.querySelector('.localPaths');if(paths)paths.open=true}}
+}
+async function chatFile(button,path){
+ const turn=button.closest('.turn'),p=proj();
+ if(!turn||button.closest('.filePeek'))return openLocal(path);
+ const before=turn.querySelector('.filePeek');
+ if(before){
+  const same=before.dataset.sourcePath===path;
+  before.remove();if(same)return;
+ }
+ const box=document.createElement('section');
+ box.className='filePeek';box.dataset.sourcePath=path;
+ box.innerHTML='<div class="fileBar"><strong class="cut">'+esc(path.split('/').pop())+'</strong>'+
+  '<button>更多选项</button><button>收起</button></div>'+filePaths(p,path)+'<div class="fileBody" role="status">正在读取…</div>';
+ const anchor=[...turn.querySelectorAll('.chatFile')].find(el=>el.dataset.preview===path);
+ (anchor?.parentElement||turn.querySelector('.replyTools')||turn.querySelector('.reply')).after(box);
+ const host=box.lastElementChild;
+ const alive=()=>box.isConnected&&p===proj();
+ box.querySelector('button').onclick=()=>openLocal(path);
+ box.querySelector('.fileBar button:last-child').onclick=()=>box.remove();
+ box.scrollIntoView({block:'center'});
+ try{
+  if(!EXT_LOCAL.test(path)){
+   host.textContent='此格式暂不支持预览';box.querySelector('details').open=true;box.scrollIntoView({block:'center'});return;
+  }
+  if(playerType.test(path)||/\.pdf$/i.test(path)){
+   const row=await rpc('output',{cwd:p.cwd,path});
+   if(!alive())return;
+   if(!row.size)throw {error:'文件为空'};
+   host.textContent='已请求打开 · 如无法解码，请查看路径或更多选项';
+   PixelDevice.output(p.cwd,path,playerType.test(path)?'playOut':'pdfOut');
+   toast('正在准备只读预览');return;
+  }
+  const row=await rpc('output',{cwd:p.cwd,path});
+  if(!alive())return;
+  if(pictureType.test(row.name)&&!inlineImage(row)&&!/\.svg$/i.test(row.name)){
+   PixelDevice.output(p.cwd,path,'imageOut');
+   host.textContent='已请求查看图片 · 无法解码时可查看路径或更多选项';
+  }else if(pictureType.test(row.name)&&inlineImage(row))await previewResult(p,row,host,[...turn.querySelectorAll('.chatFile')].map(b=>b.dataset.preview).filter(path=>pictureType.test(path)),path);
+  else if(textFile(row.name))await showText(p,row,host,alive);
+  else if(/\.(docx|xlsx|pptx)$/i.test(row.name)){
+   const data=await rpc('document',{cwd:p.cwd,path});
+   if(alive())host.innerHTML='<small>文字预览</small><pre class="docPreview">'+esc(data)+'</pre>';
+  }else{
+   box.remove();openLocal(path);return;
+  }
+  if(alive()&&box.getBoundingClientRect().bottom>sc.getBoundingClientRect().bottom)
+   box.scrollIntoView({block:'start'});
+  }catch(e){if(alive()){box.querySelector('details').open=true;host.textContent=e.error||'无法读取该文件，请核对路径';box.scrollIntoView({block:'center'})}}
+}
+document.addEventListener('click',e=>{
+ if(e.target.closest('[data-album]'))return gallery(e.target.closest('[data-album]'));
+ const copy=e.target.closest('button[data-path]');
+ if(copy){Messages.copy(copy.dataset.path);toast('路径已复制');return}
+ const loc=e.target.closest('[data-location]');
+ if(loc)return openLocal(loc.dataset.location);
+ const b=e.target.closest('[data-preview]');if(b)chatFile(b,b.dataset.preview);
+});
 function results(){
- panel('成果中心 · '+proj().name,'<p>已读回复中提到的本机文件。点按核对文件状态。</p>'+outputRows()+
-  '<input id="outPath" placeholder="添加项目文件或下载目录中的完整路径">'+btn('verifyOut','plus','核对并添加'));
+ panel('成果中心 · '+proj().name,'<p>已读回复中的文件。点开时读取本机副本。</p>'+outputRows()+
+  '<input id="outPath" placeholder="输入项目或共享存储中的文件路径">'+btn('verifyOut','plus','核对并添加'));
 }
 async function openLocal(path){
  const p=proj(),request=++surfaceVersion;
@@ -85,19 +285,22 @@ async function openLocal(path){
   toast('请先退出编辑，再打开其他文件');return;
  }
  try{
-  try{path=decodeURI(path)}catch{}
   const row=await rpc('output',{cwd:p.cwd,path});
   if(!live())return;
   const list=p.outputs??=[];let i=list.findIndex(f=>f.path===path);
   if(i<0){i=list.push({path})-1;save()}
-  const playable=/\.(?:mp4|webm|mov|wav|m4a|mp3)$/i.test(row.name);
-  const picture=/\.(?:png|jpe?g|gif|webp)$/i.test(row.name)&&row.size<=6291456;
-  panel(row.name,(picture?'<div id="imageResult">读取本机图片…</div>':'')+
+  const playable=playerType.test(row.name),html=/\.html?$/i.test(row.name);
+  const picture=pictureType.test(row.name)&&inlineImage(row);
+  const nativeImage=pictureType.test(row.name)&&!picture&&!/\.svg$/i.test(row.name);
+  panel(row.name,filePaths(p,row.path)+(picture?'<div id="imageResult">读取本机图片…</div>':'')+
+    (nativeImage?btn('imageOut:'+i,'photos','查看图片 · 适配屏幕'):'')+
+    (html&&row.size>maxHTML?btn('chromeOut:'+i,'up','在 Chrome 中打开'):'')+
+    (textFile(row.name)?'<div id="textResult"></div>':'')+
     (/\.pdf$/i.test(row.name)?btn('pdfOut:'+i,'file','在应用内阅读 PDF'):'')+
     (/\.(docx|xlsx|pptx)$/i.test(row.name)?'<button id="docText" class="row">预览文档文字</button>':'')+
-    (playable?btn('playOut:'+i,'wave','在应用内播放'):'')+'<p style="overflow-wrap:anywhere">'+esc(row.path)+'</p><p>'+Math.ceil(row.size/1024)+' KiB · 通过系统选择应用</p>'+
+    (playable?btn('playOut:'+i,'wave','在应用内播放'):'')+'<p>'+Math.ceil(row.size/1024)+' KiB · 通过系统选择应用</p>'+
     btn('openOut:'+i,'file','打开只读副本')+btn('shareOut:'+i,'up','分享副本…')+
-    btn('copyOut','folder','复制所在目录')+btn('results','back','成果中心'));
+    btn('results','back','成果中心'));
   if($('#docText'))$('#docText').onclick=async e=>{
    const link=e.currentTarget;
    try{const doc=await rpc('document',{cwd:p.cwd,path});
@@ -105,31 +308,43 @@ async function openLocal(path){
    }catch{toast('无法提取文字，请用系统应用打开')}
   };
   if(picture)previewResult(p,row,$('#imageResult'));
-  $('#sheet [data-a="copyOut"]').onclick=()=>Messages.copy(row.path.slice(0,row.path.lastIndexOf('/')));
- }catch(e){if(live())toast(e.error||'文件失效或暂不支持')}
+  const target=$('#textResult');
+  if(target)showText(p,row,target,()=>target.isConnected&&body.classList.contains('modal'));
+  if(!picture&&!playable&&!textFile(row.name)&&!/\.(?:pdf|docx|xlsx|pptx)$/i.test(row.name))$('#sheet .localPaths').open=true;
+ }catch(e){
+  if(live()){
+   panel('文件位置',filePaths(p,path)+'<p>'+esc(e.error||'文件无法读取或暂不支持此格式')+'</p>'+btn('dismiss','','关闭'));
+   $('#sheet .localPaths').open=true;
+  }
+ }
 }
 
-async function previewResult(p,row,el){
+async function previewResult(p,row,el,paths=null,selected=row.path){
+ const alive=()=>el.isConnected&&p===proj()&&(!el.closest('#sheet')||body.classList.contains('modal'));
  try{
   let data='';
   for(let i=0;i<row.size;i+=393216){
-   if(!body.classList.contains('modal')||el!==$('#imageResult')||p!==proj())return;
+   if(!alive())return;
    const chunk=await rpc('output',{cwd:p.cwd,path:row.path,offset:i});
    if(row.stamp!==chunk.stamp||chunk.size!==row.size)throw Error();
    data+=chunk.data;
   }
-  const image=new Image();image.className='thumb';
-  image.onerror=()=>{el.textContent='暂时无法显示，请用系统应用打开'};
-  image.src='data:image/'+row.name.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')+';base64,'+data;
-  image.onclick=()=>zoomImage(image.src,row.path,p);
+  if(!alive())return;
+  const image=new Image();image.className='thumb';image.alt=row.name;
+  image.onerror=()=>{
+   el.textContent='图片解码失败 · 查看路径';
+   const paths=el.parentElement?.querySelector('.localPaths');if(paths)paths.open=true;
+  };
+  image.src='data:image/'+row.name.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg').replace(/^svg$/,'svg+xml')+';base64,'+data;
+  image.onclick=e=>{e.stopPropagation();zoomImage(image.src,selected,p,paths)};
   el.replaceChildren(image);
  }catch{el.textContent='图片已更改或读取失败'}
 }
 
-function zoomImage(url,path,p){
- panel('原图预览','<div id="photoStage"><img alt="图片"></div><p>双指缩放，左右滑动切换项目图片</p>'+btn('dismiss','','完成'));
+function zoomImage(url,path,p,paths=null){
+ panel('原图预览','<div id="photoStage"><img alt="图片"></div><p>双指缩放，左右滑动切换图片</p>'+btn('dismiss','','完成'));
  const box=$('#photoStage'),img=box.firstChild;
- const photos=p.outputs.filter(f=>/\.(png|jpe?g|gif|webp)$/i.test(f.path));
+ const photos=paths?.length?paths.map(path=>({path})):(p.outputs||[]).filter(f=>pictureType.test(f.path));
  let index=photos.findIndex(f=>f.path===path),scale=1,x=0,y=0,start,serial=0;
  const draw=()=>{
   const fit=Math.min(box.clientWidth/(img.naturalWidth||1),box.clientHeight/(img.naturalHeight||1));
@@ -160,13 +375,16 @@ function zoomImage(url,path,p){
   const id=++serial,path=photos[index].path;
   try{
    const meta=await rpc('output',{cwd:p.cwd,path});let data='';
-   if(meta.size>6291456)throw Error();
+   if(!inlineImage(meta)){
+    if(box.isConnected&&body.classList.contains('modal')&&id===serial)openLocal(path);
+    return;
+   }
    for(let i=0;i<meta.size;i+=393216){
     const v=await rpc('output',{cwd:p.cwd,path,offset:i});
     if(!box.isConnected||!body.classList.contains('modal')||serial!==id)return;
     if(v.stamp!==meta.stamp)throw Error();data+=v.data;
    }
-   img.src='data:image/'+meta.name.split('.').pop().toLowerCase().replace('jpg','jpeg')+';base64,'+data;
+   img.src='data:image/'+meta.name.split('.').pop().toLowerCase().replace('jpg','jpeg').replace(/^svg$/,'svg+xml')+';base64,'+data;
   }catch{toast('图片已失效或超过 6 MiB')}
  };
 }

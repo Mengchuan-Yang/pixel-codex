@@ -236,7 +236,7 @@
   chat();sc.scrollTop=0;
  },()=>['h2','strong','blockquote','ul','ol','table','.hljs-keyword','.katex','[data-code=graph]'].every(sel=>flow.querySelector(sel)),284);
  page('图片链接及网页隔离',()=>toEnd(),()=>flow.querySelectorAll('[data-local]').length===2&&!flow.querySelector('iframe,img')&&flow.querySelectorAll('.katex').length===2,285);
- page('图文链接打开',".rich [data-local='/demo.png']",()=>$('#imageResult img')?.naturalWidth>0);
+ page('图文链接打开',".rich [data-local='/demo.png']",()=>$('.filePeek img')?.naturalWidth>0);
  page('主界面恢复',home,'.suggest');
  page('消息工具入口','nav '+a('hub'),'.tile');
  for(const [i,expect] of [[0,s('openPermissions')],[1,'#fullTree'],[3,'#tasksList'],[4,'.suggest'],[5,'#skills'],[6,'.modes'],[7,'#memoryStatus'],[8,'.choice']]){

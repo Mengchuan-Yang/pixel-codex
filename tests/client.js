@@ -10,10 +10,10 @@ function querySelector(id){
  }
  return elements[id];
 }
-const context=vm.createContext({document:{querySelector,body:querySelector('body'),addEventListener(){}},
+const context=vm.createContext({hljs:require('../app/assets/vendor/highlight.min.js'),document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['usage','history','tasks','files','reading','hub','timers','git','recall','maintenance','context','desk','batches','client','suggestions','ui']){
+for(const file of ['usage','history','tasks','files','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','client','suggestions','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);
@@ -142,6 +142,21 @@ assert.doesNotMatch(run("markdown('![img](https://example.org/x.png) <script>ale
 assert.equal(run("percent({window:200,context:50})"),25);
 assert.equal(run("percent({})"),null);
 assert.match(run("highlight('中文测试<>','测试')"),/<mark>测试<\/mark>&lt;&gt;/);
+for(const code of ['~~~js\nlet n=1\n~~~','    const x = 1;']){
+ const html=run('markdown('+JSON.stringify(code)+')');
+ assert.match(html,/data-code="wrap" aria-pressed="false"/);
+ assert.match(html,/<pre><code/);
+ assert.doesNotMatch(html,/unwrapped/);
+}
+assert.doesNotMatch(run("markdown('单行 `code`')"),/data-code=/);
+const extracted=text=>Array.from(run('messagePaths({a:'+JSON.stringify(text)+'})'));
+assert.deepEqual(extracted('/sdcard/Download/第一 张.png， [视频](movie.mp4) 和 `/sdcard/Download/第二张.png`，![重复](/sdcard/Download/第二张.png)\n`result/data.xyz`'),['/sdcard/Download/第一 张.png','movie.mp4','/sdcard/Download/第二张.png','result/data.xyz']);
+assert.deepEqual(extracted('https://host.com/file.png [a](https://host.com/file.png)\n~~~sh\ncat /sdcard/abc.txt\n~~~\n\n    /mock/test.jpg\n\n`../secret.txt`'),[]);
+assert.deepEqual(extracted('[A](file:///sdcard/Download/hello%20world.jpg)\n[B](sandbox:/sdcard/Download/B.gif)'),['/sdcard/Download/hello world.jpg','/sdcard/Download/B.gif']);
+assert.doesNotMatch(run('outputRows({a:'+JSON.stringify('`/sdcard/<img src=x>.png`')+',status:"completed"})'),/<img /);
+assert.match(run('filePaths({cwd:"/test/project"},"foo/note.txt")'),/data-path="\/test\/project\/foo"/);
+assert.match(run('markdown("~~~html\\n<button>A</button>\\n~~~")'),/data-web="chrome"/);
+console.log('PASS ordered local outputs, path aliases, escaped names, code and remote URL exclusion');
 const sourceCode='pattern = /\\(test\\)/';
 assert.ok(run('markdown('+JSON.stringify('~~~text\n'+sourceCode+'\n~~~')+')').includes(sourceCode));
 assert.ok(run('markdown('+JSON.stringify('公式 \\(a+b\\)')+')').includes('\\(a+b\\)'));

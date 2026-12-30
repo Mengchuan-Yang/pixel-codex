@@ -340,7 +340,7 @@ details{color:var(--dim);font-size:14px;padding-bottom:8px}
 summary{cursor:pointer}
 .reply code{font:14px monospace;padding:2px 4px;background:var(--soft);border-radius:5px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}
-.reply pre{white-space:pre;touch-action:pan-x pan-y}
+.reply pre{touch-action:pan-x pan-y}
 .approval{font-size:14px;border-radius:20px;background:var(--paper);padding:18px;margin:8px 0}
 .approval pre{background:var(--soft)}
 .approval p{color:var(--dim);margin:8px 0}

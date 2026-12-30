@@ -47,6 +47,35 @@ final class Viewer {
         d.show();
         w.loadUrl("file:///android_asset/diagram.html");
     }
+    static void image(MainActivity a,File file,String name){
+        WebView w=surface(a);
+        AppSheet sheet=new AppSheet(a,name,w,88);
+        sheet.action("关闭",false,sheet::dismiss);
+        sheet.onClose=w::destroy;sheet.show();
+        new Thread(()->{
+            try{
+                Bitmap b=ImageDecoder.decodeBitmap(ImageDecoder.createSource(file),(decoder,info,src)->{
+                    int longest=Math.max(info.getSize().getHeight(),info.getSize().getWidth());
+                    decoder.setTargetSampleSize(Math.max(1,(int)Math.ceil(longest/2560.0)));
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                try{b.compress(Bitmap.CompressFormat.JPEG,92,out);}finally{b.recycle();}
+                String base64=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
+                a.runOnUiThread(()->{
+                    if(!sheet.isShowing())return;
+                    w.loadDataWithBaseURL(null,"<meta name=viewport content='width=device-width,maximum-scale=6'>"+
+                        "<style>body{margin:0;display:grid;place-items:center;height:100vh}img{max-width:100%;max-height:100vh}</style>"+
+                        "<img alt='大图预览' src='data:image/jpeg;base64,"+base64+"'>","text/html","UTF-8",null);
+                });
+            }catch(Exception e){
+                a.runOnUiThread(()->{
+                    if(!sheet.isShowing())return;
+                    sheet.dismiss();a.js("toast('无法解码图片，请查看文件路径或用其他应用打开')");
+                });
+            }
+        },"image-preview").start();
+    }
     static void pdf(MainActivity a,File f,String name){
         ExecutorService worker=Executors.newSingleThreadExecutor();
         WebView w=surface(a);

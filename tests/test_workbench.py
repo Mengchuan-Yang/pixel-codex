@@ -57,6 +57,41 @@ class Workbench(base.unittest.IsolatedAsyncioTestCase):
             with self.assertRaises((base.Error,OSError)):
                 output(self.cwd,name,0)
 
+    def test_download_scope(self):
+        from files import download_path, SHARED
+        for path in ('/sdcard/Download','/mnt/sdcard/Download','/storage/self/primary/Download',
+                     str(Path.home()/'storage/downloads'),str(Path.home()/'storage/shared/Download')):
+            self.assertEqual(download_path(Path(path)/"图 ' 1.jpg"),SHARED/"Download/图 ' 1.jpg")
+        for path in ('/sdcard/Android/data/com.demo/a.jpg','/sdcard/.secret/a.mp4',
+                     '/sdcard/../outside/out.png','/sdcard/ab\nc.txt','/data/data/demo/a.mp4'):
+            with self.assertRaises(base.Error):
+                output(self.cwd,path)
+        for name in ['a.html','中文 名.md','a.avif','a.flac','a.m4v','b.kt']:
+            (Path(self.cwd)/name).write_bytes(b'abc')
+            self.assertEqual(output(self.cwd,name,0)['data'],'YWJj')
+
+    def test_download_chunk_snapshot(self):
+        from unittest.mock import patch
+        import files
+        data=b'a'*(384*1024)+b'end'
+        def read(path,handle=None):
+            if handle:
+                handle.write(data)
+                handle.flush()
+            return len(data),'stable'
+        with patch('files.local_output',side_effect=PermissionError),patch('files._shared_read',side_effect=read) as root:
+            name='/sdcard/Download/test.mp4'
+            self.assertEqual(output(self.cwd,name)['stamp'],'stable')
+            self.assertEqual(base64.b64decode(output(self.cwd,name,0)['data']),data[:-3])
+            self.assertEqual(base64.b64decode(output(self.cwd,name,len(data)-3)['data']),b'end')
+            self.assertIsNone(files._snapshot)
+            self.assertEqual(root.call_count,2)
+            with self.assertRaises(base.Error):
+                output(self.cwd,name,-1)
+            with self.assertRaises(PermissionError):
+                output(self.cwd,'local.mp4')
+            self.assertEqual(root.call_count,2)
+
     def test_multi(self):
         image=dict(name='a',data='YQ==',mime='image/png')
         px='PX-'+'1'*16

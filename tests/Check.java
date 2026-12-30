@@ -63,6 +63,10 @@ public class Check extends Instrumentation {
             else if(part.equals("native271"))native271(a);
             else if(part.equals("video271"))video271(a);
             else if(part.equals("pickers271"))pickers271(a);
+            else if(part.equals("code272"))code272(a);
+            else if(part.equals("shared272"))shared272(a);
+            else if(part.equals("files272"))files272(a);
+            else if(part.equals("widget272"))widget272(a);
             else if(part.equals("previews271"))previews271(a);
             else if(part.equals("gif271"))gif271(a);
             else if(part.equals("split271")||part.equals("lower271")){try{split271(a);}finally{runOnMainSync(SplitPeer::leave);}}
@@ -218,6 +222,7 @@ public class Check extends Instrumentation {
             }
             mux.stop();
         }finally{codec.release();mux.release();}
+        java.nio.file.Files.copy(file.toPath(),new java.io.File(a.getCacheDir(),"sample272.mp4").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         android.net.Uri uri=new android.net.Uri.Builder().scheme("content").authority(a.getPackageName()+".outputs").appendPath(file.getName()).build();
         runOnMainSync(()->Outputs.play(a,uri,"视频验收.mp4"));
         SystemClock.sleep(1200);
@@ -258,6 +263,231 @@ public class Check extends Instrumentation {
         cancelPicker("#attach [data-a=camera]","camera","com\\.google\\.android\\.GoogleCamera|com\\.android\\.camera2");
         check("camera cancelled","!choice",2500);
     }
+    void press272(String selector)throws Exception{
+        js("$("+JSONObject.quote(selector)+").scrollIntoView({block:'center'})");
+        SystemClock.sleep(450);tapControl(selector);SystemClock.sleep(340);
+    }
+    // Never execute the old report. Run the synthetic 2.7.2 fixture only when it matches the expected content.
+    void shared272(MainActivity a)throws Exception{
+        js("window.real272=rpc");testData271();
+        js("rpc=real272;proj().cwd="+JSONObject.quote(cwd)+";current().messages[0].a='已保存至 /sdcard/Download/Pixel-Codex-2.7.1-UI.html';paint(current())");
+        press272(".chatFile");
+        check("shared storage multi chunk HTML","$('.fileBody [data-web=run]')&&$('.fileBody pre').textContent.length>390000&&!livePreview",16000);
+        check("shared folder paths","$('.filePeek details div:last-child button').dataset.path==='/sdcard/Download'",1200);
+        js("current().messages[0].a='/sdcard/Download/Pixel-Codex-2.7.2-UI.html';paint(current())");
+        press272(".chatFile");
+        check("new HTML file","$('.fileBody [data-web=run]')&&$('.fileBody pre').textContent.includes('聊天预览 · 真机实测')",10000);
+        String result=js("$('.fileBody pre').textContent");
+        String source=(String)new org.json.JSONTokener(result).nextValue();
+        StringBuilder hex=new StringBuilder();
+        for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(source.getBytes("UTF-8")))hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+        if(!hex.toString().equals("7cfd5e215640a18663e4b3ae00da247639f61d46927f5b2f7f57b1b48629e419"))throw new AssertionError("unexpected report");
+        press272(".fileBody [data-web=run]");
+        check("large HTML interactive","livePreview?.state==='ready'",6000);
+        click272("自动换行",a.getPackageName());
+        find272("只切换当前代码块",a.getPackageName(),5000);
+        log.append("\nPASS local Download report interaction");
+    }
+    void files272(MainActivity a)throws Exception{
+        js("window.real272=rpc");testData271();
+        String prefix="preview272/";
+        StringBuilder text=new StringBuilder("已保存到本机\n");
+        for(String path:new String[]{"图 1.png","图 2.png","movie.mp4","sample.html","sample.md","other.xyz","missing.jpg","图 2.png"})
+            text.append("\n- [").append(path).append("](<").append(prefix).append(path).append(">)");
+        js("rpc=real272;proj().cwd="+JSONObject.quote(cwd)+";current().messages[0].a="+JSONObject.quote(text.toString())+";paint(current())");
+        check("7 unique local files","flow.querySelectorAll('.chatFile').length===7",2500);
+        press272("[data-album]");
+        check("two images and broken neighbor","$('.album')?.querySelectorAll('img').length===2&&$('.album').textContent.includes('不可用')",6500);
+        capturePanel(420);
+        press272(".album img");
+        check("full image","$('#photoStage img')?.naturalWidth>0",2000);
+        js("closePanel()");SystemClock.sleep(400);
+        press272("[data-album]");
+        press272(".chatFile[data-preview$='xyz']");
+        check("unsupported shows both paths","$('.filePeek details').open&&$('.filePeek [data-path]').dataset.path===proj().cwd+'/preview272/other.xyz'&&$('.filePeek details div:last-child button').dataset.path===proj().cwd+'/preview272'",1800);
+        capturePanel(421);
+        press272(".chatFile[data-preview$='jpg']");
+        check("missing path fallback","$('.filePeek details').open&&$('.filePeek [data-path]').dataset.path.endsWith('/missing.jpg')",4000);
+        press272(".chatFile[data-preview$='md']");
+        check("local Markdown","$('.fileBody h2')?.textContent==='测试标题'",4200);
+        press272(".chatFile[data-preview$='html']");
+        check("local HTML controls","$('.fileBody [data-web=run]')&&$('.fileBody pre').textContent.includes('script')",4000);
+        check("only path buttons copy","!$('.fileBody').closest('[data-path]')&&$('.filePeek').querySelectorAll('button[data-path]').length===2",1000);
+        press272(".fileBody [data-code=wrap]");
+        check("local source wraps on demand","$('.fileBody pre').classList.contains('wrapped')",1400);
+        press272(".fileBody [data-web=run]");
+        check("local HTML run","livePreview?.state==='ready'",5000);
+        find272("交互文件",a.getPackageName(),2600);
+        press272("[data-web=stop]");
+        press272(".chatFile[data-preview$='mp4']");
+        long end=SystemClock.elapsedRealtime()+7500;
+        while(SystemClock.elapsedRealtime()<end&&(Outputs.qaVideo==null||!sheetFocus(a)||!Outputs.qaVideo.isPlaying()||Outputs.qaVideo.getCurrentPosition()<100))SystemClock.sleep(180);
+        if(!sheetFocus(a)||Outputs.qaVideo==null||!Outputs.qaVideo.isPlaying())throw new AssertionError("video from group");
+        log.append("\nPASS mixed file group plays real MP4");
+        runOnMainSync(()->a.sheet.dismiss());
+        SystemClock.sleep(500);
+        js("window.oldRpc272=rpc;rpc=(op,d)=>oldRpc272(op,{...d,path:'preview272/图 1.png'});"+
+           "current().messages[0].a=Array.from({length:9},(_,i)=>'[图片](preview272/'+i+'.png)').join(' ');paint(current())");
+        press272("[data-album]");
+        check("first six thumbnails","$('.album .morePics')&&$('.album').querySelectorAll('img').length===6",7000);
+        press272(".album .morePics");
+        check("next three thumbnails","!$('.album .morePics')&&$('.album').querySelectorAll('img').length===9",6000);
+        js("rpc=oldRpc272");
+        js("current().messages[0].a='[大文件](preview272/large.png)';paint(current())");
+        press272(".chatFile");
+        end=SystemClock.elapsedRealtime()+15000;
+        while(SystemClock.elapsedRealtime()<end&&(Viewer.inspect==null||!sheetFocus(a)))SystemClock.sleep(175);
+        if(!sheetFocus(a)||Viewer.inspect==null)throw new AssertionError("large image dialog");
+        find272("大图预览",a.getPackageName(),5500);
+        inspectSheet(a,422);
+        log.append("\nPASS large image decoder");
+        SystemClock.sleep(400);check("no page errors","!errors271.length",900);
+    }
+    void code272(MainActivity a)throws Exception{
+        testData271();
+        String raw="    const 结果 = \"https://example.invalid/"+"a".repeat(90)+"\";   \n\t// 缩进\n";
+        js("window.raw272="+JSONObject.quote(raw)+";window.c272=current();window.m272=c272.messages[0];"+
+           "m272.a='~~~js\\n'+raw272+'~~~\\n\\n~~~mermaid\\nflowchart LR\\nA-->B\\n~~~';m272.steps=[];"+
+           "window.block272=()=>$('.snippet pre');window.wrap272=()=>$('.snippet [data-code=wrap]');"+
+           "paint(c272);sc.scrollTop=0");
+        check("two distinct controls","flow.querySelectorAll('[data-code=wrap]').length===2",2000);
+        for(int i=0;i<2;i++){
+            if(i==1){
+                runOnMainSync(()->{
+                    android.view.ViewGroup.LayoutParams p=w.getLayoutParams();
+                    p.width=Math.round(320*w.getResources().getDisplayMetrics().density);
+                    w.setLayoutParams(p);w.getSettings().setTextZoom(125);
+                });
+                js("state.mode='light';theme()");
+                SystemClock.sleep(500);
+            }
+            js("wrap272().scrollIntoView({block:'center'})");
+            SystemClock.sleep(400);
+            log.append("\nLayout "+js("[innerWidth,block272().scrollWidth,block272().clientWidth,block272().offsetHeight]"));
+            check("horizontal default","block272().scrollWidth>block272().clientWidth&&wrap272().ariaPressed==='false'&&flow.scrollWidth<=flow.clientWidth+1",1800);
+            tapControl(".snippet [data-code=wrap]");
+            check("width fit and toolbar reachable","[...flow.querySelectorAll('.snippet,.snippet>div,.snippet pre')].every(e=>e.scrollWidth<=e.clientWidth+1)&&wrap272().ariaPressed==='true'",1700);
+            js("paint(c272);go(null);go(42);wrap272().scrollIntoView({block:'center'})");
+            SystemClock.sleep(480);
+            check("wrap held through repaint and switch","wrap272().ariaPressed==='true'&&flow.querySelectorAll('[data-code=wrap][aria-pressed=true]').length===1",1500);
+            check("no added characters, highlights retained","block272().textContent===raw272&&block272().querySelector('.hljs-keyword')",1200);
+            capturePanel(400+i*2);
+            tapControl(".snippet [data-code=wrap]");
+            check("only one code block unwrapped","block272().scrollWidth>block272().clientWidth&&wrap272().ariaPressed==='false'&&flow.querySelectorAll('[data-code=wrap][aria-pressed=true]').length===0",1700);
+            capturePanel(401+i*2);
+            js("c272.running=true;m272.status='inProgress';m272.a+='\\n更新';paint(c272);c272.running=false;m272.status='completed';paint(c272)");
+            check("unwrapped at x zero survives streaming","wrap272().ariaPressed==='false'&&!block272().scrollLeft",900);
+            js("go(null);go(42);wrap272().scrollIntoView({block:'center'})");
+            SystemClock.sleep(450);
+            check("unwrapped after switch","wrap272().ariaPressed==='false'",1100);
+            tapControl(".snippet [data-code=fold]");
+            check("fold while unwrapped","block272().hidden",1200);
+            tapControl(".snippet [data-code=wrap]");
+            tapControl(".snippet [data-code=fold]");
+            check("wrap again after fold","!block272().hidden&&block272().scrollWidth<=block272().clientWidth+1&&block272().textContent===raw272",1500);
+            tapControl(".snippet [data-code=wrap]");SystemClock.sleep(300);
+        }
+        js("m272.a='    '+('z'.repeat(160));paint(c272)");
+        check("indented initially horizontal","block272().scrollWidth>block272().clientWidth",1200);
+        js("wrap272().click()");
+        check("indented code without fence","block272().textContent.includes('zzzzz')&&block272().scrollWidth<=block272().clientWidth+1",1400);
+        js("m272.a='~~~html\\n<button>demo</button>\\n~~~\\n\\n<iframe src=\"about:blank\"></iframe>';paint(c272)");
+        check("raw HTML never executes in transcript","!flow.querySelector('iframe,pre button')&&block272().textContent.includes('<button>demo')",1200);
+    }
+
+    private static final String HTML272="<!doctype html><html lang='zh'><head><meta charset='utf-8'>"+
+        "<meta name='viewport' content='width=device-width,initial-scale=1'><title>Pixel QA 272</title>"+
+        "<style>body{margin:0;padding:18px;background:#10242b;color:#d5f6ff;font:17px system-ui}h2{margin:0 0 12px}"+
+        "button,input{box-sizing:border-box;display:block;width:100%;padding:14px;border-radius:14px;border:none;font:inherit}"+
+        "button{background:#76e3cb;color:#051519;margin-bottom:16px}</style></head><body><h2>本机交互验收</h2>"+
+        "<button id='b'>准备中</button><input placeholder='输入内容'><p id='v'>25%</p>"+
+        "<script>const btn=document.querySelector('button');let n=25;"+
+        "btn.textContent=typeof PixelLink==='undefined'&&typeof PixelHTML==='undefined'&&typeof Messages==='undefined'&&typeof PixelDevice==='undefined'&&typeof PixelBackups==='undefined'?'增加进度':'异常';"+
+        "btn.onclick=()=>{n+=25;document.querySelector('p').textContent=n+'%';btn.textContent='已完成 '+n+'%'};"+
+        "document.querySelector('input').oninput=e=>document.querySelector('p').textContent='反馈 '+e.target.value;</script></body></html>";
+    android.view.accessibility.AccessibilityNodeInfo match272(android.view.accessibility.AccessibilityNodeInfo node,String label,int depth){
+        if(node==null||depth>35)return null;
+        if(node.isVisibleToUser()&&(label.contentEquals(String.valueOf(node.getText()))||label.contentEquals(String.valueOf(node.getContentDescription()))))return node;
+        for(int i=0;i<node.getChildCount();i++){
+            android.view.accessibility.AccessibilityNodeInfo child=match272(node.getChild(i),label,depth+1);
+            if(child!=null)return child;
+        }
+        return null;
+    }
+    android.view.accessibility.AccessibilityNodeInfo find272(String label,String pkg,int limit)throws Exception{
+        long end=SystemClock.elapsedRealtime()+limit;
+        do{
+            android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root!=null&&pkg.equals(String.valueOf(root.getPackageName()))){
+                android.view.accessibility.AccessibilityNodeInfo node=match272(root,label,0);
+                if(node!=null)return node;
+            }
+            SystemClock.sleep(180);
+        }while(SystemClock.elapsedRealtime()<end);
+        throw new AssertionError("not visible "+label);
+    }
+    void click272(String label,String pkg)throws Exception{
+        android.graphics.Rect r=new android.graphics.Rect();
+        find272(label,pkg,12000).getBoundsInScreen(r);
+
+        if(!pkg.equals("com.android.chrome")){
+            int[] pos=new int[2];runOnMainSync(()->w.getLocationOnScreen(pos));
+            r.offset(-pos[0],-pos[1]);
+        }
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{0,1}){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,r.centerX(),r.centerY(),0);
+            e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try{
+                if(pkg.equals("com.android.chrome")){if(!getUiAutomation().injectInputEvent(e,true))throw new AssertionError("Chrome tap refused");}
+                else runOnMainSync(()->((android.view.View)w.getParent()).dispatchTouchEvent(e));
+            }finally{e.recycle();}
+            SystemClock.sleep(70);
+        }
+    }
+    void widget272(MainActivity a)throws Exception{
+        testData271();
+        String pkg=a.getPackageName();
+        js("current().messages[0].a="+JSONObject.quote("### 交互示例\n\n~~~html\n"+HTML272+"\n~~~")+
+            ";paint(current());document.querySelector('[data-web=run]').scrollIntoView({block:'center'})");
+        SystemClock.sleep(500);
+        check("explicit run only","!livePreview&&!!$('[data-web=run]')",1500);
+        SystemClock.sleep(650);tapControl("[data-web=run]");
+        check("inline ready","livePreview?.state==='ready'",5500);
+        SystemClock.sleep(550);
+        capturePanel(410);
+        click272("增加进度",pkg);SystemClock.sleep(450);capturePanel(412);find272("已完成 50%",pkg,2500);
+        log.append("\nPASS real interactive button without app bridges");
+        tapControl("[data-web=expand]");
+        check("large","livePreview?.full",1500);SystemClock.sleep(450);
+        click272("已完成 50%",pkg);find272("已完成 75%",pkg,2500);
+        capturePanel(411);
+        sendKeyDownUpSync(4);SystemClock.sleep(500);
+        check("return inline","livePreview&&!livePreview.full",1900);
+        js("paint(current())");SystemClock.sleep(300);
+        find272("已完成 75%",pkg,2000);
+        log.append("\nPASS held state through resize and repaint");
+        tapControl("[data-web=reload]");SystemClock.sleep(600);
+        find272("增加进度",pkg,2500);
+        tapControl("[data-web=stop]");SystemClock.sleep(500);
+        check("source restored","!livePreview&&$('.snippet pre').offsetHeight>0",2200);
+        if(a.html.child!=null)throw new AssertionError("viewer not released");
+        js("$('[data-web=chrome]').scrollIntoView({block:'center'})");SystemClock.sleep(350);
+        tapControl("[data-web=chrome]");
+        try{
+            SystemClock.sleep(2100);
+            click272("增加进度","com.android.chrome");
+            find272("已完成 50%","com.android.chrome",3000);
+            log.append("\nPASS Chrome content opened and clicked");
+        }finally{
+            android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root!=null&&"com.android.chrome".equals(String.valueOf(root.getPackageName())))sendKeyDownUpSync(4);
+        }
+        SystemClock.sleep(850);
+        for(int i=0;i<12&&!w.hasWindowFocus();i++)SystemClock.sleep(180);
+        if(!w.hasWindowFocus())throw new AssertionError("focus after Chrome");
+        check("original code after Chrome","$('.snippet [data-web=run]')&&!livePreview",2200);
+    }
     void previews271(MainActivity a)throws Exception{
         testData271();
         Picker picker=new Picker(a);
@@ -275,6 +505,8 @@ public class Check extends Instrumentation {
         check("attachment JPEG","$('#sheet img')?.naturalWidth===32",2500);
         js("closePanel();current().files=[];syncSelection();toEnd()");
         SystemClock.sleep(380);
+        check("horizontal by default","$('.snippet pre').scrollWidth>$('.snippet pre').clientWidth&&$('.snippet [data-code=wrap]').ariaPressed==='false'",2400);
+        SystemClock.sleep(320);
         int y=Integer.parseInt(js("Math.round(($('.snippet pre').getBoundingClientRect().top+12)*devicePixelRatio)"));
         long t=SystemClock.uptimeMillis();
         touch(t,0,750,y);

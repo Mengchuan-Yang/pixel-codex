@@ -1,6 +1,6 @@
 'use strict';
 const rich=window.markdownit?.({html:false,breaks:true,linkify:true,highlight:(s,lang)=>{
- if(lang&&s.length<50000&&hljs.getLanguage(lang))return hljs.highlight(s,{language:lang,ignoreIllegals:true}).value;
+ if(lang&&s.length<50000&&typeof hljs!=='undefined'&&hljs.getLanguage(lang))return hljs.highlight(s,{language:lang,ignoreIllegals:true}).value;
  return '';
 }});
 if(rich){
@@ -10,16 +10,20 @@ if(rich){
   if(!silent)state.pending+=state.src.slice(state.pos,state.pos+2);
   state.pos+=2;return true;
  });
- const fence=rich.renderer.rules.fence;
- rich.renderer.rules.fence=(ts,i,...args)=>{
-  const lang=ts[i].info.split(/\s/)[0];
-  return '<section class="snippet"><div><span>'+esc(lang||'代码')+'</span>'+
-   (lang==='mermaid'?'<button data-code="graph">查看图表</button>':'')+
-   '<button data-code="copy">复制</button><button data-code="fold" aria-expanded="true">折叠</button></div>'+fence(ts,i,...args)+'</section>';
- };
+ function codeBlock(render){
+  return (tokens,i,...args)=>{
+   const lang=tokens[i].info.trim().split(/\s/)[0];
+   return '<section class="snippet"><div><span>'+esc(lang||'代码')+'</span>'+
+    (lang==='mermaid'?'<button data-code="graph">查看图表</button>':'')+
+    '<button data-code="wrap" aria-pressed="false">自动换行</button>'+
+    '<button data-code="copy">复制</button><button data-code="fold" aria-expanded="true">折叠</button></div>'+
+    (/^(html?|html5)$/i.test(lang)?htmlTools():'')+render(tokens,i,...args)+'</section>';
+  };
+ }
+ for(const kind of ['fence','code_block'])rich.renderer.rules[kind]=codeBlock(rich.renderer.rules[kind]);
  const open=url=>{
   if(/^https?:\/\//i.test(url))return '<button class="inlineLink" data-url="'+esc(url)+'">';
-  if(/^(\/|~\/|\.\/)/.test(url))return '<button class="inlineLink" data-local="'+esc(url)+'">';
+  if(localRef(fromLink(url)))return '<button class="inlineLink" data-local="'+esc(url)+'">';
   return '';
  };
  const link=(url,label)=>open(url)?open(url)+label+'</button>':label;
@@ -27,7 +31,7 @@ if(rich){
  rich.renderer.rules.link_open=(ts,i)=>open(ts[i].attrGet('href'))||'<button>';
  rich.renderer.rules.link_close=()=>'</button>';
  // Disallow HTML, custom protocols, remote image requests and automatic navigation.
- rich.validateLink=s=>/^(https?:\/\/|\/|~\/|\.\/)/i.test(s);
+ rich.validateLink=s=>/^https?:\/\//i.test(s)||localRef(fromLink(s));
  rich.renderer.rules.table_open=()=>'<div class="tableScroll"><table>';
  rich.renderer.rules.table_close=()=>'</table></div>';
  rich.renderer.rules.code_inline=(ts,i)=>{
@@ -80,6 +84,11 @@ async function replyAction(op){
   order(p);go(next.id);
  }catch(e){toast(e.error||'创建分支失败')}
 }
+function setCodeWrap(pre,wrap){
+ pre.classList.toggle('wrapped',wrap);
+ pre.closest('.snippet').querySelector('[data-code=wrap]').setAttribute('aria-pressed',String(wrap));
+ if(wrap)pre.scrollLeft=0;
+}
 function setCodeFold(pre,hidden){
  pre.hidden=hidden;
  const button=pre.closest('.snippet').querySelector('[data-code=fold]');
@@ -90,6 +99,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-code]');
  if(b){
   const pre=b.closest('.snippet').querySelector('pre');
+  if(b.dataset.code==='wrap')setCodeWrap(pre,!pre.classList.contains('wrapped'));
   if(b.dataset.code==='copy')Messages.copy(pre.textContent);
   if(b.dataset.code==='graph')PixelDevice.diagram(pre.textContent);
   if(b.dataset.code==='fold')setCodeFold(pre,!pre.hidden);
@@ -97,5 +107,8 @@ document.addEventListener('click',e=>{
  }
  const n=e.target.closest('[data-url],[data-local]');
  if(n?.dataset.url)Messages.visit(n.dataset.url);
- if(n?.dataset.local)openLocal(n.dataset.local);
+ if(n?.dataset.local){
+  const path=fromLink(n.dataset.local);
+  if(n.closest('.turn')&&localRef(path))chatFile(n,path);else openLocal(path);
+ }
 });

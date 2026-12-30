@@ -116,7 +116,7 @@ function paint(c,follow=false){
  flow.className='';
  if(partial)last.outerHTML=transcript(c,true);else flow.innerHTML=transcript(c);
  const updated=partial?flow.lastElementChild:flow;
- typeset(updated);restoreReading(updated,reading);sizeInput();
+ typeset(updated);reconnectWeb();restoreReading(updated,reading);sizeInput();
  if(end||follow)toEnd();else sc.scrollTop=top;
  if(!drag)feedback(0);
 }
@@ -257,6 +257,7 @@ async function watch(p,c){
    if(c===current()&&changed){syncSelection();sizeInput()}
    if(changed&&!window.getSelection()?.toString())paint(c);
    if(!c.running){
+    rememberOutputs(p,c);
     c.dot=current()!==c;c.loaded=false;save();refreshTrees();
 
     if(current()===c)await loadCurrent(true);
@@ -302,7 +303,7 @@ function transcript(c,tail=false){
    (long?'<details class="long"><summary>展开长回复 · '+m.a.length+' 字</summary>':'')+
    '<div class="reply rich">'+markdown(m.a,m)+'</div>'+(long?'</details>':'')+
    (m.a&&m.status!=='inProgress'?'<div class="replyTools">'+btn('copyReply:'+i,'','复制','')+btn('quoteReply:'+i,'','引用','')+btn('message:'+i,'dots',c.stars?.includes(m.id)?'已收藏':'更多','')+'</div>':'')+
-   outputRows(m.id)+runtimeTag(c,m)+
+   outputRows(m)+runtimeTag(c,m)+
    (m.q&&['failed','interrupted'].includes(m.status)?btn('retryText:'+i,'edit','取回问题，核对后重试'):'')+
    (status||m.error?'<div class="meta">'+esc(status)+' '+esc(m.error||'')+'</div>':'')+'</div>';
  }).join('')+(c.sending?'<div class="meta">正在提交…</div>':'')+

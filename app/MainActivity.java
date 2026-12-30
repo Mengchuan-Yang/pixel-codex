@@ -10,6 +10,7 @@ import android.webkit.*;
 import android.graphics.Insets;
 public class MainActivity extends Activity {
     WebView page;
+    HtmlPreview html;
     AppSheet sheet;
     boolean darkMode=true;
     int[] colors={0xff222222,0xff303030,0xffffffff,0xffc9c9c9,0xff00a6ed,0xffffffff,38};
@@ -33,6 +34,7 @@ public class MainActivity extends Activity {
         rootRequest.close();
         link.close();
         messages.close();
+        html.destroy();
         page.destroy();
         super.onDestroy();
     }
@@ -187,6 +189,8 @@ public class MainActivity extends Activity {
         s.setBlockNetworkLoads(true);
         link=new Link(this);
         backups=new Backups(this);
+        html=new HtmlPreview(this,frame);
+        page.addJavascriptInterface(html,"PixelHTML");
         page.addJavascriptInterface(backups,"PixelBackups");
         picker=new Picker(this);
         messages=new MessageTools(this);
@@ -195,6 +199,7 @@ public class MainActivity extends Activity {
         page.addJavascriptInterface(link,"PixelLink");
         page.addJavascriptInterface(new Feedback(),"PixelDevice");
         page.setWebViewClient(new WebViewClient(){
+            @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){html.destroy();}
             @Override public void onPageFinished(WebView w,String url){w.evaluateJavascript(insetScript,null);applyMode();js("offerShare()");}
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){return true;}
         });

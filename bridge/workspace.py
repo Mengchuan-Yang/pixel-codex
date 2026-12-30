@@ -397,7 +397,7 @@ class Workspace:
         account, catalog = await asyncio.gather(
             self.rpc.call('account/read', {'refreshToken': False}), self.catalog())
         a = account.get('account') or {}
-        return dict(version=self.rpc.version, permissionModes=True, fullAccess=self.full_access_enabled(), profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
+        return dict(version=self.rpc.version, home=str(Path.home()), permissionModes=True, fullAccess=self.full_access_enabled(), profile=profile_sync.read(self.root,account), account=a.get('type'), plan=a.get('planType'),
                     **catalog, active=[
                         dict(remote=t, turn=r['id'], cwd=r['cwd'], nonce=r.get('nonce')) for t, r in self.runs.items() if r['status']=='inProgress'])
 

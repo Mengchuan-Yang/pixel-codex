@@ -1,5 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# Runs locally on the test phone. Only the QA package receives input.
+# Runs locally on the test phone. widget272 opens the synthetic demo in Chrome.
+# files272 and shared272 are optional and require the fixtures in docs/ui-2.7.2.md.
 set -eu
 cd "$(dirname "$0")/.."
 out=app/build/qa/logs
@@ -7,11 +8,11 @@ mkdir -p "$out"
 chmod 700 "$out"
 test -d "$HOME/Projects/pixel-codex-qa-200"
 if [ "$#" -eq 0 ]; then
-  set -- backup27 audit auditSmall native271 gif271 media27 video271 previews271 split271 lower271 long27 panel pan camera27 smoke permissions workbench pickers271
+  set -- code272 widget272 backup27 audit auditSmall native271 gif271 media27 video271 previews271 split271 lower271 long27 panel pan camera27 smoke permissions workbench pickers271
 fi
 for part do
   case "$part" in
-    backup27|audit|auditSmall|native271|gif271|media27|video271|previews271|split271|lower271|long27|panel|pan|camera27|smoke|permissions|workbench|pickers271) ;;
+    files272|shared272|code272|widget272|backup27|audit|auditSmall|native271|gif271|media27|video271|previews271|split271|lower271|long27|panel|pan|camera27|smoke|permissions|workbench|pickers271) ;;
     *) echo "Unknown test" >&2; exit 2 ;;
   esac
   log="$out/$part.log"
