@@ -60,6 +60,7 @@ async function syncProject(p,older=false){
   p.cwd=cwd;
   const page=await rpc('list',{cwd,cursor:older?p.cursor:null});
   for(const row of page.chats)mergeChat(p,row);
+  if(page.titleBatch)restoreBatch(p,page.titleBatch);
   p.cursor=page.cursor;order(p);p.failure='';
   for(const a of service?.active||[]){
    if(a.cwd!==cwd)continue;
@@ -548,7 +549,7 @@ function setPermission(mode){
 function manage(){
  const p=proj();
  panel(p.name,'<p>当前工作目录</p><pre>'+esc(p.cwd)+'</pre>'+
- btn('renameProject','edit','重命名项目')+
+ btn('renameProject','edit','重命名项目')+btn('projectMenu:'+state.pid,'spark','批量命名对话')+
  btn('openPermissions',permissionModes.find(m=>m[0]===permissionMode(p,null))[1],'项目权限 · '+permissionModes.find(m=>m[0]===permissionMode(p,null))[2])+
  '<p>从下一轮开始生效。完全访问允许跨目录读写、联网和使用 Termux 已获授权的 Root。Plan 模式保持只读。</p>'+
  btn('models','code','模型与推理强度')+btn('refresh','down','刷新项目')+
@@ -557,6 +558,7 @@ function manage(){
 function removeProject(){
  const p=proj();
  if(state.pid<2)return;
+ if(queueFor(p).report?.running){toast('请先等待批量命名完成或停止处理');return}
  if(p.chats.some(c=>c.running||c.pending)){toast('请先等待项目任务结束');return}
  panel('移除「'+p.name+'」？','<p>会清除此项目在客户端的草稿、置顶和推荐偏好。目录和 Codex 历史仍保留在 Termux。</p>'+btn('dismiss','','取消')+btn('unlink','','移除关联'));
 }
@@ -707,6 +709,7 @@ function clientAction(key,i,id){
   if(c)summarizeTitle(p,c);
   return true;
  }
+ if(key==='projectMenu'){if(state.projects[i])projectOptions(state.projects[i]);return true}
  if(key==='editProject'||key==='editChat'){
   const p=state.projects[i],c=p?.chats.find(t=>t.id===Number(id));
   if(p&&(key==='editProject'||c))editName(p,key==='editChat'?c:null);

@@ -59,6 +59,7 @@ public class Check extends Instrumentation {
             check("paired TLS to Codex","window.reconnect&&service&&!connecting&&service.models.length",20000);
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
+            else if ("batch".equals(part)) batchTitles();
             else if ("pan".equals(part)) panTitles();
             else if ("panel".equals(part)) panelTest();
             else if ("restore202".equals(part)) restore202();
@@ -347,6 +348,29 @@ public class Check extends Instrumentation {
         check("project directory survives relaunch","window.reconnect&&service&&!connecting&&proj().cwd==="+JSONObject.quote(cwd+"/"+child)+"&&!proj().failure",17000);
     }
 
+    void batchTitles() throws Exception {
+        if(!cwd.endsWith("/Projects/pixel-codex-qa-206"))throw new AssertionError("QA project only");
+        js("closePanel();state.projects=state.projects.slice(0,2);state.pid=0;go(null);state.mode='dark';theme();window.testP={name:'批量改名验收',cwd:"+JSONObject.quote(cwd)+",collapsed:true,chats:[]};state.projects.push(testP);syncProject(testP)");
+        check("only two seeded test sessions","!testP.refreshing&&testP.chats.length===2&&testP.chats.every(c=>c.title.startsWith('验收原名'))",15000);
+        js("state.pid=2;go(create().id);input.value='未发送的草稿 206';input.oninput();state.pid=0;go(null);testP.collapsed=true;drawer()");
+        SystemClock.sleep(540);tapVisibleButton("#sideTree [data-a='projectMenu:2']");
+        check("project action in collapsed non-current branch","$('#sheet .startBatch')&&$('#sheet h3').textContent===testP.name",2400);
+        SystemClock.sleep(420);capturePanel(208);tapVisibleButton("#sheet .startBatch");
+        check("real queue started","queueFor(testP).report?.running&&queueFor(testP).report.total===2&&$('#hideBatch')",10000);
+        js("$('#hideBatch').click();save();location.reload()");
+        SystemClock.sleep(800);
+        check("recovered after closing and reloading","window.reconnect&&service&&!connecting&&queueFor(state.projects[2]).report?.id",18000);
+        js("window.testP=state.projects[2];window.batchState=()=>queueFor(testP).report;drawer();$('#sideTree [data-a=\"projectMenu:2\"]').click();$('#sheet .openBatch').click()");
+        check("all titles processed","!batchState().running&&$('#batchPanel .batchEntry')",100000);
+        log.append("\nBatch "+js("[batchState().changed,batchState().skipped,batchState().failed,testP.chats.filter(c=>c.remote).map(c=>c.title)]"));
+        check("both titles synced","batchState().changed===2&&testP.chats.some(c=>c.title.includes('咖啡')||c.title.includes('美式'))&&testP.chats.some(c=>c.title.includes('图书')||c.title.includes('闭馆'))",4000);
+        check("draft and foreground project intact","state.pid===0&&testP.chats.find(c=>!c.remote)?.draft==='未发送的草稿 206'",2000);
+        SystemClock.sleep(450);capturePanel(209);
+        tapVisibleButton("#undoBatch");
+        check("restored both previous titles","batchState().undo&&!batchState().running&&batchState().changed===2&&testP.chats.filter(c=>c.remote).every(c=>c.title.startsWith('验收原名'))",22000);
+        js("closePanel();state.projects=state.projects.slice(0,2);state.pid=0;go(null)");
+    }
+
     void panTitles() throws Exception {
         js("closePanel();window.originalProjects=state.projects;state.pid=0;window.tempProfile=service.profile;service.profile={name:'验收',username:'tester'};state.projects=[{name:'标题验收',chats:['整理照片','整理本周咖啡店销售报表并标注最高成本','十二月社区图书馆读者归还提醒文案与借阅统计表'].map((title,i)=>({title,id:801+i,draft:'',named:true,created:1,messages:[]}))}];go(null);drawer()");
         check("two clipped titles measured","document.querySelectorAll('#sideTree .rolling').length===2",4000);
@@ -395,7 +419,7 @@ public class Check extends Instrumentation {
     }
 
     void names() throws Exception {
-        js("window.testDir=proj().cwd;drawer();$('#sideTree .here [data-a^=editProject]').click();$('#editName input').value='验收项目';$('#editName').requestSubmit()");
+        js("window.testDir=proj().cwd;drawer();$('#sideTree .here [data-a^=projectMenu]').click();$('#sheet [data-a^=editProject]').click();$('#editName input').value='验收项目';$('#editName').requestSubmit()");
         check("rename project","proj().name==='验收项目'&&proj().cwd===testDir&&$('#workdir').innerText.includes('验收项目')",1300);
         js("manage();$('#sheet [data-a=renameProject]').click();$('#editName input').value='QA';$('#editName').requestSubmit();fresh();dispatchAction('more');$('#sheet [data-a=renameChat]').click();$('#editName input').value='草稿验收';$('#editName').requestSubmit()");
         check("named draft","current().title==='草稿验收'&&hasContent(current())&&proj().name==='QA'",1000);

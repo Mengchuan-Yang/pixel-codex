@@ -258,7 +258,7 @@ function tree(){
   const children=expanded?chatRows(subset,i)+(more?btn('limit:'+i,'',p.showAll?'收起部分对话':'显示其余 '+(ordered.length-limit)+' 条对话','row extra'):'')+(p.cursor?btn('older:'+i,'','加载更早的对话','row extra'):'')+(p.failure?btn('retry:'+i,'',cut(p.failure+' · 重试'),'row extra'):''):'';
   return '<section class="branch'+(selected?' here':'')+'">'+
    '<div class="branchHead"><button class="fold" aria-expanded="'+expanded+'" data-a="fold:'+i+'">'+icon('folder')+cut(p.name)+icon('chev')+'</button>'+
-   '<button class="nameEdit" data-a="editProject:'+i+'" aria-label="重命名项目">'+icon('dots')+'</button>'+
+   '<button class="nameEdit'+(queueFor(p).report?.running?' batchActive':'')+'" data-a="projectMenu:'+i+'" aria-label="项目选项">'+(queueFor(p).report?.running?icon('spark'):icon('dots'))+'</button>'+
    '<button class="compose" data-a="compose:'+i+'" aria-label="在 '+esc(p.name)+' 新建对话">'+icon('edit')+'</button></div>'+
    children+'</section>';
  }).join('');
@@ -324,7 +324,7 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.5 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.6 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),

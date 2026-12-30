@@ -13,6 +13,10 @@ PROMPT = """你是对话标题编辑。输入是待概括的对话数据，并�
 有多轮时概括主要主题，话题变更时优先反映目前的实际目标。若要求 summary，用一两句中文概括目标、重要进展与未决事项，最多 120 字，不虚构完成状态。"""
 
 
+class SkipTitle(Error):
+    pass
+
+
 def excerpt(text, size):
     if len(text) <= size:
         return text
@@ -67,7 +71,7 @@ async def history(rpc, tid):
         if not cursor:
             break
     if not rows:
-        raise Error('暂无可总结的对话内容')
+        raise SkipTitle('暂无可总结的对话内容')
     # Include older topics in long sessions without filling the context with tool logs.
     if len(rows) > 100:
         rows = rows[:40] + [rows[40 + i*(len(rows)-41)//59] for i in range(60)]
@@ -139,20 +143,27 @@ class Titles:
                 except (Error, TimeoutError, OSError):
                     pass
 
-    async def rename(self, tid, cwd, name, job=None, expected=None):
+    def busy(self,tid):
+        w=self.workspace
+        return tid in w.starting or w.runs.get(tid,{}).get('status')=='inProgress'
+
+    async def rename(self, tid, cwd, name, job=None, expected=None, restore=False, require_idle=False):
         async with self.lock:
             thread = await self.workspace.check_thread(tid, cwd)
-            if job is not None and (self.jobs.get(tid) is not job or thread.get('name') != expected):
-                raise Error('对话名称已变更，已保留新名称')
-            if job is None:
-                self.jobs.pop(tid, None)
+            if restore or job is not None:
+                if self.jobs.get(tid) is not job or thread.get('name')!=expected:
+                    raise SkipTitle('名称已变更，已保留新名称')
+                if (restore or require_idle) and (self.busy(tid) or thread['status']['type']=='active'):
+                    raise SkipTitle('对话已开始执行，已保留原标题')
+            else:
+                self.jobs.pop(tid,None)
             await self.workspace.rpc.call('thread/name/set', dict(threadId=tid, name=name))
             updated = await self.workspace.check_thread(tid, cwd)
             if updated.get('name') != name:
                 raise Error('尚未确认对话名称，请刷新后核对')
             return updated
 
-    async def generate(self, tid, cwd, first):
+    async def generate(self, tid, cwd, first, snapshot=None):
         task = asyncio.current_task()
         try:
             async with asyncio.timeout(38):
@@ -161,11 +172,13 @@ class Titles:
                     if first is None:
                         thread = await self.workspace.check_thread(tid,cwd)
                         expected = thread.get('name')
+                        if snapshot is not None and expected!=snapshot['name']:
+                            raise SkipTitle('排队期间已修改名称')
                         content = await history(self.workspace.rpc, tid)
                     else:
                         content = [dict(user=excerpt(clean(first), 6000))]
                     name, note = await self.infer(content, first is None)
-                    updated = await self.rename(tid, cwd, name, task, expected)
+                    updated = await self.rename(tid, cwd, name, task, expected, require_idle=snapshot is not None)
                     return updated, note
         except TimeoutError:
             raise Error('AI 命名超时，请刷新后重试')
@@ -173,10 +186,10 @@ class Titles:
             if self.jobs.get(tid) is task:
                 del self.jobs[tid]
 
-    def start(self, tid, cwd, first=None):
+    def start(self, tid, cwd, first=None, snapshot=None):
         if tid in self.jobs:
             raise Error('正在生成标题，请稍后再试')
-        task = asyncio.create_task(self.generate(tid, cwd, first))
+        task = asyncio.create_task(self.generate(tid, cwd, first, snapshot))
         self.jobs[tid] = task
         # Failure must never change delivery of the original message.
         task.add_done_callback(lambda t: None if t.cancelled() else t.exception())

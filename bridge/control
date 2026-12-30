@@ -24,7 +24,7 @@ case "$1" in
         -addext subjectAltName=IP:127.0.0.1 -keyout "$state/server.key" -out "$state/server.pem"
     fi
     if [ ! -s "$state/pair.key" ]; then openssl rand -hex 32 > "$state/pair.key"; fi
-    for f in rpc.py server.py workspace.py titles.py suggestions.py journal.py files.py usage.py profile_sync.py control health.py; do
+    for f in rpc.py server.py workspace.py titles.py batches.py suggestions.py journal.py files.py usage.py profile_sync.py control health.py; do
       install -m 700 "$(dirname "$0")/$f" "$base/$f"
     done
     ;;

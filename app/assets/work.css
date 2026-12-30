@@ -68,3 +68,17 @@ body[data-mode="light"] :is(#permission.fullAccess,.perm-full>svg:first-child){c
  body:is(.sliding,.modal) .titleWindow.rolling>span,
  .chatLine .leaf:active .titleWindow.rolling>span{animation-play-state:paused!important}
 }
+
+#batchPanel{padding:0 8px 4px}
+#batchPanel .batchProject{margin:4px 0 16px;overflow-wrap:anywhere}
+.batchLine{display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums;gap:8px}
+.batchLine span{font-size:14px;color:var(--muted)}
+#batchPanel progress{display:block;width:100%;height:9px;margin:16px 0;border-radius:12px;overflow:hidden;accent-color:var(--blue);border:none}
+#batchPanel progress::-webkit-progress-bar{background:var(--line)}
+#batchPanel progress::-webkit-progress-value{background:var(--blue);border-radius:12px}
+#batchPanel .batchStop{justify-content:center;color:var(--muted)}
+#batchPanel .primary{margin-top:20px}
+.batchList{margin-top:18px}
+.batchEntry{padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.batchEntry strong,.batchEntry span{display:block;margin-top:4px;font-size:15px}
+.branchHead .nameEdit.batchActive svg{color:var(--blue);transform:none;stroke-width:2}

@@ -12,6 +12,7 @@ from rpc import Codex, Error
 from suggestions import topics
 from journal import Journal
 from titles import Titles
+from batches import ProjectTitles
 from files import output, groups
 from usage import account, usage
 import profile_sync
@@ -190,6 +191,7 @@ class Workspace:
         self.db.execute('CREATE TABLE IF NOT EXISTS sent(nonce TEXT PRIMARY KEY, thread TEXT, turn TEXT)')
 
         self.journal = Journal(self.db)
+        self.batches = ProjectTitles(self)
 
     def full_access_enabled(self):
         # The operator opts in locally. No RPC changes this setting.
@@ -382,6 +384,10 @@ class Workspace:
             raise Error('工作目录与原会话不一致')
         return thread
 
+    async def project_page(self,cwd,cursor):
+        return await self.rpc.call('thread/list',dict(cwd=cwd,limit=50,cursor=cursor,
+            sortKey='created_at',sortDirection='desc',sourceKinds=['cli','appServer','vscode','exec']))
+
     async def request(self, d):
         op = d['op']
         if op == 'output':
@@ -393,7 +399,7 @@ class Workspace:
         if op == 'tasks':
             return self.journal.items(cwd=project(d['cwd']))
         if op == 'health':
-            return dict(active=bool(self.titles.jobs or self.titles.outputs or self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
+            return dict(active=bool(self.batches.active or self.titles.jobs or self.titles.outputs or self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
         if op == 'memoryTopics':
             return dict(topics=await asyncio.to_thread(topics, project(d['cwd'])))
         if op == 'createFolder':
@@ -420,6 +426,8 @@ class Workspace:
                         starting=d['nonce'] in self.starting)
         cwd = project(d['cwd'])
         tid = d.get('remote')
+        if op == 'projectTitles':
+            return self.batches.request(cwd,d)
         if op == 'compact':
             t=await self.check_thread(tid,cwd)
             if tid in self.starting or self.runs.get(tid,{}).get('status')=='inProgress' or t['status']['type']=='active':
@@ -461,9 +469,10 @@ class Workspace:
                 raise Error('会话不存在')
             return summary(await self.titles.rename(tid,cwd,name.strip()))
         if op == 'list':
-            page = await self.rpc.call('thread/list', dict(cwd=cwd, limit=50, cursor=d.get('cursor'),
-                        sortKey='created_at', sortDirection='desc', sourceKinds=['cli','appServer','vscode','exec']))
-            return dict(chats=[dict(**summary(t),titlePending=t['id'] in self.titles.jobs) for t in page['data'] if t['cwd'] == cwd], cursor=page['nextCursor'])
+            page=await self.project_page(cwd,d.get('cursor'))
+            return dict(chats=[dict(**summary(t),titlePending=t['id'] in self.titles.jobs)
+                               for t in page['data'] if t['cwd']==cwd],cursor=page['nextCursor'],
+                        titleBatch=self.batches.status(cwd,details=False))
         if op == 'skills':
             entries = await self.rpc.call('skills/list', dict(cwds=[cwd]))
             self.skills[cwd] = {s['name']: s['path'] for e in entries['data']
