@@ -845,9 +845,17 @@ final class Experience {
         ok("background cannot repaint foreground","current().id===201&&!pendingPaint&&!flow.textContent.includes('后台更新')&&!hasNewAnswer");
         js("go(42);sc.scrollTop=4500");
         ok("latest recovered on return","br.row().textContent.includes('后台更新')&&input.value===qa280.c.draft");
+        js("window.tail330=br.row();window.noteNode330=tail330.querySelector('.reply p').firstChild;window.operations330=tail330.querySelector('details');textRuns(tail330);br.send({a:'后台更新又一行'})");
+        ok("plain paragraph and index","br.row()===tail330&&noteNode330===br.row().querySelector('.reply p').firstChild&&noteNode330.data==='后台更新又一行'&&renderedExcerpt(tail330,'又一行')");
+        js("br.send({a:'**加粗** 与 $x^2$\\n\\n~~~js\\nconst value = 9;\\n~~~'})");
+        ok("new formatting and math","br.row().querySelector('strong')?.textContent==='加粗'&&br.row().querySelector('.katex')&&br.row().querySelector('.snippet pre')&&br.row().querySelector('details')===operations330");
+        js("setCodeFold(br.row().querySelector('.snippet pre'),true);br.send({a:br.c.messages.at(-1).a+'\\n\\n后续'})");
+        ok("fold survives answer patch","br.row().querySelector('.snippet pre').hidden&&br.row().querySelectorAll('.katex').length===1");
+        js("br.send({a:'<img src=x onerror=alert(1)> & 🍁'});");
+        ok("escaping preserved","!br.row().querySelector('img')&&br.row().textContent.includes('<img src=x onerror=alert(1)> & 🍁')");
         js("window.slow330=[];window.fast330=[]");
         for(int round=0;round<12;round++){
-            js("for(let i=0;i<8;i++){let fast=i%2===0;(fast?fast330:slow330).push(br.time(fast,"+round+"*8+i))}");
+            js("for(let i=0;i<8;i++){let fast=(i+"+round+")%2===0;(fast?fast330:slow330).push(br.time(fast,"+round+"*8+i))}");
             waitMs(160);
         }
         t.log.append("\nstreaming ms "+js("[slow330,fast330].map(a=>a.slice(4).sort((a,b)=>a-b).map(x=>+x.toFixed(2)))"));

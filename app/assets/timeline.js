@@ -72,6 +72,30 @@ function streamingRow(c,item){
     old.nodes.at(-1)!==flow.lastElementChild)return null;
  return old.nodes.at(-1);
 }
+// While a task runs, answer-only changes cannot add an output gallery
+// or reply actions. Leave the question, operation log and status mounted.
+function patchAnswer(c,item,row){
+ if(!row||item.status!=='inProgress'||finding||row.classList.contains('located')||
+    row.querySelector('.webRunning'))return false;
+ const i=c.messages.length-1,prev=mountedTurns.rows[i],next=turnSnapshot(c,item);
+ if(prev.q!==next.q||prev.meta!==next.meta||prev.a===next.a)return false;
+ const reply=row.querySelector(':scope>.reply.rich');
+ if(!reply)return false;
+ const html=markdown(item.a,item),p=reply.firstElementChild;
+ // Update a plain paragraph in place only when the renderer returned
+ // exactly the literal answer. A markdown or math transition reparses it.
+ if(p?.tagName==='P'&&reply.childElementCount===1&&p.childNodes.length===1&&
+    p.firstChild.nodeType===3&&html==='<p>'+item.a+'</p>\n'&&!/[<$\\&]/.test(item.a)){
+  p.firstChild.data=item.a;
+ }else{
+  const reading=captureReading(row);
+  reply.innerHTML=html;
+  typeset(row);restoreReading(row,reading);
+ }
+ indexedText.delete(row);
+ mountedTurns.rows[i]=next;
+ return true;
+}
 function patchTranscript(c,latest=null){
  if(streamingRow(c,latest)){
   const i=c.messages.length-1;

@@ -137,7 +137,7 @@ qa280.streamFixture=()=>{
   time:(fast,i)=>{
    const update={...c.messages.at(-1),a:'水渠边的脚印 '+i};
    const t=performance.now();
-   updateMessage(c,update);paint(c,false,fast?update:null);
+   updateMessage(c,update);paint(c,false,fast?update:null);void sc.scrollHeight;
    return performance.now()-t;
   }
  };

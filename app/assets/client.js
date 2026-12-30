@@ -147,10 +147,20 @@ function paint(c,follow=false,latest=null){
  if(current()!==c)return;
  $('#threadCLI').hidden=!c.remote||!service?.termux;
  $('#threadDirectory').hidden=!c.messages.length;
- if(!follow&&!c.approval&&!c.readError&&(latest||pendingPaint===c)&&selectedIn(streamingRow(c,latest)||flow)){
+ const row=streamingRow(c,latest);
+ if(!follow&&!c.approval&&!c.readError&&(latest||pendingPaint===c)&&selectedIn(row||flow)){
   pendingPaint=c;sizeInput();return;
  }
  pendingPaint=null;
+ if(row&&!follow&&$('#send').dataset.a==='stop'){
+  const end=atEnd();
+  if(patchAnswer(c,latest,row)){
+   // Everything above the tail is unchanged. A reader away from the
+   // bottom needs no layout readback or adjustment.
+   if(end)toEnd();
+   return;
+  }
+ }
  if(follow)endFinding();
  const position=follow?null:readPosition();
  flow.className='';
