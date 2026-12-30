@@ -172,6 +172,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         foreground=true;
+        if(WorkspaceSession.enabled(this)&&!WorkspaceSession.active()&&!WorkspaceSession.set(this,true))
+            js("window.toast && toast('暂时无法启动后台常驻')");
         js("window.reconnect && reconnect()");
         applyMode();
     }
@@ -194,6 +196,17 @@ public class MainActivity extends Activity {
             }
         }
         @JavascriptInterface public void timedNotifications(){TimedNotices.register(MainActivity.this);}
+        @JavascriptInterface public boolean resident(){return WorkspaceSession.enabled(MainActivity.this);}
+        @JavascriptInterface public void setResident(boolean on){
+            page.post(()->{
+                if(!foreground||!hasPage()||!hasWindowFocus()||!HOME.equals(page.getUrl()))return;
+                if(!WorkspaceSession.set(MainActivity.this,on)){
+                    js("toast('暂时无法启动后台常驻')");
+                    return;
+                }
+                js("window.refreshResident && refreshResident()");
+            });
+        }
         @JavascriptInterface public void diagram(String source){page.post(()->Viewer.diagram(MainActivity.this,source));}
         @JavascriptInterface public void pick(String kind){page.post(()->picker.open(kind));}
         @JavascriptInterface public void rootInfo(){

@@ -93,6 +93,15 @@ final class Experience {
         case "uxOptics": drawerGlass();break;
         case "uxEditor": editor();break;
         case "uxIdle": idle();break;
+        case "uxResident": resident();break;
+        case "uxResidentIdle":
+            try{
+                t.runOnMainSync(()->WorkspaceSession.set(host,true));
+                awaitSession(true);
+                idle();
+                awaitSession(true);
+            }finally{t.runOnMainSync(()->WorkspaceSession.set(host,false));}
+            break;
         case "uxTerminalIcons": terminalIcons();break;
         case "uxTerminal": terminal();break;
         case "uxNav": navGeometry();break;
@@ -1063,6 +1072,67 @@ final class Experience {
         js("draftEditor();$('#largeDraft').blur()");
         waitMs(450);
         ok("compact draft controls","sheet.scrollWidth<=sheet.clientWidth+1&&$('#finishDraft').getBoundingClientRect().right<=innerWidth");
+    }
+    void awaitSession(boolean expected)throws Exception{
+        for(int i=0;i<60&&WorkspaceSession.active()!=expected;i++)waitMs(50);
+        if(WorkspaceSession.active()!=expected||WorkspaceSession.enabled(host)!=expected)
+            throw new AssertionError("workspace session did not change");
+        t.log.append("\nPASS session active = "+expected);
+    }
+    // Runs outside the page-based suite as the test removes the entire QA task.
+    void residentExit()throws Exception{
+        try{
+            t.runOnMainSync(()->WorkspaceSession.set(host,true));
+            awaitSession(true);
+            t.runOnMainSync(()->host.moveTaskToBack(true));
+            waitMs(1300);
+            awaitSession(true);
+            t.runOnMainSync(host::finishAndRemoveTask);
+            for(int i=0;i<60&&WorkspaceSession.active();i++)waitMs(50);
+            waitMs(1200);
+            if(WorkspaceSession.active()||!host.isDestroyed()||!WorkspaceSession.enabled(host))
+                throw new AssertionError("task removal must stop the session and keep the preference");
+            t.log.append("\nPASS removing QA task stops session");
+            MainActivity reopened=(MainActivity)t.startActivitySync(new android.content.Intent(
+                t.getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            if(reopened==host)throw new AssertionError("task was not removed");
+            awaitSession(true);
+            t.log.append("\nPASS explicit launch restores session");
+        }finally{t.runOnMainSync(()->WorkspaceSession.set(host,false));}
+    }
+    void resident()throws Exception{
+        try{
+            t.runOnMainSync(()->WorkspaceSession.set(host,false));
+            awaitSession(false);
+            js("preferences()");
+            ok("resident off in settings","$('[data-a=resident] small').textContent==='已关闭'");
+            tap("[data-a=resident]");
+            ok("explain quick return","$('#residentPanel')&&$('[data-a=residentOn]')");
+            tap("[data-a=residentOn]");
+            awaitSession(true);
+            ok("session started","PixelDevice.resident()&&$('[data-a=residentOff]')");
+            tap("[data-a=preferences]");
+            ok("resident on in settings","$('[data-a=resident] small').textContent==='已开启'");
+            tap("[data-a=resident]");
+            tap("[data-a=residentOff]");
+            awaitSession(false);
+            ok("session disabled","!PixelDevice.resident()&&$('[data-a=residentOn]')");
+            tap("[data-a=residentOn]");
+            awaitSession(true);
+            android.app.NotificationManager nm=host.getSystemService(android.app.NotificationManager.class);
+            if(nm.areNotificationsEnabled()){
+                android.app.Notification note=null;
+                for(android.service.notification.StatusBarNotification item:nm.getActiveNotifications())
+                    if(item.getId()==172)note=item.getNotification();
+                if(note==null||note.contentIntent==null||note.actions.length!=1)
+                    throw new AssertionError("session notification");
+                note.actions[0].actionIntent.send();
+                awaitSession(false);
+                t.log.append("\nPASS notification stops session");
+            }
+        }finally{
+            t.runOnMainSync(()->WorkspaceSession.set(host,false));
+        }
     }
     void idle()throws Exception{
         js("state.skin='glass';theme();qa280.history();go(42);input.blur();sc.scrollTop=1500");

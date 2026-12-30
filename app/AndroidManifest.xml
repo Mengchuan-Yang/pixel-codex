@@ -8,6 +8,9 @@
 <application android:usesCleartextTraffic="false" android:allowBackup="false" android:label="Pixel Codex" android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar">
 <provider android:name=".Outputs" android:authorities="local.pixelagent.codex.outputs" android:exported="false" android:grantUriPermissions="true"/>
 <service android:name=".TimedNotices" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+<service android:name=".WorkspaceSession" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="specialUse">
+<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled workspace session for switching between chat and Termux, with quick return and stop actions"/>
+</service>
 <service android:name=".Monitor" android:exported="false" android:foregroundServiceType="specialUse">
 <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Monitor user initiated local Codex tasks for time-sensitive approvals and completion"/>
 </service>

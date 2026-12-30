@@ -339,7 +339,7 @@ function transcript(c){
 }
 function connection(){
  panel('本机服务','<p>'+esc(service?service.version+' · '+accountName():offline||'尚未连接')+'</p>'+
- '<p>打开 Termux 后回到这里重连。若服务没有启动，在 Termux 执行</p><pre>~/pixel-codex/bridge/control start</pre>'+
+ '<p>打开 Termux 后回到这里重连。若服务没有启动，在 Termux 执行</p><pre>~/.local/lib/pixel-codex/control start</pre>'+
  btn('refresh','down','重新连接')+btn('termux','laptop','打开 Termux'));
  reconnect();
 }
@@ -781,6 +781,7 @@ const clientActions={
  connection,manage,models,activity,preview,workspaces,strength:()=>models(true),
  history:()=>loadCurrent(true,true),
  notifications:()=>window.PixelDevice.permission()?toast('已允许后台任务通知'):PixelDevice.requestNotifications(),
+ resident:()=>residentPanel(),residentOn:()=>PixelDevice.setResident(true),residentOff:()=>PixelDevice.setResident(false),
  termux:()=>PixelDevice.termux(),stop:()=>control('stop'),
  refresh:async()=>{closePanel();await reconnect();toast(service?'已刷新本机项目':offline||'无法连接')},
  clearSkill:()=>selectTool('skill',null),removeFile:()=>{delete attachmentOwner().attachment;syncSelection();closePanel()},

@@ -120,9 +120,26 @@ function preferences(){
   menuGroup('工作台',[['manage','folder','项目与权限'],['models','code','模型与推理强度'],
    ['recall','pin','记忆库'],['nativeMemory','pin','Codex 记忆设置'],
    ['notifications','notice','任务通知',window.PixelDevice?.permission()?'已授权':'未授权']])+
-  menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],['maintenance','down','更新与备份'],
+  menuGroup('本机',[['connection','laptop','本机服务',service?'已连接':'离线'],
+   window.PixelDevice?.resident&&['resident','pin','后台常驻',PixelDevice.resident()?'已开启':'已关闭'],
+   ['maintenance','down','更新与备份'],
    ['rootInfo','shield','Root 权限'],['about','info','关于 Pixel Codex','3.2.1']])+'</section>');
 }
+function residentPanel(){
+ const on=PixelDevice.resident();
+ panel('后台常驻','<section id="residentPanel"><p>保持工作台在后台运行，方便往返 Termux。空闲时不轮询，也不会唤醒手机。</p>'+
+  '<p>从最近任务划掉 Pixel Codex 会结束本次常驻。下次打开时按此设置恢复。关闭常驻不影响正在执行的任务。</p>'+
+  (PixelDevice.permission()?'<p>可从常驻通知返回工作台或关闭常驻。</p>':'<p>允许任务通知后，可以从通知栏快速返回。</p>')+
+  btn(on?'residentOff':'residentOn','pin',on?'关闭常驻':'开启常驻','primary')+
+  btn('preferences','back','返回设置')+'</section>');
+}
+function refreshResident(){
+ if(!body.classList.contains('modal')||!window.PixelDevice?.resident)return;
+ const on=PixelDevice.resident(),label=$('[data-a=resident] small');
+ if(label)label.textContent=on?'已开启':'已关闭';
+ if($('#residentPanel')&&!!$('[data-a=residentOff]')!==on)residentPanel();
+}
+window.addEventListener('focus',refreshResident);
 function focusReading(on){
  if(on&&(!current()?.messages.length||editingDocument()))return;
  if(body.classList.contains('focusRead')===on)return;

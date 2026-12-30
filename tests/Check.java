@@ -61,6 +61,7 @@ public class Check extends Instrumentation {
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
             else if(part.startsWith("uxAudit"))audit271();
+            else if(part.equals("uxResidentExit"))new Experience(this,a).residentExit();
             else if(part.startsWith("ux"))new Experience(this,a).run();
             else if(part.equals("native271"))native271(a);
             else if(part.equals("smooth277"))downloaded274(a);
