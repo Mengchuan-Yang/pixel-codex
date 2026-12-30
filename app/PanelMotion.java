@@ -131,7 +131,10 @@ final class PanelMotion {
         lens.setFloatUniform("refractionAmount",-25*unit);
         lens.setFloatUniform("depthEffect",.14f);
         armed=token;
-        shift=extent;
+        // Install the fully closed lens BEFORE the WebView makes its untransformed
+        // sheet visible. A visual-state callback fences a future draw, not earlier
+        // compositor frames (especially while Chromium is starting up).
+        draw(extent);
         host.js("window.panelArmed && panelArmed("+token+")");
     }
     private void draw(float distance){
@@ -187,7 +190,6 @@ final class PanelMotion {
             page().postVisualStateCallback(id,new WebView.VisualStateCallback(){
                 public void onComplete(long n){
                     if(n!=generation||anim!=animation||!host.hasPage())return;
-                    draw(shift);
                     anim.start();
                 }
             });
