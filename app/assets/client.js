@@ -1,7 +1,7 @@
 'use strict';
 // Keep drafts and thread references. Rehydrate transcripts from Codex on demand.
 const volatileKeys=new Set(['messages','loading','failure','cursor','older','attachment','running','sending',
- 'loaded','watch','readError','skillNames','refreshing','approval','ticket','steering','usage']);
+ 'loaded','watch','readError','skillNames','refreshing','approval','ticket','steering','usage','titlePending','titleWatch','renaming']);
 let service=null,connecting=false,offline='',sequence=0,choice=null;
 const calls=new Map();
 const nextId=()=>state.serial=Math.max(Date.now(),(state.serial||0)+1);
@@ -49,6 +49,7 @@ function mergeChat(p,info){
   Object.assign(c,info);
   if(c.pendingName)c.title=c.pendingName;
  }
+ if(info.titlePending&&!c.pendingName)watchTitle(p,c);
  return c;
 }
 async function syncProject(p,older=false){
@@ -154,6 +155,7 @@ function bind(p,c,ack){
  if(save())for(const f of sent)if(f.id)window.PixelLink?.discard?.(f.id);
  if(current()===c){input.value=c.draft;syncSelection();paint(c,true)}
  refreshTrees();watch(p,c);
+ if(ack.titlePending&&!c.pendingName)watchTitle(p,c);
  if(c.pendingName)writeTitle(p,c,c.pendingName).catch(()=>toast('对话名称暂未同步，请重新保存名称'));
 }
 async function recover(p,c){
@@ -197,7 +199,7 @@ async function send(confirmed=false){
  render(false);
  try{
   window.PixelDevice?.watch?.(c.pending.nonce);
-  const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,nonce:c.pending.nonce,model:c.pending.model,
+  const ack=await rpc('send',{cwd:p.cwd,remote:c.remote,text,autoTitle:!c.remote&&!c.pendingName,nonce:c.pending.nonce,model:c.pending.model,
     effort:c.pending.effort,following:!state.model,permissionMode:permissionMode(p,c),readonly:p.readonly===true,full:fullAccess(p,c),plan:c.plan,skill:c.plugin,attachments:c.files});
   c.loaded=true;c.readError='';bind(p,c,ack);
  }catch(e){
@@ -410,9 +412,58 @@ function make(){
 function validProjectName(s){
  return s&&s.length<=52&&!/[/\\\x00-\x1f]/.test(s)&&s!=='.'&&s!=='..';
 }
+async function watchTitle(p,c){
+ if(c.titleWatch||c.renaming)return;
+ const token=c.titleWatch=nonce(),remote=c.remote;
+ c.titlePending=true;refreshTrees();
+ try{
+  for(let round=0;round<35&&c.titleWatch===token;round++){
+   await new Promise(resolve=>setTimeout(resolve,round<6?850:1600));
+   if(c.titleWatch!==token||!service||!p.chats.includes(c)||!state.projects.includes(p))return;
+   const info=await rpc('titleStatus',{cwd:p.cwd,remote});
+   if(c.titleWatch!==token||c.remote!==remote)return;
+   if(info.pending)continue;
+   if(info.remote===remote&&info.named){c.title=info.title;c.named=true;save()}
+   else if(!c.named)toast('未生成标题，可长按对话重试');
+   return;
+  }
+ }catch{}finally{
+  if(c.titleWatch===token){delete c.titleWatch;delete c.titlePending;refreshTrees()}
+ }
+}
+function titleOptions(p,c){
+ const i=state.projects.indexOf(p);
+ if(i<0||!p.chats.includes(c))return;
+ const key=':'+i+':'+c.id;
+ panel('对话名称','<p class="titlePreview">'+esc(c.title)+'</p>'+
+  (c.remote?btn('aiTitle'+key,'spark','AI 总结并重命名','row aiTitle')+
+    '<p>根据已发送的对话内容生成摘要和短标题，不改变聊天记录。</p>':'<p>发送第一条消息后，AI 会自动起名。手动设置的名称会保留。</p>')+
+  btn('editChat'+key,'edit','手动重命名')+btn('dismiss','','取消'));
+}
+async function summarizeTitle(p,c){
+ if(!c.remote||c.running||c.sending||c.pending){toast('请先等当前消息处理完成');return}
+ if(c.titlePending||c.renaming){toast('AI 正在为这条对话命名');return}
+ const remote=c.remote,key=':'+state.projects.indexOf(p)+':'+c.id;
+ c.renaming=true;
+ panel('AI 总结并重命名','<p id="titleProgress" role="status">正在阅读对话并提炼主题…</p><p>可以先返回，完成后会自动更新对话名称。</p>'+btn('dismiss','back','返回'));
+ const marker=$('#titleProgress'),visible=()=>body.classList.contains('modal')&&marker===$('#titleProgress');
+ try{
+  const result=await rpc('aiTitle',{cwd:p.cwd,remote});
+  if(!c.renaming||c.remote!==remote||result.remote!==remote||!p.chats.includes(c))return;
+  c.title=result.title;c.named=true;delete c.pendingName;save();refreshTrees();
+  if(!visible()){toast('已重命名为「'+c.title+'」');return}
+  panel('已重命名','<div id="titleResult"><strong>'+esc(c.title)+'</strong><p>'+esc(result.recap)+'</p></div>'+
+   btn('editChat'+key,'edit','编辑名称')+btn('dismiss','check','完成','primary'));
+ }catch(e){
+  if(!c.renaming)return;
+  if(visible())panel('未能完成命名','<p>'+esc(e.error||'请刷新后再试')+'</p>'+btn('aiTitle'+key,'spark','重试')+btn('dismiss','','返回'));
+  else toast(e.error||'未能完成命名，请刷新后再试');
+ }finally{delete c.renaming;refreshTrees()}
+}
 async function writeTitle(p,c,name){
  const result=await rpc('renameThread',{cwd:p.cwd,remote:c.remote,name});
  if(result.remote!==c.remote||result.title!==name)throw {error:'请刷新后核对对话名称'};
+ delete c.titleWatch;delete c.titlePending;delete c.renaming;
  c.title=name;c.named=true;delete c.pendingName;
  save();refreshTrees();
 }
@@ -422,7 +473,8 @@ function editName(p,c){
  panel(project?'重命名项目':'重命名对话','<form id="editName">'+
   '<input aria-label="新名称" required autocomplete="off" maxlength="'+(project?52:120)+'">'+
   '<p>'+(project?'只修改显示名称，原文件夹和对话保持不变。':c.remote?'名称会同步到本机 Codex 会话。':'首次发送后将同步到本机 Codex。')+'</p>'+
-  '<button class="primary">保存名称</button></form>');
+  '<button class="primary">保存名称</button></form>'+
+  (c?.remote?btn('aiTitle:'+state.projects.indexOf(p)+':'+c.id,'spark','AI 总结并重命名','row aiTitle'):''));
  const form=$('#editName'),field=form.querySelector('input'),button=form.querySelector('button');
  field.value=title;field.focus();field.select();
  form.onsubmit=async e=>{
@@ -650,6 +702,11 @@ function clientAction(key,i,id){
  if(key==='decision'){control('approve',i===1,id);return true}
  if(key==='skill'){selectTool('skill',proj().skillNames[i]);return true}
  if(key==='older'||key==='retry'){syncProject(state.projects[i],key==='older');return true}
+ if(key==='aiTitle'){
+  const p=state.projects[i],c=p?.chats.find(t=>t.id===Number(id));
+  if(c)summarizeTitle(p,c);
+  return true;
+ }
  if(key==='editProject'||key==='editChat'){
   const p=state.projects[i],c=p?.chats.find(t=>t.id===Number(id));
   if(p&&(key==='editProject'||c))editName(p,key==='editChat'?c:null);

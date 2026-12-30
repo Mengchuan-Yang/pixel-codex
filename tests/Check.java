@@ -59,6 +59,7 @@ public class Check extends Instrumentation {
             check("paired TLS to Codex","window.reconnect&&service&&!connecting&&service.models.length",20000);
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
+            else if ("pan".equals(part)) panTitles();
             else if ("panel".equals(part)) panelTest();
             else if ("restore202".equals(part)) restore202();
             else if ("ideas".equals(part)) suggestions();
@@ -73,6 +74,7 @@ public class Check extends Instrumentation {
                 else if ("reference".equals(part)) referenceTest();
                 else if ("flow".equals(part)) flowTest();
                 else if ("workbench".equals(part)) workbench();
+                else if ("titles".equals(part)) titles();
                 else if ("names".equals(part)) names();
                 else if ("preview".equals(part)) preview();
                 else if ("prepare".equals(part)) prepare();
@@ -343,6 +345,53 @@ public class Check extends Instrumentation {
         check("project opens at created path","proj().cwd==="+JSONObject.quote(cwd+"/"+child)+"&&proj().name===child204&&current()&&!current().remote&&!proj().refreshing&&!proj().failure",9000);
         js("location.reload()");SystemClock.sleep(700);
         check("project directory survives relaunch","window.reconnect&&service&&!connecting&&proj().cwd==="+JSONObject.quote(cwd+"/"+child)+"&&!proj().failure",17000);
+    }
+
+    void panTitles() throws Exception {
+        js("closePanel();window.originalProjects=state.projects;state.pid=0;window.tempProfile=service.profile;service.profile={name:'验收',username:'tester'};state.projects=[{name:'标题验收',chats:['整理照片','整理本周咖啡店销售报表并标注最高成本','十二月社区图书馆读者归还提醒文案与借阅统计表'].map((title,i)=>({title,id:801+i,draft:'',named:true,created:1,messages:[]}))}];go(null);drawer()");
+        check("two clipped titles measured","document.querySelectorAll('#sideTree .rolling').length===2",4000);
+        js("window.pans=[...document.querySelectorAll('#sideTree .titleWindow')];window.offset205=()=>pans[1].firstElementChild.getBoundingClientRect().left-pans[1].getBoundingClientRect().left;window.end205=()=>pans[1].firstElementChild.getBoundingClientRect().right-pans[1].getBoundingClientRect().right");
+        check("short title and initial position stable","!pans[0].classList.contains('rolling')&&Math.abs(offset205())<1",900);
+        SystemClock.sleep(340);capturePanel(206);
+        check("visible title actually moves","offset205()<-6&&end205()>2",6000);
+        log.append("\nMoving "+js("[offset205(),end205(),getComputedStyle(pans[1].firstElementChild).animationTimingFunction]"));
+        check("last character visible without clipping","end205()<=0.5&&end205()>-1.1",8500);
+        SystemClock.sleep(360);capturePanel(207);
+        check("holds at the end","Math.abs(end205())<=1.1&&pans[0].firstElementChild.getAnimations().length===0",700);
+        check("returns to first character","Math.abs(offset205())<=1",10000);
+        js("closePanel();state.projects=originalProjects;service.profile=tempProfile;state.pid=0;go(null)");
+    }
+
+    void titles() throws Exception {
+        js("go(create().id);proj().readonly=true;state.model=null;state.effort=null;syncSelection();input.value='麻烦你帮我想想，给社区咖啡店做一份每周销售趋势表，应该列哪些字段？只回四个字段名，不用工具。';input.oninput();$('#send').click()");
+        check("first instruction accepted","current()?.remote&&current().submitted",28000);
+        check("first reply and background title complete","!current().running&&current().loaded&&!current().titlePending",65000);
+        log.append("\nFirst "+js("[current().named,current().title.slice(0,26),current().messages.length]"));
+        check("AI named once without extra messages","current().named&&/咖啡|销售|周销/.test(current().title)&&current().title.length<=24&&current().messages.length===1",2000);
+        js("window.first205=current().title;window.orig205=current().remote;input.value='现在改成社区图书馆的借阅管理，重点做逾期还书提醒。写一条简短提醒短信，不再做咖啡店表格。仅返回文案，不用工具。';input.oninput();$('#send').click()");
+        check("second turn stays in thread","current().running&&current().remote===orig205",22000);
+        check("original title retained on follow-up","!current().running&&current().loaded&&current().title===first205&&current().messages.length===2",55000);
+        js("window.chat205=current();go(create().id);input.value='别处的草稿';input.oninput();drawer();window.row205=document.querySelector('[data-a=\"thread:'+state.pid+':'+chat205.id+'\"]');row205.scrollIntoView({block:'center'})");
+        SystemClock.sleep(620);
+        int[] pos=new int[2];runOnMainSync(()->w.getLocationOnScreen(pos));
+        int x=pos[0]+Integer.parseInt(js("Math.round((row205.getBoundingClientRect().left+80)*devicePixelRatio)"));
+        int y=pos[1]+Integer.parseInt(js("Math.round((row205.getBoundingClientRect().top+20)*devicePixelRatio)"));
+        if(!w.hasWindowFocus())throw new AssertionError("test lost focus");
+        long t=SystemClock.uptimeMillis();
+        for(int a:new int[]{0,1}){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),a,x,y,0);
+            e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            getUiAutomation().injectInputEvent(e,true);e.recycle();SystemClock.sleep(a==0?760:350);
+        }
+        check("system long press targets another conversation","$('#sheet .aiTitle')&&body.classList.contains('modal')&&$('#sheet .titlePreview').textContent===first205&&current()!==chat205",3000);
+        tapVisibleButton("#sheet .aiTitle");
+        check("recap received","$('#titleResult')||$('#sheet h3').textContent.includes('未能')",49000);
+        log.append("\nRetitle "+js("[$('#sheet h3').textContent,chat205.title.slice(0,26),$('#titleResult p')?.textContent.slice(0,120)]"));
+        check("summary reflects topic change","$('#titleResult')&&/图书|还书|借阅|逾期/.test(chat205.title)&&$('#titleResult strong').textContent===chat205.title",2000);
+        check("other draft unchanged","input.value==='别处的草稿'&&!current().remote&&chat205.messages.length===2&&chat205.remote===orig205",1200);
+        js("closePanel();state.expected205=chat205.title;go(chat205.id);save();location.reload()");
+        SystemClock.sleep(1000);
+        check("persisted title and no extra turns","window.reconnect&&service&&!connecting&&current()?.loaded&&current().title===state.expected205&&current().messages.length===2&&current().named",20000);
     }
 
     void names() throws Exception {

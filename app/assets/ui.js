@@ -2,6 +2,7 @@
 const $=s=>document.querySelector(s), body=document.body, input=$('#input'),
   flow=$('#flow'), sc=$('#scroll'), sheet=$('#sheet'), aside=$('aside'), pull=$('#pull');
 const paths={
+ spark:'M10 3c0 6 3 9 8 9-5 0-8 3-8 9 0-6-3-9-8-9 5 0 8-3 8-9ZM19 2v6m-3-3h6M19 16v4m-2-2h4',
  hand:'M5 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v6-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v8-2a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a7 7 0 0 1-7-7ZM17 12c-3 0-5 2-5 5',
  autoCheck:'M12 2 4 6v6a10 10 0 0 0 8 10 10 10 0 0 0 8-10V6ZM8.7 12.2l2.3 2.3 4.6-5.4',
  readLock:'M12 2 4 6v6a10 10 0 0 0 8 10 10 10 0 0 0 8-10V6ZM9 11h6v5H9ZM10.5 11V9a1.5 1.5 0 0 1 3 0v2',
@@ -144,6 +145,7 @@ function render(animate=true){
  if(state.hub)setupHub();else $('#hub').innerHTML='';
  body.classList.toggle('home',home);body.classList.toggle('browse',!!state.browse);
  input.placeholder='Ask Codex';
+ $('#catalogScroll')?.releaseTitles?.();
  if(state.browse&&!state.hub)displayProjects();else $('#catalog').innerHTML='';
  $('#project').innerHTML=home&&state.pid===0?'':cut(proj().name)+icon('chev');
  input.value=home?(proj().homeDraft||''):c.draft;sizeInput();
@@ -179,11 +181,67 @@ function panel(title,html){
  $('#query').blur();input.blur();body.classList.remove('drawer');body.classList.add('open','modal');
  sheet.innerHTML='<h3>'+esc(title)+'</h3>'+html;sheet.scrollTop=0;
 }
+// Resolve a long press against the pressed row even when another chat is open.
+let chatHold,swallowChatClick=false;
+function cancelChatHold(){
+ if(chatHold)clearTimeout(chatHold.timer);
+ chatHold=null;
+}
+document.addEventListener('pointerdown',e=>{
+ cancelChatHold();swallowChatClick=false;
+ const row=e.target.closest('.chatLine .leaf');
+ if(!row||!e.isPrimary||e.button!==0)return;
+ const [,pid,id]=row.dataset.a.split(':'),p=state.projects[+pid],c=p?.chats.find(v=>v.id===+id);
+ if(!c)return;
+ chatHold={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
+  chatHold=null;
+  if(!row.isConnected||slide?.active)return;
+  swallowChatClick=true;cancelSlide();
+  if(state.haptic!==false)window.PixelDevice?.tick?.();
+  titleOptions(p,c);
+ },500)};
+},true);
+document.addEventListener('pointermove',e=>{
+ if(chatHold&&Math.hypot(chatHold.x-e.clientX,chatHold.y-e.clientY)>8)cancelChatHold();
+},true);
+for(const type of ['pointerup','pointercancel','scroll'])document.addEventListener(type,cancelChatHold,true);
+window.addEventListener('blur',cancelChatHold);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.chatLine .leaf'))e.preventDefault()});
+document.addEventListener('click',e=>{
+ if(swallowChatClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();swallowChatClick=false}
+},true);
+// Re-measure only visible rows. The label moves inside a fixed viewport,
+// leaving the pin, unread dot and menu at their normal hit targets.
+function observeTitles(root){
+ if(!root||!window.IntersectionObserver||!window.ResizeObserver)return;
+ root.releaseTitles?.();
+ const size=new ResizeObserver(entries=>{
+  for(const {target:box,contentRect} of entries){
+   const text=box.firstElementChild;
+   const overflow=Math.ceil(text.getBoundingClientRect().width-contentRect.width);
+   if(overflow<=0||!contentRect.width){box.classList.remove('rolling');continue}
+   const seconds=2.4+Math.max(1.1,overflow/38);
+   box.style.setProperty('--travel',-overflow+'px');
+   box.style.setProperty('--duration',seconds+'s');
+   box.style.setProperty('--hold',(120/seconds)+'%');
+   box.classList.add('rolling');
+  }
+ });
+ const visible=new IntersectionObserver(entries=>{
+  for(const {target:box,isIntersecting} of entries){
+   if(isIntersecting)size.observe(box);
+   else{size.unobserve(box);box.classList.remove('rolling')}
+  }
+ },{root,threshold:0.01});
+ root.querySelectorAll('.titleWindow').forEach(box=>visible.observe(box));
+ root.releaseTitles=()=>{visible.disconnect();size.disconnect()};
+}
 function chatRows(list,pid=state.pid){
  return list.map(c=>{
   const sel=pid===state.pid&&state.tid===c.id;
-  const label=c.running?'执行中 · '+c.title:c.draft?'草稿 · '+(c.named||c.pendingName?c.title:c.draft):c.title;
-  return '<div class="chatLine">'+btn('thread:'+pid+':'+c.id,'',cut(label)+(c.pin?icon('pin'):'')+
+  const title=c.renaming?'AI 总结中…':c.titlePending?'AI 命名中…':c.title;
+  const label=c.running?'执行中 · '+title:c.draft?'草稿 · '+(c.remote||c.pendingName?title:c.draft):title;
+  return '<div class="chatLine">'+btn('thread:'+pid+':'+c.id,'','<span class="cut titleWindow"><span>'+esc(label)+'</span></span>'+(c.pin?icon('pin'):'')+
     (c.dot?'<span aria-label="未读" class="dot"></span>':''),'row leaf'+(sel?' selected':''))+
     '<button class="nameEdit" aria-label="重命名对话" data-a="editChat:'+pid+':'+c.id+'">'+icon('dots')+'</button></div>';
  }).join('');
@@ -211,6 +269,7 @@ function treeHeading(){
 function drawer(){
  hideMenu();
  $('#query').blur();input.blur();body.classList.remove('modal');body.classList.add('open','drawer');
+ $('#list')?.releaseTitles?.();
  aside.innerHTML='<div id="list">'+btn('home','home','Home','row top'+(!state.hub&&!state.browse&&!current()?' selected':''))+
  btn('projects','projects','Projects','row top'+(state.browse&&!state.hub?' selected':''))+btn('hub','more','More','row top'+(state.hub?' selected':''))+
  '<hr>'+btn('make','plus','新建项目','row make')+'<div id="sideTree">'+tree()+'</div></div>'+
@@ -221,13 +280,14 @@ function drawer(){
 }
 function revealBranch(selector){
  const list=$(selector), item=$(selector+' .selected.leaf')||$(selector+' .here');
+ observeTitles(list);
  if(!item?.getBoundingClientRect)return;
  const delta=item.getBoundingClientRect().top-list.getBoundingClientRect().top;
  if(delta>list.clientHeight-65)list.scrollTop+=delta-list.clientHeight*.44;
 }
 function refreshTrees(){
- if(state.browse&&!state.hub)$('#fullTree').innerHTML=tree();
- if(body.classList.contains('drawer'))$('#sideTree').innerHTML=tree();
+ if(state.browse&&!state.hub){$('#fullTree').innerHTML=tree();observeTitles($('#catalogScroll'))}
+ if(body.classList.contains('drawer')){$('#sideTree').innerHTML=tree();observeTitles($('#list'))}
 }
 function projects(){
  state.hub=false;closePanel();input.blur();state.browse=true;render(false);
@@ -264,7 +324,7 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.4 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.5 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),

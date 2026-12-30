@@ -11,6 +11,7 @@ from pathlib import Path
 from rpc import Codex, Error
 from suggestions import topics
 from journal import Journal
+from titles import Titles
 from files import output, groups
 from usage import account, usage
 import profile_sync
@@ -179,6 +180,7 @@ class Workspace:
         self.profile_lock=asyncio.Lock()
         self.rpc = Codex(self.notice, self.lost)
         self.runs = {}
+        self.titles = Titles(self)
         self.starting = set()
         self.approvals = {}
         self.changes = {}
@@ -241,6 +243,7 @@ class Workspace:
         return row
 
     def lost(self):
+        self.titles.lost()
         for run in self.runs.values():
             if run['status'] == 'inProgress':
                 run.update(status='failed', error='服务已中断，刷新历史后再决定是否重试')
@@ -273,6 +276,9 @@ class Workspace:
                 asyncio.get_running_loop().call_later(120, self.expire, token)
             else:
                 self.rpc.send(dict(id=packet['id'], error=dict(code=-32601, message='Unsupported request')))
+            return
+        if tid in self.titles.outputs:
+            self.titles.notice(method,p)
             return
         if method == 'serverRequest/resolved':
             for token, (_, rid, _) in list(self.approvals.items()):
@@ -387,7 +393,7 @@ class Workspace:
         if op == 'tasks':
             return self.journal.items(cwd=project(d['cwd']))
         if op == 'health':
-            return dict(active=bool(self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
+            return dict(active=bool(self.titles.jobs or self.titles.outputs or self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
         if op == 'memoryTopics':
             return dict(topics=await asyncio.to_thread(topics, project(d['cwd'])))
         if op == 'createFolder':
@@ -436,22 +442,28 @@ class Workspace:
             if t['cwd']!=cwd or t['id']==tid:
                 raise Error('无法核对分支')
             return summary(t)
+        if op in ('aiTitle','titleStatus'):
+            if not isinstance(tid,str) or not tid:
+                raise Error('请先发送第一条消息')
+            if op=='titleStatus':
+                if tid in self.titles.jobs:
+                    return dict(pending=True)
+                return summary(await self.check_thread(tid,cwd))
+            if tid in self.starting or self.runs.get(tid,{}).get('status')=='inProgress':
+                raise Error('请等本轮结束后再总结')
+            updated,note=await self.titles.start(tid,cwd)
+            return dict(**summary(updated),recap=note)
         if op == 'renameThread':
             name = d.get('name')
             if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120 or re.search(r'[\x00-\x1f]', name):
                 raise Error('请输入单行对话名称，最长 120 个字符')
             if not isinstance(tid, str) or not tid:
                 raise Error('会话不存在')
-            await self.check_thread(tid, cwd)
-            await self.rpc.call('thread/name/set', dict(threadId=tid, name=name.strip()))
-            updated = await self.check_thread(tid, cwd)
-            if updated.get('name') != name.strip():
-                raise Error('尚未确认对话名称，请刷新后核对')
-            return summary(updated)
+            return summary(await self.titles.rename(tid,cwd,name.strip()))
         if op == 'list':
             page = await self.rpc.call('thread/list', dict(cwd=cwd, limit=50, cursor=d.get('cursor'),
                         sortKey='created_at', sortDirection='desc', sourceKinds=['cli','appServer','vscode','exec']))
-            return dict(chats=[summary(t) for t in page['data'] if t['cwd'] == cwd], cursor=page['nextCursor'])
+            return dict(chats=[dict(**summary(t),titlePending=t['id'] in self.titles.jobs) for t in page['data'] if t['cwd'] == cwd], cursor=page['nextCursor'])
         if op == 'skills':
             entries = await self.rpc.call('skills/list', dict(cwds=[cwd]))
             self.skills[cwd] = {s['name']: s['path'] for e in entries['data']
@@ -656,7 +668,11 @@ class Workspace:
                 run['id'] = result['turn']['id']
             self.db.execute('UPDATE sent SET turn=? WHERE nonce=?', (run['id'], nonce))
             self.journal.record(run)
-            return dict(remote=tid, turn=run['id'], created=thread['createdAt'], mode=sandbox, approval=approval, reviewer=reviewer)
+            auto = not original and d.get('autoTitle') is True and not thread.get('name')
+            if auto and tid not in self.titles.jobs:
+                self.titles.start(tid,cwd,d['text'])
+            return dict(remote=tid, turn=run['id'], created=thread['createdAt'], mode=sandbox,
+                        approval=approval, reviewer=reviewer, titlePending=auto)
         except BaseException:
             if run and run['status']=='inProgress':
                 run.update(status='failed', error='发送状态未知，请先核对历史记录')

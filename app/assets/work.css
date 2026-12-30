@@ -50,3 +50,21 @@ body[data-mode="light"] :is(#permission.fullAccess,.perm-full>svg:first-child){c
 #permissions svg+span{min-width:0}
 #permissions button>svg:last-child{margin-left:auto}
 @media(max-height:510px){#permissions button{min-height:54px;padding-block:7px}}
+
+#sheet .aiTitle{color:var(--blue);font-weight:550}
+#sheet .titlePreview,#titleResult{overflow-wrap:anywhere}
+#titleResult{margin:8px 0;padding:16px;border-radius:18px;background:var(--soft)}
+#titleResult strong{font-size:18px}
+#titleResult p{margin:8px 0 0;line-height:1.65}
+
+@keyframes titlePan{from{transform:translateX(0)}to{transform:translateX(var(--travel))}}
+@media(prefers-reduced-motion:no-preference){
+ :is(.drawer #sideTree,.browse #fullTree) .titleWindow.rolling{text-overflow:clip}
+ :is(.drawer #sideTree,.browse #fullTree) .titleWindow.rolling>span{
+  display:inline-block;width:max-content;
+  animation:titlePan var(--duration) linear infinite alternate;
+  animation-timing-function:linear(0,0 var(--hold),1 calc(100% - var(--hold)),1);
+ }
+ body:is(.sliding,.modal) .titleWindow.rolling>span,
+ .chatLine .leaf:active .titleWindow.rolling>span{animation-play-state:paused!important}
+}
