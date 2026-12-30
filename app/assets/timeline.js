@@ -22,19 +22,33 @@ function readPosition(){
  const marks=[];
  for(const index of [lo,lo+1,lo-1]){
   const row=nodes[index];
-  if(row)marks.push({index,id:row.dataset.turn,y:row.offsetTop-top});
+  if(!row)continue;
+  const mark={index,id:row.dataset.turn,y:row.offsetTop-top};
+  if(index===lo&&row.hasAttribute('data-live')){
+   const offset=replyOffset(row);
+   if(line>=row.offsetTop+offset)mark.reply=offset;
+  }
+  marks.push(mark);
  }
  return {top,marks};
+}
+function replyOffset(row){
+ const reply=row.querySelector('.reply');
+ return reply?.offsetHeight?reply.getBoundingClientRect().top-row.getBoundingClientRect().top:0;
 }
 function restorePosition(position){
  if(position?.top==null){toEnd();return}
  let top=position.top;
  if(position.marks){
   const nodes=visibleTurns();
-  for(const {index,id,y} of position.marks){
+  for(const {index,id,y,reply} of position.marks){
    let row=nodes[index];
    if(row?.dataset.turn!==id)row=Array.prototype.find.call(nodes,n=>n.dataset.turn===id);
-   if(row){top=row.offsetTop-y;break}
+   if(row){
+    top=row.offsetTop-y;
+    if(reply!=null)top+=replyOffset(row)-reply;
+    break;
+   }
   }
  }
  sc.scrollTop=top;

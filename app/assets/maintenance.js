@@ -3,7 +3,7 @@ function quietWorkspace(){
  return !state.projects.some(p=>queueFor(p).report?.running||p.chats.some(c=>c.running||c.pending||c.sending));
 }
 async function maintenance(){
- const box=desk('更新与备份','<h4>Pixel Codex · 3.2.2</h4><p>液态玻璃、专注阅读、对话目录、草稿箱与成果整理</p>'+
+ const box=desk('更新与备份','<h4>Pixel Codex · 3.3.0</h4><p>在目录中逐处查找，长按首页切换最近对话。清空草稿后可在 15 秒内撤销。</p>'+
   toolsBar([['health','服务检查'],['updates','检查本机版本'],['backups','备份与恢复']])+
   '<div id="releaseState"><p>正在核对本机服务…</p></div>'+toolButton('back','返回设置','back'),{
    health:async()=>{

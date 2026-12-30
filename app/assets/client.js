@@ -361,7 +361,8 @@ function turnMarkup(c,m,i){
   const status=m.status==='inProgress'?(c.running?'正在处理…':'状态待核对'):
    m.status==='interrupted'?'已停止':m.status==='failed'?'执行失败':'';
   const long=m.a?.length>4000&&m.status!=='inProgress';
-  return '<div class="turn" data-index="'+i+'" data-turn="'+esc(m.id)+'">'+(m.q?'<div class="user">'+esc(m.q)+'</div>':'')+
+  const live=m.status==='inProgress'?' data-live':'';
+  return '<div class="turn"'+live+' data-index="'+i+'" data-turn="'+esc(m.id)+'">'+(m.q?'<div class="user">'+esc(m.q)+'</div>':'')+
    (steps.length?'<details><summary>'+steps.length+' 个操作</summary>'+steps.map(x=>'<pre>'+esc(x)+'</pre>').join('')+'</details>':'')+
    (long?'<details class="long"><summary>展开长回复 · '+m.a.length+' 字</summary>':'')+
    '<div class="reply rich">'+markdown(m.a,m)+'</div>'+(long?'</details>':'')+

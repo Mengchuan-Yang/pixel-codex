@@ -66,10 +66,39 @@ function updateAppearance(){
  body.classList.toggle("reduceGlass",!!state.reduceGlass);
  body.dataset.readSize=String(readingSizes.includes(state.readSize)?state.readSize:16);
 }
+// A long paragraph may reflow by hundreds of lines after a font change.
+// The settings sheet covers the page, so hit-testing the screen here would
+// find a control in the sheet. Instead anchor the first readable glyph.
+function readingGlyph(position){
+ const first=position.marks?.[0];
+ if(!first||!current())return null;
+ const row=visibleTurns()[first.index],viewport=sc.getBoundingClientRect();
+ const line=viewport.top+Math.min(sc.clientHeight*.42,parseFloat(getComputedStyle(sc).scrollPaddingTop)||92);
+ const range=new Range();
+ for(const run of textRuns(row))for(const {node} of run.leaves){
+  range.selectNodeContents(node);
+  const rect=range.getBoundingClientRect();
+  if(!rect.height||rect.bottom<=line||rect.top>=viewport.bottom)continue;
+  let lo=0,hi=node.length-1;
+  while(lo<hi){
+   const mid=(lo+hi)>>1;
+   range.setStart(node,mid);range.setEnd(node,mid+1);
+   if(range.getBoundingClientRect().bottom<=line)lo=mid+1;else hi=mid;
+  }
+  if(lo&&node.data.charCodeAt(lo)>=0xdc00&&node.data.charCodeAt(lo)<=0xdfff)lo--;
+  range.setStart(node,lo);range.setEnd(node,lo+(node.data.codePointAt(lo)>0xffff?2:1));
+  return {range,y:range.getBoundingClientRect().top};
+ }
+ return null;
+}
 function applyAppearance(key,value){
  const position=readPosition(),top=sheet.scrollTop;
+ const glyph=key==='readSize'&&readingGlyph(position);
  state[key]=value;theme();
- restorePosition(position);
+ if(glyph){
+  sc.scrollTop+=glyph.range.getBoundingClientRect().top-glyph.y;
+  updateJump();
+ }else restorePosition(position);
  save();settings();sheet.scrollTop=top;
 }
 function settings(){

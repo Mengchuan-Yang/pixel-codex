@@ -909,6 +909,20 @@ final class Experience {
         ok("explicit send follows","atEnd()");
         js("place('r200');go(201);go(42)");
         ok("draft and position survived","here('r200')&&input.value===qa280.c.draft");
+        js("window.pass330=()=>{const n=$('[data-turn=r55] .reply p').firstChild,r=new Range();r.setStart(n,2200);r.setEnd(n,2201);return r.getBoundingClientRect().top};"+
+           "window.pin330=()=>{sc.scrollTop+=pass330()-(parseFloat(getComputedStyle(sc).scrollPaddingTop)+8)};"+
+           "$('[data-turn=r55] details.long').open=true;pin330();window.textBefore330=pass330();settings()");
+        tap("[data-size='20']");
+        t.log.append("\nreflow before/after "+js("[textBefore330,pass330()]"));
+        ok("same long paragraph within one line","Math.abs(pass330()-textBefore330)<42&&getComputedStyle($('[data-turn=r55] .reply')).fontSize==='20px'");
+        tap("[data-size='15']");
+        ok("smaller text stays close","Math.abs(pass330()-textBefore330)<54");
+        js("closePanel();qa280.c.messages.find(m=>m.id==='r55').status='inProgress';qa280.c.running=true;paint(current());pin330();window.lineBefore330=pass330();"+
+           "qa280.c.running=false;qa280.c.messages.find(m=>m.id==='r55').status='completed';paint(current())");
+        t.log.append("\nfinished long answer "+js("[lineBefore330,pass330()]"));
+        ok("completion doesn't fold under reader","$('[data-turn=r55] details.long').open&&Math.abs(pass330()-lineBefore330)<2");
+        js("$('[data-turn=r55] details.long').open=false;go(201);go(42)");
+        ok("explicit fold respected","!$('[data-turn=r55] details.long').open");
     }
     void journal()throws Exception{
         android.content.SharedPreferences store=host.getSharedPreferences("workspace",0);
