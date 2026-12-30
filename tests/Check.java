@@ -66,6 +66,7 @@ public class Check extends Instrumentation {
             else {
                 openTestThread();
                 if ("start202".equals(part)) start202();
+                else if ("folders".equals(part)) createFolderTest();
                 else if ("modes".equals(part)) modes();
                 else if ("permissions".equals(part)) permissionMenu();
                 else if ("stress".equals(part)) stress();
@@ -280,6 +281,68 @@ public class Check extends Instrumentation {
         check("android back moves up","$('#folderList .folderItem')&&$('#folderTrail').textContent.endsWith("+JSONObject.quote(parts[parts.length-2])+")",3000);
         js("$('#folderCancel').click();$('#projectName').value='QA';$('#newProject').requestSubmit()");
         check("selected cwd","proj().name==='QA'&&proj().cwd==="+JSONObject.quote(cwd),6000);
+    }
+
+    void tapVisibleButton(String selector) throws Exception {
+        String rect="$("+JSONObject.quote(selector)+").getBoundingClientRect()";
+        check("button visible above keyboard",rect+".top>=0&&"+rect+".bottom<=innerHeight-parseFloat(getComputedStyle(body).getPropertyValue('--bot'))",2500);
+        int[] pos=new int[2];
+        runOnMainSync(()->w.getLocationOnScreen(pos));
+        int x=pos[0]+Integer.parseInt(js("Math.round(("+rect+".left+"+rect+".width/2)*devicePixelRatio)"));
+        int y=pos[1]+Integer.parseInt(js("Math.round(("+rect+".top+"+rect+".height/2)*devicePixelRatio)"));
+        if(!w.hasWindowFocus())throw new AssertionError("test lost focus");
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent event=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,x,y,0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try{
+                if(!getUiAutomation().injectInputEvent(event,true))throw new AssertionError("system tap failed");
+            }finally{event.recycle();}
+            SystemClock.sleep(70);
+        }
+    }
+    void createFolderTest() throws Exception {
+        String child="文件夹验收 204-"+System.currentTimeMillis();
+        log.append("\nCreatedName "+child);
+        js("state.mode='dark';theme();go(null);make();$('#projectName').value='我的测试项目';$('#chooseFolder').click()");
+        check("new folder allowed at home","$('#folderTrail').textContent==='~/'&&!$('#newFolder').disabled&&$('#useFolder').disabled",4000);
+        SystemClock.sleep(450);capturePanel(204);
+        tapControl("#newFolder");
+        check("prefill project name","$('#folderName')?.value==='我的测试项目'&&document.activeElement===$('#folderName')",3000);
+        js("navigateBack()");
+        check("back returns to same directory","$('#folderTrail').textContent==='~/'&&!$('#newFolder').disabled&&$('#projectName').value==='我的测试项目'",3000);
+        for(String leaf:cwd.split("/home/",2)[1].split("/")){
+            String item="Array.from(document.querySelectorAll('.folderItem span')).find(n=>n.textContent==="+JSONObject.quote(leaf)+")";
+            check("child available",item,4000);js(item+".click()");
+        }
+        check("can create inside linked folder","!$('#newFolder').disabled&&$('#useFolder').disabled&&$('#useFolder').textContent.includes('关联')",4000);
+        SystemClock.sleep(520);tapControl("#newFolder");
+        check("name and keyboard","$('#folderName')?.value==='我的测试项目'&&body.classList.contains('ime')",4500);
+        js("$('#folderName').value='  ';$('#folderName').oninput()");
+        check("empty name rejected","$('#folderForm .primary').disabled",1000);
+        js("$('#folderName').value='../bad';$('#folderName').oninput();$('#folderForm').requestSubmit()");
+        check("traversal rejected","$('#folderError').textContent.includes('不能')",1000);
+        js("$('#folderName').value='qa.txt';$('#folderName').oninput();$('#folderForm').requestSubmit()");
+        check("existing file not replaced","$('#folderError').textContent.includes('已存在')&&!$('#folderForm .primary').disabled",4000);
+        js("window.child204="+JSONObject.quote(child)+";$('#folderName').value=child204;$('#folderName').oninput()");
+        SystemClock.sleep(520);capturePanel(205);
+        check("keyboard still visible","body.classList.contains('ime')",1500);
+        tapVisibleButton("#folderForm .primary");
+        check("created path selected and project name retained","!$('#newProject').hidden&&$('#projectName').value==='我的测试项目'&&$('#chooseFolder small')?.textContent.endsWith('/'+child204)",5000);
+        js("$('#projectName').value='';$('#chooseFolder').click();navigateBack()");
+        check("new folder listed","[...document.querySelectorAll('.folderItem span')].some(n=>n.textContent===child204)",5000);
+        js("$('#newFolder').click();$('#folderName').value=child204;$('#folderName').oninput();$('#folderForm').requestSubmit()");
+        check("duplicate rejected","$('#folderError').textContent.includes('已存在')",4000);
+        js("$('#folderCancel').click()");
+        check("cancel to parent","[...document.querySelectorAll('.folderItem span')].some(n=>n.textContent===child204)",4000);
+        js("[...document.querySelectorAll('.folderItem span')].find(n=>n.textContent===child204).click()");
+        check("created folder can be used","!$('#useFolder').disabled",4000);
+        js("$('#useFolder').click()");
+        check("autofill empty project name","$('#projectName').value===child204",1000);
+        js("$('#newProject').requestSubmit()");
+        check("project opens at created path","proj().cwd==="+JSONObject.quote(cwd+"/"+child)+"&&proj().name===child204&&current()&&!current().remote&&!proj().refreshing&&!proj().failure",9000);
+        js("location.reload()");SystemClock.sleep(700);
+        check("project directory survives relaunch","window.reconnect&&service&&!connecting&&proj().cwd==="+JSONObject.quote(cwd+"/"+child)+"&&!proj().failure",17000);
     }
 
     void names() throws Exception {

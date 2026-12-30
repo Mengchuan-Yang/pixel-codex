@@ -33,17 +33,50 @@ def project(value, create=False):
     return str(path)
 
 
+def folder_parts(parts):
+    if not isinstance(parts,list) or any(
+            not isinstance(p,str) or not p or p.startswith('.') or '/' in p or '\0' in p
+            for p in parts):
+        raise Error('文件夹选择无效')
+    return parts
+
+
+def create_folder(parts, name):
+    """Create exactly one child of an existing folder, without following links."""
+    parts=folder_parts(parts)
+    if (not isinstance(name,str) or not name.strip() or name.startswith('.')
+            or name!=name.strip() or re.search(r'[/\\\x00-\x1f\x7f\ud800-\udfff]',name)):
+        raise Error('请使用有效名称，不能以点开头或包含路径分隔符')
+    if len(name.encode('utf-8'))>255:
+        raise Error('文件夹名称过长，请缩短后重试')
+    home=Path.home().resolve()
+    flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
+    try:
+        fd=os.open(home,flags)
+        try:
+            for part in parts:
+                child=os.open(part,flags,dir_fd=fd)
+                os.close(fd)
+                fd=child
+            os.mkdir(name,mode=0o700,dir_fd=fd)
+        finally:
+            os.close(fd)
+    except FileExistsError as exc:
+        raise Error('同名文件或文件夹已存在，请换个名称或返回列表选择') from exc
+    except (FileNotFoundError,NotADirectoryError) as exc:
+        raise Error('上级文件夹已移动或不可用，请返回重新选择') from exc
+    except PermissionError as exc:
+        raise Error('没有在此位置新建文件夹的权限') from exc
+    except OSError as exc:
+        raise Error('无法创建文件夹，请检查名称和剩余空间') from exc
+    return dict(cwd=str(home.joinpath(*parts,name)))
+
+
 def folders(parts):
     """List a single ordinary directory. Do not traverse links or hidden application data."""
-    if not isinstance(parts, list):
-        raise Error('文件夹选择无效')
-    home = Path.home().resolve()
-    path = home
+    path = Path.home().resolve()
     try:
-        for part in parts:
-            if (not isinstance(part, str) or not part or part.startswith('.') or
-                    '/' in part or '\0' in part):
-                raise Error('文件夹选择无效')
+        for part in folder_parts(parts):
             path /= part
             if path.is_symlink() or not path.is_dir():
                 raise Error('文件夹已移动或不可用')
@@ -357,6 +390,8 @@ class Workspace:
             return dict(active=bool(self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
         if op == 'memoryTopics':
             return dict(topics=await asyncio.to_thread(topics, project(d['cwd'])))
+        if op == 'createFolder':
+            return await asyncio.to_thread(create_folder, d.get('parts'), d.get('name'))
         if op == 'folders':
             return await asyncio.to_thread(folders, d.get('parts'))
         if op == 'project':

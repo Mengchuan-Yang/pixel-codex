@@ -25,6 +25,7 @@ const paths={
  search:'M18 11a7.5 7.5 0 1 1-15 0A7.5 7.5 0 1 1 18 11M16 16l5 5',
  settings:'M9 4Q9.5 2 11 2H13Q15 2 15 4L17 5.5Q20 5 21 8L20 11V13L21 16Q20 19 17 18.5L15 20Q15 22 13 22H11Q9 22 9 20L7 18.5Q4 19 3 16L4 13V11L3 8Q4 5 7 5.5ZM15.5 12a3.5 3.5 0 1 0-7 0A3.5 3.5 0 1 0 15.5 12',
  edit:'M11 4H7Q4 4 4 7V17Q4 20 7 20H17Q20 20 20 17V13M10 11L17.5 3.5Q19 2 20.5 3.5Q22 5 20.5 6.5L13 14L9 15Z',
+ newFolder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 13.5h6m-3-3v6',
  folder:'M3 7Q3 5 5 5H9L11 7H19Q21 7 21 9V18Q21 20 19 20H5Q3 20 3 18Z',
  up:'M12 20V4M5 11L12 4L19 11',down:'M12 4V20M5 13L12 20L19 13',chev:'M6 9L12 15L18 9',
  check:'M4 13l5 5L20 6',code:'M7 8l-4 4 4 4M17 8l4 4-4 4M14 4l-4 16',
@@ -263,7 +264,7 @@ const actions={
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.3 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.4 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),

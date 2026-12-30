@@ -106,6 +106,9 @@ h4{margin:0;padding:7px 12px 10px;font-weight:600}
 .tools button{height:48px;width:47px}
 .primary{background:var(--blue);color:var(--on);height:48px;padding:0 16px;border-radius:var(--pill);font-weight:600}
 #sheet{inset:auto 0 0;max-height:calc(100% - var(--top) - var(--bot) - 16px);margin:0 auto;max-width:620px;border-radius:28px 28px 0 0;transform:translateY(101%);padding:10px 16px calc(22px + var(--bot));overflow:auto}
+/* max-height already excludes the IME. Keep the sheet above it without
+   charging the keyboard height a second time as internal padding. */
+.ime #sheet{bottom:var(--bot);padding-bottom:14px}
 #sheet:before{content:"";display:block;width:36px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 15px}
 #sheet h3{margin:12px;font-size:20px}
 #sheet .row{min-height:52px}
@@ -356,7 +359,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .folderNav span{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #folderCancel{color:var(--blue)}
 #folderTrail{margin:4px 10px 10px;overflow-wrap:anywhere;white-space:pre-wrap;max-height:64px;overflow:auto}
-#folderList{height:clamp(140px,calc(76dvh - var(--top) - var(--bot) - 230px),480px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;border-block:1px solid var(--line)}
+#newFolder{color:var(--blue);font-weight:550;min-height:46px;border-radius:12px;gap:12px}
+#folderForm #folderTrail{display:block;margin:0 10px 18px}
+#folderForm #folderCancel{min-height:44px;width:100%;border-radius:var(--pill)}
+#folderError:not(:empty){font-size:14px;margin:0 10px 6px;color:#ff938c}
+body[data-mode="light"] #folderError{color:#b5261c}
+#folderList{height:clamp(110px,calc(76dvh - var(--top) - var(--bot) - 276px),434px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;border-block:1px solid var(--line)}
 #folderList .folderItem{border-radius:12px;padding-block:9px;white-space:pre-wrap}
 #useFolder{margin-top:16px}
 .nameEdit{width:40px;height:42px;border-radius:22px;color:var(--dim)}

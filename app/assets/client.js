@@ -310,12 +310,57 @@ function make(){
   $('#locationHint').textContent=selected?'直接使用所选文件夹，项目名称可单独修改。':'不选文件夹时，将在「Projects」下新建同名文件夹。';
   sheet.scrollTop=0;
  }
+ function selectFolder(cwd,parts){
+  if(!name.value.trim()||name.value===autoName){
+   autoName=parts.at(-1).slice(0,52).replace(/[\uD800-\uDBFF]$/,'');
+   name.value=autoName;
+  }
+  selected={cwd,parts};showForm();
+ }
+ function newFolder(parts){
+  const request=++generation;
+  heading.textContent='新建文件夹';
+  browser.innerHTML='<form id="folderForm">'+
+   '<div class="folderNav"><button type="button" id="folderBack" aria-label="返回文件夹列表">'+icon('back')+'</button>'+
+   '<span>创建位置</span></div><small id="folderTrail">'+esc('~/'+parts.join('/'))+'</small>'+
+   '<input id="folderName" aria-label="文件夹名称" placeholder="文件夹名称" autocomplete="off" enterkeyhint="done">'+
+   '<div id="folderError" role="alert"></div><button class="primary">创建并使用</button>'+
+   '<button type="button" id="folderCancel">取消</button></form>';
+  sheet.scrollTop=0;
+  const editor=$('#folderForm'),field=$('#folderName'),error=$('#folderError');
+  const submit=editor.querySelector('.primary'),back=$('#folderBack'),cancel=$('#folderCancel');
+  back.onclick=cancel.onclick=()=>{field.blur();browse(parts)};
+  field.value=name.value.trim();
+  field.oninput=()=>{error.textContent='';submit.disabled=!field.value.trim()};
+  field.oninput();field.focus();field.select();
+  editor.onsubmit=async e=>{
+   e.preventDefault();
+   if(submit.disabled||request!==generation)return;
+   const folder=field.value.trim();
+   if(folder.startsWith('.')||/[/\\\x00-\x1f\x7f]/.test(folder)){
+    error.textContent='名称不能以点开头，也不能包含 / 或反斜杠';return;
+   }
+   submit.disabled=field.disabled=back.disabled=cancel.disabled=true;
+   submit.textContent='正在创建…';
+   try{
+    const {cwd}=await rpc('createFolder',{parts,name:folder});
+    if(request!==generation||!editor.isConnected||!body.classList.contains('modal'))return;
+    selectFolder(cwd,[...parts,folder]);
+   }catch(err){
+    if(request!==generation||!editor.isConnected)return;
+    error.textContent=err.uncertain?'创建状态未确认，请返回文件夹列表核对':err.error||'创建失败，请重试';
+    submit.disabled=field.disabled=back.disabled=cancel.disabled=false;
+    submit.textContent='创建并使用';field.focus();
+   }
+  };
+ }
  async function browse(parts){
   const request=++generation;
   name.blur();form.hidden=true;browser.hidden=false;heading.textContent='选择文件夹';
   browser.innerHTML='<div class="folderNav"><button id="folderBack" aria-label="返回上一级">'+icon('back')+'</button>'+
    '<span>'+esc(parts.at(-1)||'Termux 主目录')+'</span><button id="folderCancel">取消</button></div>'+
    '<small id="folderTrail">'+esc('~/'+parts.join('/'))+'</small>'+
+   '<button id="newFolder" class="row" disabled>'+icon('newFolder')+'新建文件夹</button>'+
    '<div id="folderList"><p>正在读取文件夹…</p></div><button id="useFolder" class="primary" disabled>使用此文件夹</button>';
   sheet.scrollTop=0;
   $('#folderBack').onclick=()=>parts.length?browse(parts.slice(0,-1)):showForm();
@@ -324,6 +369,8 @@ function make(){
   try{
    const {cwd,names}=await rpc('folders',{parts});
    if(request!==generation||!browser.isConnected||!body.classList.contains('modal'))return;
+   $('#newFolder').disabled=false;
+   $('#newFolder').onclick=()=>newFolder(parts);
    list.innerHTML=names.map((v,i)=>'<button class="row folderItem" data-dir="'+i+'">'+icon('folder')+'<span>'+esc(v)+'</span>'+icon('chev')+'</button>').join('')||'<p>没有可见的子文件夹</p>';
    list.onclick=e=>{
     const button=e.target.closest('[data-dir]');
@@ -332,12 +379,7 @@ function make(){
    const linked=state.projects.some(p=>p.cwd===cwd||p.cwd==='~/'+parts.join('/'));
    use.disabled=!parts.length||linked;
    use.textContent=!parts.length?'请先进入一个文件夹':linked?'该文件夹已关联项目':'使用此文件夹';
-   use.onclick=()=>{
-    if(!name.value.trim()||name.value===autoName){
-     autoName=Array.from(parts.at(-1)).slice(0,52).join('');name.value=autoName;
-    }
-    selected={cwd,parts};showForm();
-   };
+   use.onclick=()=>selectFolder(cwd,parts);
   }catch(e){
    if(request!==generation||!list.isConnected)return;
    list.innerHTML='<p>'+esc(e.error||'读取失败')+'</p><button class="row">重新加载</button>';
