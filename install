@@ -7,7 +7,7 @@ mode=${1:-release}
 state="$HOME/.local/share/pixel-codex"
 case "$mode" in
   release) apk=app/build/PixelCodex.apk; pkg=local.pixelagent.codex;;
-  qa) apk=app/build/qa/build/PixelCodex.apk; pkg=local.pixelagent.codexqa;;
+  qa) apk=app/build/qa/build/PixelCodex.apk; pkg=local.pixelagent.codexqa200;;
   *) exit 2;;
 esac
 test -s "$apk"
@@ -45,5 +45,9 @@ mv -f \"\$f\" \"\$dir/pixel.pair\"
 restorecon \"\$dir/pixel.pair\"
 "
 if [ "$mode" = release ]; then
+  if [ "${PIXEL_LINKED:-0}" = 1 ]; then
+    su -c "set -eu; cd /data/user/0/$pkg; uid=\$(stat -c %u .); touch pixel.linked; chown \$uid:\$uid pixel.linked; chmod 600 pixel.linked; restorecon pixel.linked"
+    bridge/control full-access-on
+  fi
   su -c "am start -n $pkg/.MainActivity"
 fi

@@ -1,0 +1,286 @@
+/* Pixel Codex 3 • The same live backdrop is sampled by the chrome, never
+   by individual glyphs. The refractive edge is rdev's SVG GlassFilter. */
+.navTitle,.navIndicator{display:none}
+body[data-skin=glass]{
+ --bg:#0c0d10;--paper:#202126;--soft:#2c2e34;--ink:#fafbff;--dim:#b7bdca;--muted:#d9ddea;
+ --blue:#91caff;--on:#062446;--line:#ffffff21;--softAccent:#83beff27;
+ --material:rgb(181 209 255/.09);--dense:rgb(22 24 31/.53);--cell:#e0e8ff10;
+ --shine:#ffffff2b;--finish:#ffffff12;--spec:#f5fbff94;--refract:#a3c6ff4a;
+ --edgeLight:#ffffff25;--edgeGlow:#ffffff0e;
+ --touch:#ebf8ff2c;--fall:#01030940;--fog:#0b0c10;--track:#0b0d1247;
+ --selection:rgb(212 229 255/.15);--active:#a9d5ff;
+ --poolA:#32527a;--poolB:#49456a;--poolC:#234a54;
+ --lip:inset 0 1px 0 var(--shine),inset 0 -1px 0 var(--finish),inset 0 0 0 .65px var(--line);
+ --glass:linear-gradient(152deg,#ffffff20,#e0eaff0c 51%,#ffffff14);
+ --rim:var(--lip),0 4px 16px var(--fall);
+ --lens:blur(7px) saturate(153%);--warp:url("#liquid-lens");
+ --frost:blur(9px) saturate(162%);
+ --panelLight:linear-gradient(143deg,var(--spec),transparent 15%,transparent 72%,var(--refract));
+}
+body[data-skin=glass][data-mode=light]{
+ --bg:#f4f6f9;--paper:#f3f5f9;--soft:#fff;--ink:#11141b;--dim:#515866;--muted:#343b48;
+ --blue:#004da7;--on:#fff;--line:#15233c1c;--softAccent:#1469da19;
+ --glass:linear-gradient(152deg,#ffffff6b,#ffffff39 51%,#ffffff51);--material:#ffffff75;--dense:#f7f9ff8f;--cell:#ffffff58;--shine:#ffffffeb;--finish:#ffffff66;
+ --edgeLight:#ffffff85;--edgeGlow:#ffffff40;
+ --spec:white;--refract:#6a99db76;--touch:#ffffff94;--fall:#15243a1a;
+ --track:#30477118;--fog:#f2f5fd;--selection:#ffffffab;--active:#035dbd;
+ --poolA:#a7c9ff;--poolB:#cac0f9;--poolC:#a5ded9;
+}
+body[data-skin=glass]{
+ background:radial-gradient(ellipse 115% 64% at -18% -14%,color-mix(in srgb,var(--poolA) 72%,transparent),transparent 82%),
+ radial-gradient(ellipse 80% 50% at 110% 77%,color-mix(in srgb,var(--poolB) 50%,transparent),transparent 86%),
+ radial-gradient(ellipse 78% 32% at -12% 110%,color-mix(in srgb,var(--poolC) 70%,transparent),transparent),
+ var(--bg)
+}
+body[data-skin=glass].home{
+ background:radial-gradient(ellipse 110% 62% at -12% -11%,var(--poolA),transparent 85%),
+ radial-gradient(ellipse 92% 43% at 122% 59%,color-mix(in srgb,var(--poolB) 80%,transparent),transparent 93%),
+ radial-gradient(ellipse 90% 36% at -8% 108%,var(--poolC),transparent),var(--bg)
+}
+/* Directional edge lighting. The thin rim doesn't consume layout space. */
+body[data-skin=glass] :is(header .circle,header .tools,.bar .circle,.bar .tools,#composer,#toolSearch,nav,.suggest,#meter,#jump,#readerEnd){
+ background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--lens)
+}
+body[data-skin=glass] :is(header .circle,header .tools,.bar .circle,.bar .tools,nav,#toolSearch,#meter){position:relative}
+body[data-skin=glass] :is(.circle,.tools,.suggest,.tile,.primary,.modes button,.shortcutGrid button,nav button,.filters button){
+ transition:transform .32s cubic-bezier(.22,1.45,.44,1),background-color .2s
+}
+body[data-skin=glass] :is(.circle,.tools,.suggest,.tile,.primary,.modes button,.shortcutGrid button,nav button,.filters button):active{transform:scale(.946)}
+body[data-skin=glass] :is(#composer,nav,header .tools,header .circle,.tile,.suggest,#toolSearch).catchLight{
+ background-image:radial-gradient(100px 65px at var(--glowX) var(--glowY),var(--touch),transparent)
+}
+/* Let actual content pass behind the tray. Space at the end remains
+   scrollable, including when the system keyboard changes height. */
+body[data-skin=glass]:not(.ime):not(.focusRead):is(.hub,.browse,:not(.home)):not(.compactHeight) footer{
+ position:absolute;bottom:0;left:0;right:0;z-index:2;pointer-events:none
+}
+body[data-skin=glass] footer>*{pointer-events:auto}
+body[data-skin=glass]:not(.ime):not(.compactHeight):not(.focusRead) :is(#tiles,#catalogScroll),
+body[data-skin=glass]:not(.ime):not(.compactHeight):not(.focusRead):not(.home) #flow{padding-bottom:calc(var(--tray,194px) + 30px)}
+body[data-skin=glass]:not(.ime):not(.compactHeight):not(.focusRead) :is(#scroll,#tiles,#catalogScroll){
+ scroll-padding-bottom:calc(var(--tray,194px) + 24px)
+}
+body[data-skin=glass]:not(.ime):not(.compactHeight):not(.focusRead):is(.hub,.browse,:not(.home)) footer:before{
+ content:"";position:absolute;inset:-12px 0 calc(0px - var(--bot)) 0;pointer-events:none;z-index:-1;
+ background:linear-gradient(transparent,color-mix(in srgb,var(--fog) 32%,transparent) 32%,color-mix(in srgb,var(--fog) 45%,transparent) 75%,var(--fog))
+}
+body[data-skin=glass] #composer{padding-inline:7px;border-radius:30px;--lens:blur(14px) saturate(148%)}
+body[data-skin=glass] #composer:focus-within{box-shadow:0 5px 19px var(--fall),0 0 0 1px var(--refract)}
+body[data-skin=glass] #workdir{background:var(--material);backdrop-filter:blur(12px);box-shadow:var(--lip);height:36px;margin:0 0 8px 2px}
+body[data-skin=glass] .composerInfo{padding-top:6px}
+body[data-skin=glass] .chip{background:var(--dense);backdrop-filter:var(--frost);box-shadow:var(--lip)}
+body[data-skin=glass] nav{
+ gap:0;width:min(100%,340px);margin:10px auto 4px;height:60px;border-radius:42px;padding:5px;
+ --offset:calc(var(--tab,0)*100%);transform-origin:50% 100%;
+}
+body[data-skin=glass] nav .navIndicator{
+ display:block;pointer-events:none;position:absolute;left:5px;top:5px;bottom:5px;width:calc((100% - 10px)/3);
+ border-radius:40px;background:var(--selection);box-shadow:var(--lip),0 2px 6px var(--fall);
+ transform:translateX(var(--offset));transition:transform .39s cubic-bezier(.25,1.34,.35,1),scale .24s
+}
+body[data-skin=glass] nav:active .navIndicator{scale:1.045 1.075}
+body[data-skin=glass] #app nav button{
+ position:relative;min-width:0;flex:1;height:100%;background:transparent;box-shadow:none;
+ flex-direction:column;gap:1px;line-height:1.1;color:var(--ink)
+}
+body[data-skin=glass] #app nav button[aria-current=page]{color:var(--active)}
+body[data-skin=glass] nav .navTitle{display:block;font-size:11px;font-weight:550;line-height:14px;max-width:94%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+body[data-skin=glass] nav button svg{width:22px;height:22px;flex:none}
+body[data-skin=glass].compactHeight nav{height:46px;padding:4px;margin:5px auto 0}
+body[data-skin=glass].compactHeight nav .navTitle{display:none}
+body[data-skin=glass].compactHeight nav .navIndicator{inset:4px auto 4px 4px;width:calc((100% - 8px)/3)}
+/* Panels use the regular material. Do not pre-darken the sampled content. */
+body[data-skin=glass]:not(.modal) #shade{
+ background:rgb(0 0 0 / .15);opacity:calc(var(--p) * min(1,3.5 * var(--p)));backdrop-filter:none
+}
+body[data-skin=glass].modal #shade{background:#0408132e;backdrop-filter:none}
+body[data-skin=glass] :is(aside,#sheet,#attach){
+ background:radial-gradient(ellipse 98% 43% at 0 0,var(--finish),transparent),
+ linear-gradient(132deg,var(--cell),transparent 48%,var(--cell)),var(--dense);
+ backdrop-filter:var(--frost);
+ box-shadow:inset 0 1px 0 var(--spec),inset -1px 0 0 var(--shine),inset 1px 0 var(--finish),
+ inset 0 -1px var(--refract),inset 0 0 8px var(--finish),0 8px 29px var(--fall)
+}
+body[data-skin=glass] aside{
+ border-radius:0 36px 36px 0;--edge:calc(52% * (1 - var(--p) * var(--p)));
+ background:radial-gradient(ellipse 68% 42% at calc(var(--p) * 100%) -4%,var(--shine),transparent),
+ linear-gradient(135deg,var(--cell),transparent 50%,var(--finish)),var(--dense)
+}
+body[data-skin=glass] #sheet{border-radius:34px 34px 0 0}
+body[data-skin=glass] #dock{background:transparent}
+body[data-skin=glass] .identity{border-radius:22px;border-top:none;padding:7px 6px;margin-top:10px}
+body[data-skin=glass] :is(.row.selected,.leaf.selected,.sources .chosen,.modes .chosen,.filters button[aria-pressed=true]){
+ background:var(--selection);color:var(--active);box-shadow:var(--lip);border-radius:24px
+}
+body[data-skin=glass] .shortcuts button{min-height:46px}
+body[data-skin=glass] :is(.modes,.strengths){background:var(--track);box-shadow:var(--lip);border-radius:24px}
+body[data-skin=glass] :is(.groupRows,.shortcutGrid,.toolLinks,.identity,.tile,.idea,.softCard,.fileGroup,.chip,.filters button,#readSample,#resultOrder,.pills button,#sheet input:not([type=checkbox]),#sheet textarea:not(#largeDraft),#sheet .sheetClose:before){
+ background:var(--cell);box-shadow:var(--lip)
+}
+body[data-skin=glass] :is(.tile,.toolLinks,.fileGroup,.idea){background:linear-gradient(140deg,var(--finish),transparent 60%),var(--cell)}
+body[data-skin=glass] .user{background:linear-gradient(145deg,var(--selection),var(--cell)),var(--softAccent);box-shadow:var(--lip)}
+body[data-skin=glass] .stack:before{background:var(--cell);box-shadow:var(--lip)}
+body[data-skin=glass] .welcome{font-size:27px;line-height:1.32;font-weight:600;letter-spacing:-.5px}
+body[data-skin=glass] .welcome div{font-size:17px;letter-spacing:0;margin-top:6px;font-weight:400;color:var(--muted)}
+body[data-skin=glass] #sheet :is(.findHead,.selection,.searchProgress){background:color-mix(in srgb,var(--paper) 76%,transparent);backdrop-filter:blur(16px)}
+body[data-skin=glass] :is(.switchTrack,.skin){box-shadow:var(--lip)}
+body[data-skin=glass] .primary{box-shadow:var(--lip),0 3px 12px var(--fall)}
+body[data-skin=glass] .switchTrack:after{box-shadow:inset 0 0 0 .8px #fff9,0 1px 5px #0004}
+body[data-skin=glass] .skin[data-style=glass]{--sample:linear-gradient(140deg,var(--poolA),var(--poolB) 65%,var(--poolC))}
+body[data-skin=glass].reduceGlass{--cell:var(--soft);--material:var(--paper);--dense:var(--paper);--selection:color-mix(in srgb,var(--blue) 12%,var(--paper));--frost:none;--lens:none;--warp:none}
+body[data-skin=glass].reduceGlass :is(aside,#sheet,#attach,#composer,.tools,nav,.circle,.suggest,#toolSearch,.findHead,.selection,.chip,.searchProgress){backdrop-filter:none!important;background:var(--paper)!important}
+@media(prefers-reduced-transparency:reduce){
+ body[data-skin=glass] :is(aside,#sheet,#attach,#composer,.tools,nav,.circle,.suggest,#toolSearch,.findHead,.selection,.chip,.searchProgress){backdrop-filter:none!important;background:var(--paper)!important}
+}
+
+/* Keep blur and SVG in distinct stages, following GlassContainer's warp
+   element. A URL in the backdrop-filter list disables blur in some WebViews. */
+body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter){
+ isolation:isolate;backdrop-filter:none;background:var(--glass);box-shadow:0 5px 19px var(--fall)
+}
+body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter)::after{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ /* Only the live backdrop is refracted. Paint the continuous highlight
+    on the control so it cannot shrink or get re-composited by the lens. */
+ background:transparent;backdrop-filter:var(--lens) var(--warp);
+ clip-path:inset(0 round var(--glassRadius,999px));
+ border-radius:inherit
+}
+
+body[data-skin=glass] #composer{--glassRadius:30px}
+body[data-skin=glass] .suggest{--glassRadius:22px}
+body[data-skin=glass] :is(aside,#sheet,#attach){
+ backdrop-filter:var(--frost);
+ box-shadow:inset 0 1px var(--spec),inset 1px 0 var(--shine),inset -1px 0 var(--shine),inset 0 -1px var(--refract),inset 0 0 11px var(--finish),0 12px 38px var(--fall)
+}
+/* Keep the stationary rim on its own layer while the parent mask changes. */
+body[data-skin=glass] aside::before{transform:translateZ(0)}
+body[data-skin=glass] aside::before,body[data-skin=glass] #attach::before{
+ content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;border-radius:inherit;
+ background:var(--panelLight);padding:1px;
+ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude
+}
+body[data-skin=glass] #sheet .sheetHead:before{background:var(--selection);box-shadow:var(--lip)}
+body[data-skin=glass] .tile{border-radius:25px}
+body[data-skin=glass] nav{width:min(100%,368px)}
+body[data-skin=glass] nav button{z-index:1}
+body[data-skin=glass] #tiles,body[data-skin=glass] #catalogScroll{mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+body[data-skin=glass]:not(.ime):not(.compactHeight):not(.focusRead):not(.home) #pull{margin-bottom:var(--tray,194px)}
+body[data-skin=glass] .stack:before{display:none}
+body[data-skin=glass] #composer:has(#attach:not(:empty)){z-index:6}
+body[data-skin=glass] .switchTrack{background-color:var(--track)}
+body[data-skin=glass] [aria-checked=true]>.switchTrack{background:#228855}
+body[data-skin=glass] .chip{background:var(--dense)}
+body[data-skin=glass].reduceGlass :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter)::after{display:none}
+@media(prefers-reduced-transparency:reduce){
+ body[data-skin=glass]{--warp:none;--lens:none;--frost:none}
+}
+
+/* Keep the refracted image around through dismissal. Putting it inside
+   the scrim would fade the image twice and detach it as soon as modal clears. */
+body[data-skin=glass]:not(.reduceGlass) #sheetLens{
+ display:block;position:fixed;
+ backdrop-filter:blur(3px) saturate(140%);filter:var(--warp);
+ inset:auto 0 0;margin:auto;width:min(100%,620px);
+ border-radius:34px 34px 0 0;clip-path:inset(0 round 34px 34px 0 0)
+}
+body[data-skin=glass].ime #sheetLens{bottom:var(--bot)}
+/* A parent's inset shadow is underneath its refracted backdrop. Only
+   partially covered boundary pixels used to show through as bright dots.
+   Composite a single continuous rim in front of the lens instead. */
+body[data-skin=glass] :is(#composer,#toolSearch,nav,header .circle,header .tools,.bar .circle,.bar .tools,.suggest,#meter)::before{
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+ box-shadow:inset 0 1px 1.5px var(--edgeLight),inset 0 0 0 1px var(--edgeGlow)
+}
+@media(prefers-reduced-motion:no-preference) and (not (prefers-reduced-transparency:reduce)){
+ body[data-skin=glass]:not(.reduceGlass):not(.reduceMotion) .liquidMotion{--warp:var(--scrollLens,url("#liquid-lens-motion"))}
+}
+body[data-skin=glass] :is(#composer,#toolSearch,nav,header .tools,header .circle,.suggest).catchLight{
+ background-image:radial-gradient(100px 76px at var(--glowX) var(--glowY),var(--touch),transparent 96%)
+}
+body[data-skin=glass] [aria-checked=true] .switchTrack:after{
+ background:linear-gradient(145deg,#fff,#ffffffb8);box-shadow:inset 0 1px white,0 1px 6px #0003
+}
+@media(prefers-reduced-transparency:reduce){
+ body[data-skin=glass]:not(.reduceGlass) #sheetLens{display:none}
+}
+
+/* Use the full window for editing. Keep the original input attached to its form. */
+#sheet .fieldLaunch{margin:0 0 3px auto;font-size:14px;color:var(--blue);height:44px;padding:0 10px;border-radius:22px;gap:6px}
+.fieldLaunch svg{width:17px;height:17px}
+#sheet #commitMessage{height:76px}
+#sheet #correction{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+#sheet.fieldFull,#sheet:has(.draftEditor),#sheetLens:has(+#sheet.fieldFull),#sheetLens:has(+#sheet .draftEditor){
+ max-width:none!important;width:100%!important;max-height:none!important;top:0;bottom:0;
+ height:auto!important;border-radius:0!important;clip-path:none!important
+}
+body.ime #sheet:is(.fieldFull,:has(.draftEditor)),body.ime #sheetLens:has(+#sheet.fieldFull),body.ime #sheetLens:has(+#sheet .draftEditor){bottom:var(--bot)}
+#sheet:is(.fieldFull,:has(.draftEditor)){
+ display:flex;flex-direction:column;overflow:hidden;
+ padding:calc(var(--top) + 5px) 14px calc(var(--bot) + 8px)!important
+}
+body.ime #sheet:is(.fieldFull,:has(.draftEditor)){padding-bottom:5px!important}
+#sheet.fieldFull :is(.fieldParent){display:contents!important}
+#sheet.fieldFull>:not(.fieldTools,.editKeys,.fieldParent,.fieldText),
+#sheet.fieldFull .fieldParent>:not(.fieldText,.fieldParent){display:none!important}
+#sheet.fieldFull .fieldText,#sheet:has(.draftEditor) #largeDraft{
+ flex:1;min-height:0;height:auto;margin:0;width:100%;padding:10px 7px;
+ background:transparent!important;box-shadow:none!important;border-radius:0;outline:none;overscroll-behavior:contain
+}
+#sheet.fieldFull textarea:not(.sourceEditor){font-size:var(--reading,16px);line-height:1.65}
+#sheet .fieldTools{display:flex;gap:6px;align-items:center;flex:none;border-bottom:1px solid var(--line);padding-bottom:4px}
+.fieldTools strong{flex:1;min-width:0;text-align:left}
+.fieldTools span{color:var(--dim);font-size:12px;white-space:nowrap}
+.fieldTools button,#sheet .draftEditor .indexActions button{min-height:44px;padding:0 9px;border-radius:24px;min-width:44px;font-size:15px;flex:none}
+#sheet .fieldDone{background:var(--ink);color:var(--bg);padding:0 16px}
+#sheet .draftEditor{min-height:0}
+#sheet .draftEditor .indexActions{gap:3px;flex:none;flex-wrap:nowrap;padding:5px 0 0}
+#sheet .draftEditor .indexActions .primary{min-width:66px}
+#sheet:has(.draftEditor) .sheetHead{min-height:52px;padding-top:0;margin:0 -4px 4px;padding-left:10px}
+#sheet:has(.draftEditor) .sheetHead::before{display:none}
+#sheet .editKeys{display:flex;overflow:auto;gap:4px;flex:none;padding:4px 0;overscroll-behavior-x:contain}
+#sheet .editKeys[hidden]{display:none}
+#sheet .editKeys button{background:var(--soft);padding:0 10px;height:42px;border-radius:15px;min-width:42px;flex:auto;font-size:15px}
+#sheet .editKeys button[aria-pressed=true],#sheet .showKeys[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+body[data-skin=glass]:not(.reduceGlass) #sheet .editKeys button:not([aria-pressed=true]){
+ background:var(--glass);box-shadow:var(--lip)
+}
+body.compactHeight #sheet:has(.draftEditor) :is(.sheetHead,.draftLabel){display:none}
+body.compactHeight #sheet:is(.fieldFull,:has(.draftEditor)){padding-inline:8px!important}
+@media(max-width:340px){
+ #sheet .fieldTools{gap:2px}
+ .fieldTools strong{font-size:14px}
+ #sheet .fieldTools button,#sheet .draftEditor .indexActions button{padding-inline:7px;font-size:14px}
+}
+
+#threadCLI[hidden],.focusRead #threadCLI{display:none}
+#threadTools:has(#threadCLI:not([hidden])){padding:0 2px}
+#threadTools:has(#threadCLI:not([hidden])) :is(#threadCLI,#threadDirectory,#threadMore){
+ width:44px;height:46px;padding:0;align-items:center;justify-content:center;border-radius:50%
+}
+#threadTools:has(#threadCLI:not([hidden])) :is(#threadCLI,#threadDirectory,#threadMore) svg{width:21px;height:21px}
+#threadCLI[aria-busy=true]{opacity:.55}
+body:not(.home) #app:has(#threadCLI:not([hidden])) #project{max-width:calc(100% - 208px)}
+
+/* The drawer mask clips every pixel outside its border box. Keep all five
+   inner shadows, and skip rasterizing the fully clipped exterior shadow. */
+body[data-skin=glass] #shade~aside{
+ box-shadow:inset 0 1px var(--spec),inset 1px 0 var(--shine),inset -1px 0 var(--shine),inset 0 -1px var(--refract),inset 0 0 11px var(--finish)
+}
+@supports(background-clip:border-area){
+ body[data-skin=glass] aside::before{
+  mask:none;background-clip:border-area;background-origin:border-box;background-repeat:no-repeat;border:1px solid transparent;padding:0
+ }
+}
+
+/* Paint only the sharp foreground into the native GPU layer. The underlying
+   document stays in place, including scroll position and accessibility nodes. */
+.preparePanel :is(aside,#sheet,#sheetLens,#shade){visibility:hidden!important;opacity:0!important;transition:none!important;mask:none!important;backdrop-filter:none!important}
+html.nativePanel,html.nativePanel body[data-skin=glass]{background:transparent}
+.nativePanel :is(#app,#shade,#sheetLens){opacity:0!important}
+.nativePanel .modal #sheet,.nativePanel .drawer aside{
+ backdrop-filter:none!important;mask:none!important;transition:none!important;transform:none!important;opacity:1!important
+}
+.nativePanel .drawer aside{--drawer-progress:1!important}
+.endPanel :is(aside,#sheet,#sheetLens,#shade){transition:none!important}
+.settlePanel :is(aside,#sheet,#shade){pointer-events:none!important}

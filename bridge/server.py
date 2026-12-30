@@ -9,10 +9,37 @@ from pathlib import Path
 import signal
 import ssl
 from rpc import Error
-from workspace import Workspace
+from workspace import Workspace, project
+from files import output, read_video
+import struct
 
 ROOT = Path.home() / '.local/share/pixel-codex'
 PORT = 38561
+
+
+async def send_video(reader,writer,query):
+    """One authorized file per TLS connection. The player requests bounded ranges."""
+    handle,size,stamp=await asyncio.to_thread(output,project(query['cwd']),query['path'],video=True)
+    try:
+        if not size or stamp!=query['stamp']:
+            raise Error('视频为空或已改变，请重新打开')
+        writer.write(struct.pack('>Q',size))
+        try:
+            await asyncio.wait_for(writer.drain(),10)
+            while True:
+                request=await asyncio.wait_for(reader.readexactly(12),1800)
+                pos,length=struct.unpack('>QI',request)
+                if not 0<length<=1048576 or pos+length>size:
+                    return
+                data=await asyncio.to_thread(read_video,handle,pos,length)
+                if len(data)!=length:
+                    return
+                writer.write(data)
+                await asyncio.wait_for(writer.drain(),20)
+        except (asyncio.IncompleteReadError,TimeoutError,OSError):
+            return
+    finally:
+        await asyncio.to_thread(handle.close)
 
 
 async def handle(reader, writer, key, workspace):
@@ -24,6 +51,9 @@ async def handle(reader, writer, key, workspace):
         raw = await asyncio.wait_for(reader.readline(), 12)
         try:
             query = json.loads(raw)
+            if isinstance(query,dict) and query.get('op')=='video':
+                await send_video(reader,writer,query)
+                return
             value = await workspace.request(query)
             result = dict(ok=True, data=value)
         except Error as exc:
@@ -59,7 +89,7 @@ async def main():
         raise ValueError('invalid pairing')
     workspace = Workspace(ROOT)
     server = await asyncio.start_server(lambda r, w: handle(r, w, key, workspace),
-        '127.0.0.1', PORT, ssl=ctx, ssl_handshake_timeout=5, limit=5 << 20)
+        '127.0.0.1', PORT, ssl=ctx, ssl_handshake_timeout=5, limit=14 << 20)
     lock.seek(0)
     lock.truncate()
     lock.write(str(os.getpid())+'\n')
@@ -68,10 +98,16 @@ async def main():
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
+    timer=asyncio.create_task(workspace.schedules.loop())
     async with server:
         await stop.wait()
+    timer.cancel()
+    workspace.console.close()
     if workspace.rpc.proc:
-        workspace.rpc.proc.stdin.close()
+        if workspace.rpc.channel:
+            workspace.rpc.proc.terminate()
+        else:
+            workspace.rpc.proc.stdin.close()
         try:
             await asyncio.wait_for(workspace.rpc.proc.wait(), 4)
         except TimeoutError:

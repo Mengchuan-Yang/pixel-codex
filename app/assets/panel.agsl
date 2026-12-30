@@ -1,0 +1,34 @@
+
+// The chat and its blur remain anchored to the window. Only the refractive
+// field and the sharp foreground move. Both fades use the same distance.
+uniform shader original;
+uniform shader content;
+uniform shader panel;
+uniform float side;
+uniform float2 travel;
+
+half4 main(float2 coord) {
+    float2 point = coord - travel;
+    float2 local = point + offset;
+    bool drawer = side > .5;
+    float length = drawer ? size.x : size.y;
+    float p = clamp(1.0 - (drawer ? -travel.x : travel.y) / length, 0.0, 1.0);
+    float opacity = p*p*(3.0-2.0*p);
+    half3 bg = original.eval(coord).rgb;
+    half3 dim = drawer ? bg*(1.-.15*p*min(1.,3.5*p)) : mix(bg, half3(.0157,.0314,.0745), .18*opacity);
+    float edge = (drawer ? .52 : .36) * length * (1.0-p*p);
+    float distance = drawer ? size.x-local.x : local.y;
+    float a = opacity * smoothstep(0.0, max(edge, .01), distance);
+    if (distance < 0.0 || a <= 0.0) return half4(dim,1.0);
+    float2 halfSize = size*.5;
+    float2 center = local - halfSize;
+    float sd = sdRoundedRect(center,halfSize,radiusAt(center,cornerRadii));
+    float inside = clamp(.5-sd,0.0,1.0);
+    half3 glass = content.eval(lensCoord(point)+travel).rgb;
+    half luma = dot(glass, half3(.213,.715,.072));
+    glass = clamp(mix(half3(luma),glass,drawer?1.62:2.26),0.,1.);
+    glass = drawer ? glass*(1.-.15*p*min(1.,3.5*p)) : mix(glass,half3(.0157,.0314,.0745),.18*opacity);
+    half4 fg = panel.eval(point);
+    half3 under = mix(dim,glass,a*inside);
+    return half4(under*(1.0-a*fg.a)+fg.rgb*a,1.);
+}

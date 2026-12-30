@@ -10,6 +10,13 @@ is_running(){
   [ -r "/proc/$pid/cmdline" ] && tr '\0' '\n' 2>/dev/null < "/proc/$pid/cmdline" | grep -Fqx "$base/server.py"
 }
 case "$1" in
+  full-access-on)
+    mkdir -p "$state"
+    touch "$state/full-access.enabled"
+    ;;
+  full-access-off)
+    if [ -f "$state/full-access.enabled" ]; then unlink "$state/full-access.enabled"; fi
+    ;;
   setup)
     mkdir -p "$base" "$state"
     if [ ! -s "$state/server.pem" ]; then
@@ -17,7 +24,7 @@ case "$1" in
         -addext subjectAltName=IP:127.0.0.1 -keyout "$state/server.key" -out "$state/server.pem"
     fi
     if [ ! -s "$state/pair.key" ]; then openssl rand -hex 32 > "$state/pair.key"; fi
-    for f in rpc.py server.py workspace.py control health.py; do
+    for f in rpc.py server.py terminal_ui.py workspace.py checkpoints.py titles.py batches.py suggestions.py journal.py files.py explorer.py versioning.py schedules.py recall.py releases.py usage.py profile_sync.py control health.py; do
       install -m 700 "$(dirname "$0")/$f" "$base/$f"
     done
     ;;
@@ -46,5 +53,5 @@ case "$1" in
       ! is_running
     fi
     ;;
-  *) echo 'control setup | enable | start | stop | status' >&2; exit 2;;
+  *) echo 'control setup | enable | start | stop | status | full-access-on | full-access-off' >&2; exit 2;;
 esac

@@ -76,6 +76,41 @@ class TestWorkspace(unittest.IsolatedAsyncioTestCase):
                 await self.w.request(dict(op='folders',parts=parts))
         self.assertEqual(self.w.rpc.calls,[])
 
+    async def test_create_folder(self):
+        for parts in ([], ['test']):
+            req=dict(op='createFolder',parts=parts,name='测试 项目🗂️')
+            result=await self.w.request(req)
+            path=Path.home().joinpath(*parts,req['name'])
+            self.assertTrue(path.is_dir())
+            self.assertEqual(result,dict(cwd=str(path)))
+            self.assertIn(req['name'],(await self.w.request(dict(op='folders',parts=parts)))['names'])
+            with self.assertRaisesRegex(Error,'已存在'):
+                await self.w.request(req)
+        self.assertEqual(self.w.rpc.calls,[])
+
+    async def test_create_folder_limits(self):
+        root=Path(self.cwd)
+        (root/'file').write_text('keep')
+        (root/'alias').symlink_to(self.other)
+        (root/'.private').mkdir()
+        for name in (None,{},'', '  ', '.', '..', '.hidden', 'a/b', '../x', 'a\\b',
+                     'a\0b','a\nb','字'*86,'file','alias'):
+            with self.subTest(name=name),self.assertRaises(Error):
+                await self.w.request(dict(op='createFolder',parts=['test'],name=name))
+        for parts in (None,'test',['test','..'],['test','alias'],['test','.private'],
+                      ['test','file'],['test','missing'],['/tmp'],['test','a/b']):
+            with self.subTest(parts=parts),self.assertRaises(Error):
+                await self.w.request(dict(op='createFolder',parts=parts,name='child'))
+        self.assertEqual((root/'file').read_text(),'keep')
+        self.assertFalse((Path(self.other)/'child').exists())
+        self.assertFalse((root/'missing').exists())
+
+    async def test_create_folder_atomic(self):
+        req=dict(op='createFolder',parts=['test'],name='并发创建')
+        results=await asyncio.gather(*(self.w.request(req) for _ in range(8)),return_exceptions=True)
+        self.assertEqual(sum(isinstance(v,dict) for v in results),1)
+        self.assertEqual(sum(isinstance(v,Error) for v in results),7)
+
     async def test_rename_thread(self):
         req=dict(op='renameThread',remote='first',cwd=self.cwd,name='新名称')
         for change in (dict(cwd=self.other),dict(remote='other'),dict(name='  '),dict(name='a\nb')):
