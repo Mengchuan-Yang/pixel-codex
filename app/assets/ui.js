@@ -161,17 +161,17 @@ function captureReading(root){
  }
  return {opened,blocks};
 }
-function restoreReading(root,reading){
+function restoreReading(root,reading,resetLeft=false){
  if(!reading)return;
  for(const el of root.querySelectorAll('details')){
   const open=reading.opened.has(el.closest('.turn').dataset.turn+'-'+el.className);
   if(el.open!==open)el.open=open;
  }
- if(!reading.blocks.size)return;
+ if(!reading.blocks.size&&!resetLeft)return;
  for(const turn of blockTurns(root)){
   turn.querySelectorAll('.snippet pre,.tableScroll,.katex-display').forEach((node,i)=>{
    const saved=reading.blocks.get(turn.dataset.turn+':'+i);
-   if(!saved)return;
+   if(!saved){if(resetLeft&&node.scrollLeft)node.scrollLeft=0;return}
    if(node.closest('.snippet')){
     if(saved.wrapped)setCodeWrap(node,true);
     if(saved.hidden)setCodeFold(node,true);
@@ -267,6 +267,7 @@ function editMemory(){
 }
 function render(animate=true){
  ++surfaceVersion;
+ endFinding();clearFound();
  rememberReading();
  if(mountedChat!==current())body.classList.remove('focusRead');
  deckOpen=false;hideMenu();syncSelection();let c=current(),home=!c,empty=home||(!c.messages.length&&!c.remote&&!c.sending);
@@ -499,6 +500,7 @@ function navigateBack(){
  if(hideMenu())return true;
  if(nativePanel?.active){settleNativePanel(true);return true}
  if(closePanel())return true;
+ if(finding){endFinding(true);return true}
  if(body.classList.contains('focusRead')){focusReading(false);return true}
  if(returnResults?.chat&&returnResults.chat===current()){search(true);return true}
  if(deckOpen){toggleDeck();return true}
@@ -512,7 +514,7 @@ const actions={
  unpin:()=>{pinTool(state.pinnedTool);preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
  about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 3.2.2 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
- cli:openTerminal,back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:()=>nativePanel?.active?settleNativePanel(true):closePanel(),end:toEnd,
+ cli:openTerminal,back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:()=>nativePanel?.active?settleNativePanel(true):closePanel(),end:()=>{endFinding();toEnd()},
  more:morePanel,focusRead:()=>focusReading(true),leaveReading:()=>focusReading(false),
  pins:()=>panel('置顶对话',chatRows(proj().chats.filter(c=>c.pin))),
  pin:()=>{current().pin=!current().pin;save();drawer()},

@@ -13,7 +13,7 @@ function querySelector(id){
 const context=vm.createContext({hljs:require('../app/assets/vendor/highlight.min.js'),document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['usage','history','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','timeline','client','suggestions','appearance','terminal','ui']){
+for(const file of ['usage','history','finder','directory','drafts','tasks','files','outputs','web-preview','reading','hub','timers','git','recall','maintenance','context','desk','batches','timeline','client','suggestions','appearance','terminal','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);
@@ -195,6 +195,16 @@ console.log('PASS full access requires paired service opt-in and honors project 
  assert.equal(run('window.pendingChat.remote'),undefined);
  console.log('PASS cyclic history pagination and delayed recovery responses');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// Literal queries must stay literal even inside highlighted source code.
+for(const q of ['🌱','[]*{}\\|/()^.$?+','𝔄𝔅C','a-b','<img onerror=alert(1)>']){
+ context.literal=q;
+ assert.equal(run("literalQuery(literal).exec('　'+literal+'!')[0]"),q);
+}
+assert.equal(run("literalQuery('MapLE_09').exec('İ 🍁 maple_09')[0]"),'maple_09');
+assert.equal(run("leafAt([{start:0},{start:3},{start:6}],3).start"),3);
+assert.equal(run("leafAt([{start:0},{start:3},{start:6}],5).start"),3);
+console.log('PASS literal search, Unicode and styled text boundaries');
 
 // Turn filtering must never inject raw HTML or mutate the order of a transcript.
 run("window.navData=[{id:1,q:'<img>',a:'~~~JS\\nconst MAPLE=1\\n~~~'},{id:2,a:'\x60file.md\x60'},{id:3,q:'error',status:'failed'}]");

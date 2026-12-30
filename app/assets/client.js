@@ -134,6 +134,7 @@ function paint(c,follow=false){
  if(current()!==c)return;
  $('#threadCLI').hidden=!c.remote||!service?.termux;
  $('#threadDirectory').hidden=!c.messages.length;
+ if(follow)endFinding();
  const position=follow?null:readPosition();
  flow.className='';
  if(!patchTranscript(c)){
@@ -143,6 +144,7 @@ function paint(c,follow=false){
  }
  reconnectWeb();sizeInput();
  restorePosition(position);
+ refreshFound();
  if(!drag)feedback(0);
 }
 async function loadCurrent(force=false,older=false){

@@ -70,6 +70,7 @@ final class Experience {
         try{switch(t.part){
         case "uxGlass": js("settings()");tap("[data-a=\"skin:glass\"]");ok("glass palette","body.dataset.skin==='glass'");tour(510);break;
         case "uxGestures": gestures();break;
+        case "uxFind": findInPage();break;
         case "uxDirectory": directory();break;
         case "uxExport": exportFile();break;
         case "uxFiles": files();break;
@@ -188,6 +189,59 @@ final class Experience {
                 waitMs(350);
             }
         }
+    }
+    void findInPage()throws Exception{
+        js("qa280.findFixture()");
+        waitMs(450);
+        js("window.origin330=sc.scrollTop");
+        tap("#threadDirectory");
+        js("qa280.filter('青苔🌱')");
+        ok("across markup, excluding steps and paragraph breaks","$('#turnCount').textContent==='4 条匹配'&&document.querySelectorAll('#turnList mark').length>=4");
+        screen(830);
+        tap("[data-result='1']");
+        ok("linked text spans two nodes","atFind('r22')&&selectedFind().toString()==='青苔🌱'&&selectedFind().startContainer!==selectedFind().endContainer&&exposedFind()");
+        ok("chronological count and nearby highlight","$('#findCount').textContent==='4 / 6'&&CSS.highlights.get('found-near').size===1");
+        screen(831);
+        tap("#findNext");
+        ok("second occurrence in same turn","atFind('r22')&&$('#findCount').textContent==='5 / 6'&&exposedFind()");
+        tap("#findNext");
+        ok("opens long reply","atFind('r55')&&$('.located details.long').open&&exposedFind()");
+        tap("#findNext");
+        ok("wrap to first question","atFind('r7')&&$('#findCount').textContent==='1 / 6'&&!!selectedFind().startContainer.parentElement.closest('.user')");
+        tap("#findPrev");
+        ok("reverse wrap","atFind('r55')&&$('#findCount').textContent==='6 / 6'");
+        js("$('#findPrev').click();$('#findPrev').click();$('#findPrev').click()");
+        ok("horizontal reveal in folded code","atFind('r9')&&!$('.located .snippet pre').hidden&&$('.located .snippet pre').scrollLeft>0&&exposedFind()");
+        screen(832);
+        tap("#findList");
+        ok("back to directory","$('#turnQuery').value==='青苔🌱'&&body.classList.contains('modal')");
+        tap("[data-filter=stars]");
+        tap("[data-result='0']");
+        ok("filter controls traversal","atFind('r55')&&$('#findCount').textContent==='3 / 3'");
+        tap("#findOrigin");
+        ok("original point, folds, draft restored","!finding&&$('#findBar').hidden&&!CSS.highlights.has('found-text')&&!CSS.highlights.has('found-near')&&Math.abs(sc.scrollTop-origin330)<2&&$('[data-turn=r9] .snippet pre').hidden&&!$('[data-turn=r55] details.long').open&&input.value===qa280.c.draft");
+        js("turnDirectory();$('[data-filter=all]').click();qa280.filter('标记[7].*');$('#turnList [data-result]').click()");
+        ok("literal punctuation in table","atFind('r100')&&selectedFind().toString()==='标记[7].*'&&$('#findNext').disabled&&exposedFind()");
+        js("window.old330=$('.located').getBoundingClientRect().top");
+        tap("#findClose");
+        ok("stay at result","!finding&&!$('.located')&&Math.abs($('[data-turn=r100]').getBoundingClientRect().top-old330)<3");
+        js("openFind('const places')");
+        ok("multi-token syntax colour","selectedFind().toString()==='const places'&&selectedFind().startContainer!==selectedFind().endContainer");
+        js("navigateBack();openFind('hiddentarget')");
+        ok("metadata only still locates turn","atFind('r120')&&!finding&&!CSS.highlights.has('found-text')");
+        js("openFind('青苔🌱',1);qa280.c.messages[22].a='这儿的青苔🌱还在。';paint(current())");
+        ok("live row replaced","atFind('r22')&&selectedFind().startContainer.isConnected&&$('#findCount').textContent==='4 / 5'");
+        js("go(201);go(42)");
+        ok("leaving chat releases ranges","!finding&&!$('.located')&&$('#findBar').hidden&&!CSS.highlights.has('found-text')&&!CSS.highlights.has('found-near')");
+        js("focusReading(true);state.mode='light';theme();openFind('青苔🌱',1)");
+        ok("focus reading","exposedFind()&&body.classList.contains('focusRead')");
+        screen(833);
+        resize(320,540,125);
+        js("$('#findPrev').click()");
+        ok("narrow layout","$('#findBar').scrollWidth<=$('#findBar').clientWidth+1&&$('#findClose').getBoundingClientRect().right<innerWidth&&$('#findPrev').offsetWidth>=44&&exposedFind()");
+        screen(834);
+        js("navigateBack()");
+        ok("back preserves focus read","!finding&&body.classList.contains('focusRead')");
     }
     void directory()throws Exception{
         js("qa280.history();qa280.pages()");

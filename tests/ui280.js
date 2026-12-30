@@ -92,3 +92,29 @@
   };
  };
 })();
+qa280.findFixture=()=>{
+ qa280.history();state.mode='dark';state.skin='glass';state.reduceMotion=true;theme();
+ const c=qa280.c;
+ c.messages[7].q='桥边有青苔🌱吗？';
+ c.messages[7].a='**青苔**🌱藏在桥下。';
+ c.messages[9].a='~~~js\nconst places = ["'+'街角'.repeat(50)+'青苔🌱", "MAPLE_09"];\n~~~';
+ c.messages[22].a='小路上的青[苔🌱](https://example.invalid)和石阶上的**青苔**🌱在雨后更亮。';
+ c.messages[30].a='青\n\n苔🌱';
+ c.messages[55].a='小路和水渠。'.repeat(720)+'青苔🌱';
+ c.messages[65].steps=['青苔🌱'];
+ c.messages[100].a='|地点|标记|\n|---|---|\n|'+'A'.repeat(80)+'|标记[7].*|';
+ c.messages[120].a='[链接](https://example.invalid/hiddentarget)';
+ c.stars=['r7','r55'];
+ go(42);setCodeFold($('[data-turn=r9] .snippet pre'),true);
+ sc.scrollTop=20960;
+ window.atFind=id=>$('.located')?.dataset.turn===id;
+ window.selectedFind=()=>CSS.highlights.get('found-text')?.values().next().value;
+ window.exposedFind=()=>{
+  const rect=selectedFind()?.getClientRects()[0],bar=$('#findBar').getBoundingClientRect();
+  const bottom=$('footer').offsetHeight?$('footer').getBoundingClientRect().top:sc.getBoundingClientRect().bottom;
+  return rect&&rect.left>=0&&rect.right<=innerWidth&&rect.top>=bar.bottom-1&&rect.bottom<=bottom+1;
+ };
+ window.openFind=(q,n=0)=>{
+  turnDirectory();qa280.filter(q);$('#turnList [data-result="'+n+'"]')?.click();
+ };
+};
