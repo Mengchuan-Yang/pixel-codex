@@ -4,8 +4,10 @@ function duration(row){
  const seconds=Math.max(0,(row.ended||Math.floor(Date.now()/1000))-row.started);
  return row.status==='unknown'?'时长未知':Math.floor(seconds/60)+' 分 '+seconds%60+' 秒';
 }
-async function activity(){
- panel('任务中心',(window.PixelDevice?.permission?.()?'':btn('notifications','wave','开启系统通知，接收完成与审批提醒'))+btn('activity','down','刷新进度')+'<div id="tasksList">正在读取…</div>');
+async function activity(existing=null){
+ if(!existing?.nodeType)existing=null;
+ if(!existing)panel('任务中心',toolButton('timers','定时与周期任务 · '+proj().name,'wave')+(window.PixelDevice?.permission?.()?'':btn('notifications','wave','开启系统通知，接收完成与审批提醒'))+btn('activity','down','刷新进度')+'<div id="tasksList">正在读取…</div>');
+ sheet.querySelector('[data-do=timers]').onclick=()=>timedDesk(proj());
  const el=$('#tasksList');
  const sections=await Promise.all(state.projects.map(async(p,i)=>{
   const active=p.chats.filter(c=>c.running||c.sending||c.pending||c.queue?.length);
@@ -15,15 +17,22 @@ async function activity(){
    const rows=await rpc('tasks',{cwd:p.cwd});
    html+=rows.map(row=>{
     const c=linked(p,row.remote);
-    if(c?.running&&c.turn===row.turn)return '';
-    const label=esc(phases[row.status]||row.status)+' · '+duration(row)+' · '+new Date(row.started*1000).toLocaleString();
+    if(c?.running&&c.turn===row.turn)return '<small data-started="'+row.started+'">'+duration(row)+'</small>';
+    const label=esc(phases[row.status]||row.status)+' · '+(row.status==='inProgress'?'<span data-started="'+row.started+'">'+duration(row)+'</span>':duration(row))+' · '+new Date(row.started*1000).toLocaleString();
     return '<div class="softCard"><small>'+label+'</small>'+
       (c?btn('thread:'+i+':'+c.id,'chat',cut(c.title)):esc(row.remote||'未关联对话'))+'</div>';
    }).join('');
   }catch{html+='<p>离线，暂时无法核对记录</p>'}
   return html?'<h4>'+esc(p.name)+'</h4>'+html:'';
  }));
- if(el&&el===$('#tasksList'))el.innerHTML=sections.join('')||'<p>暂无任务记录</p>';
+ if(el&&el===$('#tasksList')&&(!existing||el===existing)){
+  const top=sheet.scrollTop;
+  el.innerHTML=sections.join('')||'<p>暂无任务记录</p>';
+  if(existing)sheet.scrollTop=top;
+  if(body.classList.contains('modal')&&!document.hidden&&(el.querySelector('[data-started]')||state.projects.some(p=>p.chats.some(c=>c.running||c.pending||c.sending)))){
+   setTimeout(()=>{if(el.isConnected&&body.classList.contains('modal')&&!document.hidden)activity(el)},3500);
+  }
+ }
 }
 function taskOptions(){
  const c=current();if(!c)return;

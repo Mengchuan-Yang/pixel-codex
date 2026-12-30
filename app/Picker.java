@@ -23,7 +23,12 @@ final class Picker {
             if(kind.equals("group")){
                 group(null);
             } else if (kind.equals("camera")) {
-                a.startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), CAMERA);
+                File dir=Outputs.directory(a);dir.mkdirs();
+                Uri dest=new Uri.Builder().scheme("content").authority(a.getPackageName()+".outputs")
+                    .appendPath(java.util.UUID.randomUUID()+".jpg").appendQueryParameter("name","Camera.jpg").build();
+                a.getSharedPreferences("camera",0).edit().putString("pending",dest.toString()).commit();
+                a.startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT,dest)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION), CAMERA);
             } else {
                 boolean photo = kind.equals("photos");
                 if(!photo&&!kind.equals("file"))throw new IllegalArgumentException();
@@ -61,7 +66,12 @@ final class Picker {
         a.startActivityForResult(i,GROUP);
     }
     void result(int request, int code, Intent i) {
-        if (code!=Activity.RESULT_OK || i==null) { a.js("picked(null)"); return; }
+        String capture=request==CAMERA?a.getSharedPreferences("camera",0).getString("pending",null):null;
+        if(request==CAMERA){
+            a.getSharedPreferences("camera",0).edit().remove("pending").commit();
+            if(capture!=null)a.revokeUriPermission(Uri.parse(capture),3);
+        }
+        if (code!=Activity.RESULT_OK || (i==null&&capture==null)) { a.js("picked(null)"); return; }
         if(request==GROUP){
             String px=i.getStringExtra("px");
             if(px==null||!px.matches("PX-[0-9a-f]{16}")){a.js("picked(null)");return;}
@@ -70,15 +80,15 @@ final class Picker {
         new Thread(()->{
             org.json.JSONArray items=new org.json.JSONArray();
             try {
-                int count=i.getClipData()==null?1:i.getClipData().getItemCount();
+                int count=request==CAMERA||i.getClipData()==null?1:i.getClipData().getItemCount();
                 if(count>16)throw new IOException();
                 for(int j=0;j<count;j++){
-                String name="相机预览.jpg", mime="image/jpeg";
+                String name="相机照片.jpg", mime="image/jpeg";
                 byte[] data;
                 Bitmap image=null;
-                if (request==CAMERA) image=i.getParcelableExtra("data");
+                if (request==CAMERA&&capture==null) image=i.getParcelableExtra("data");
                 else {
-                    Uri uri=i.getClipData()==null?i.getData():i.getClipData().getItemAt(j).getUri();
+                    Uri uri=capture!=null?Uri.parse(capture):i.getClipData()==null?i.getData():i.getClipData().getItemAt(j).getUri();
                     if (uri==null || !"content".equals(uri.getScheme())) throw new IOException();
                     name="附件";
                     try (Cursor c=a.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
@@ -86,18 +96,14 @@ final class Picker {
                     }
                     String type=a.getContentResolver().getType(uri);
                     if (request==PHOTO || (type!=null && type.startsWith("image/"))) {
-                        BitmapFactory.Options opts=new BitmapFactory.Options();
-                        opts.inJustDecodeBounds=true;
-                        try (InputStream f=a.getContentResolver().openInputStream(uri)) {
-                            BitmapFactory.decodeStream(f,null,opts);
-                        }
-                        if (opts.outWidth<=0 || opts.outHeight<=0) throw new IOException();
-                        opts.inJustDecodeBounds=false;
-                        opts.inSampleSize=1;
-                        while (Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>2048) opts.inSampleSize*=2;
-                        try (InputStream f=a.getContentResolver().openInputStream(uri)) {
-                            image=BitmapFactory.decodeStream(f,null,opts);
-                        }
+                        image=android.graphics.ImageDecoder.decodeBitmap(
+                            android.graphics.ImageDecoder.createSource(a.getContentResolver(),uri),(decoder,info,src)->{
+                                int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                                double ratio=Math.min(1.0,4096.0/Math.max(w,h));
+                                ratio=Math.min(ratio,Math.sqrt(12500000.0/((double)w*h)));
+                                decoder.setTargetSize(Math.max(1,(int)(w*ratio)),Math.max(1,(int)(h*ratio)));
+                                decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                            });
                     } else {
                         try (InputStream f=a.getContentResolver().openInputStream(uri)) {
                             data=f.readNBytes(96*1024+1);
@@ -111,9 +117,12 @@ final class Picker {
                 }
                 if (image==null) throw new IOException();
                 ByteArrayOutputStream buf=new ByteArrayOutputStream();
-                image.compress(Bitmap.CompressFormat.JPEG,88,buf);
+                for(int quality:new int[]{90,78,62,45}){
+                    buf.reset();
+                    if(image.compress(Bitmap.CompressFormat.JPEG,quality,buf)&&buf.size()<=3*1024*1024)break;
+                }
                 image.recycle();
-                if (buf.size()>3*1024*1024) throw new IOException();
+                if (buf.size()==0||buf.size()>3*1024*1024) throw new IOException();
                 items.put(pack(name,mime,buf.toByteArray()));
 
                 }

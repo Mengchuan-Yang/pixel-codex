@@ -34,7 +34,7 @@ function fileActions(k,i,id){
  }
  if(k==='moreFiles'){closePanel();attachments();return true}
  if(k==='out'){openLocal(proj().outputs[i].path);return true}
- if(k==='openOut'||k==='shareOut'||k==='playOut'){
+ if(k==='pdfOut'||k==='openOut'||k==='shareOut'||k==='playOut'){
   const f=proj().outputs[i];if(!f)return true;
   PixelDevice.output(proj().cwd,f.path,k);toast('正在准备只读副本');return true;
  }
@@ -86,9 +86,17 @@ async function openLocal(path){
   const playable=/\.(?:mp4|webm|mov|wav|m4a|mp3)$/i.test(row.name);
   const picture=/\.(?:png|jpe?g|gif|webp)$/i.test(row.name)&&row.size<=6291456;
   panel(row.name,(picture?'<div id="imageResult">读取本机图片…</div>':'')+
+    (/\.pdf$/i.test(row.name)?btn('pdfOut:'+i,'file','在应用内阅读 PDF'):'')+
+    (/\.(docx|xlsx|pptx)$/i.test(row.name)?'<button id="docText" class="row">预览文档文字</button>':'')+
     (playable?btn('playOut:'+i,'wave','在应用内播放'):'')+'<p style="overflow-wrap:anywhere">'+esc(row.path)+'</p><p>'+Math.ceil(row.size/1024)+' KiB · 通过系统选择应用</p>'+
     btn('openOut:'+i,'file','打开只读副本')+btn('shareOut:'+i,'up','分享副本…')+
     btn('copyOut','folder','复制所在目录')+btn('results','back','成果中心'));
+  if($('#docText'))$('#docText').onclick=async e=>{
+   const link=e.currentTarget;
+   try{const doc=await rpc('document',{cwd:p.cwd,path});
+    if(link.isConnected)panel(row.name,'<p>文字预览 · 最多 5 万字</p><pre class="docPreview">'+esc(doc)+'</pre>'+btn('dismiss','','关闭'));
+   }catch{toast('无法提取文字，请用系统应用打开')}
+  };
   if(picture)previewResult(p,row,$('#imageResult'));
   $('#sheet [data-a="copyOut"]').onclick=()=>Messages.copy(row.path.slice(0,row.path.lastIndexOf('/')));
  }catch(e){toast(e.error||'文件失效或暂不支持')}
@@ -106,6 +114,45 @@ async function previewResult(p,row,el){
   const image=new Image();image.className='thumb';
   image.onerror=()=>{el.textContent='暂时无法显示，请用系统应用打开'};
   image.src='data:image/'+row.name.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')+';base64,'+data;
+  image.onclick=()=>zoomImage(image.src,row.path,p);
   el.replaceChildren(image);
  }catch{el.textContent='图片已更改或读取失败'}
+}
+
+function zoomImage(url,path,p){
+ panel('原图预览','<div id="photoStage"><img alt="图片"></div><p>双指缩放，左右滑动切换项目图片</p>'+btn('dismiss','','完成'));
+ const box=$('#photoStage'),img=box.firstChild;
+ const photos=p.outputs.filter(f=>/\.(png|jpe?g|gif|webp)$/i.test(f.path));
+ let index=photos.findIndex(f=>f.path===path),scale=1,x=0,y=0,start,serial=0;
+ const draw=()=>img.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+ const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ img.src=url;img.onerror=()=>toast('图片无法解码');
+ box.ontouchstart=e=>{
+  const t=e.touches;start={x:t[0].clientX,y:t[0].clientY,scale,x0:x,y0:y,d:t.length>1?distance(t):0};
+ };
+ box.ontouchmove=e=>{
+  e.preventDefault();if(!start)return;
+  const t=e.touches;
+  if(t.length===2&&start.d)scale=Math.max(1,Math.min(6,start.scale*distance(t)/start.d));
+  else if(scale>1){x=start.x0+t[0].clientX-start.x;y=start.y0+t[0].clientY-start.y}
+  if(scale===1)x=y=0;
+  draw();
+ };
+ box.ontouchend=async e=>{
+  if(!start)return;
+  const dx=e.changedTouches[0].clientX-start.x,pinched=start.d;start=null;
+  if(pinched||scale!==1||Math.abs(dx)<55||photos.length<2)return;
+  index=(index+(dx>0?-1:1)+photos.length)%photos.length;
+  const id=++serial,path=photos[index].path;
+  try{
+   const meta=await rpc('output',{cwd:p.cwd,path});let data='';
+   if(meta.size>6291456)throw Error();
+   for(let i=0;i<meta.size;i+=393216){
+    const v=await rpc('output',{cwd:p.cwd,path,offset:i});
+    if(!box.isConnected||serial!==id)return;
+    if(v.stamp!==meta.stamp)throw Error();data+=v.data;
+   }
+   img.src='data:image/'+meta.name.split('.').pop().toLowerCase().replace('jpg','jpeg')+';base64,'+data;
+  }catch{toast('图片已失效或超过 6 MiB')}
+ };
 }

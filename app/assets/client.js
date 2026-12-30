@@ -1,7 +1,7 @@
 'use strict';
 // Keep drafts and thread references. Rehydrate transcripts from Codex on demand.
 const volatileKeys=new Set(['messages','loading','failure','cursor','older','attachment','running','sending',
- 'loaded','watch','readError','skillNames','refreshing','approval','ticket','steering','usage','titlePending','titleWatch','renaming']);
+ 'loaded','watch','readError','skillNames','refreshing','approval','ticket','steering','usage','titlePending','titleWatch','renaming','refreshAfter']);
 let service=null,connecting=false,offline='',sequence=0,choice=null;
 const calls=new Map();
 const nextId=()=>state.serial=Math.max(Date.now(),(state.serial||0)+1);
@@ -97,34 +97,55 @@ async function reconnect(){
  }catch(e){service=null;offline=e.error||'连接失败'}
  finally{connecting=false;connectionLabel()}
 }
+let backgroundSince=0;
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){backgroundSince=Date.now();return}
+ if(!service||Date.now()-backgroundSince>30000)reconnect();
+});
 setInterval(()=>{if(!service&&!document.hidden)reconnect()},6000);
 function paint(c,follow=false){
  if(current()!==c)return;
  const end=atEnd(),top=sc.scrollTop;
- const opened=Array.from(flow.querySelectorAll('details'),el=>el.open);
- flow.className='';flow.innerHTML=transcript(c);typeset();sizeInput();
- flow.querySelectorAll('details').forEach((el,i)=>{el.open=!!opened[i]});
+ const last=flow.querySelector('.turn:last-child'),m=c.messages.at(-1);
+ // During streaming keep previous messages, selections and horizontal scroll intact.
+ const partial=last&&m&&c.running&&!c.approval&&!c.readError&&!c.sending&&last.dataset.turn===m.id&&
+  last.dataset.index===String(c.messages.length-1)&&m.status==='inProgress';
+ const root=partial?last:flow;
+ const opened=new Set([...root.querySelectorAll('details[open]')].map(el=>el.closest('.turn').dataset.turn+'-'+el.className));
+ flow.className='';
+ if(partial)last.outerHTML=transcript(c,true);else flow.innerHTML=transcript(c);
+ const updated=partial?flow.lastElementChild:flow;
+ updated.querySelectorAll('details').forEach(el=>{el.open=opened.has(el.closest('.turn').dataset.turn+'-'+el.className)});
+ typeset(updated);sizeInput();
  if(end||follow)toEnd();else sc.scrollTop=top;
  if(!drag)feedback(0);
 }
 async function loadCurrent(force=false,older=false){
  const p=proj(),c=current();
- if(!c?.remote||c.loading||(c.loaded&&!force)||!service)return;
+ if(!c?.remote||(c.loaded&&!force)||!service)return;
+ if(c.loading){if(force&&!older)c.refreshAfter=true;return}
  c.loading=true;
  try{
   const result=await rpc('read',{cwd:p.cwd,remote:c.remote,cursor:older?c.older:null});
   const height=sc.scrollHeight,top=sc.scrollTop;
   const live=c.running&&c.messages.find(m=>m.id===c.turn&&m.status==='inProgress');
   const ids=new Set(c.messages.map(m=>m.id));
-  c.messages=older?[...result.messages.filter(m=>!ids.has(m.id)),...c.messages]:result.messages;
+  const overlap=!older&&result.cursor&&result.messages.length?c.messages.findIndex(m=>m.id===result.messages[0].id):-1;
+  if(older&&result.cursor&&result.cursor===c.older)throw {error:'历史分页重复，请刷新'};
+  const merged=older?[...result.messages.filter(m=>!ids.has(m.id)),...c.messages]:
+   [...c.messages.slice(0,Math.max(0,overlap)),...result.messages];
+  c.messages=merged;
   if(live&&!older)updateMessage(c,live);
   if(!older){c.usage=result.usage;meter()}
   rememberOutputs(p,c);
-  c.older=result.cursor;c.loaded=true;c.readError='';
+  if(overlap<=0)c.older=result.cursor;c.loaded=true;c.readError='';
   paint(c,!older&&!force);
   if(older&&current()===c)sc.scrollTop=top+sc.scrollHeight-height;
  }catch(e){c.readError=e.error||'历史暂时不可用';paint(c)}
- finally{c.loading=false}
+ finally{
+  c.loading=false;
+  if(c.refreshAfter){delete c.refreshAfter;c.loaded=false;if(current()===c)loadCurrent(true)}
+ }
 }
 function updateMessage(c,item){
  const i=c.messages.findIndex(m=>m.id===item.id);
@@ -182,6 +203,7 @@ async function send(confirmed=false){
  const {model,effort,invalid}=selection();
  if(invalid){models();return}
  const p=proj();
+ if(fullAccess(p,attachmentOwner())&&p.chats.some(x=>x!==current()&&(x.running||x.sending)))toast('同项目正在并行执行，请留意文件冲突');
  if(!confirmed&&!fullAccess(p,attachmentOwner())&&!p.readonly&&!attachmentOwner().plan&&p.chats.some(x=>x!==current()&&(x.running||x.sending))){
   panel('同一项目仍有任务执行中','<p>两个任务可能同时修改文件。</p>'+btn('confirmSend','up','确认并行执行')+btn('dismiss','','取消'));return;
  }
@@ -241,7 +263,7 @@ async function watch(p,c){
     if(c.queue?.length)setTimeout(()=>drain(p,c,item),0);
     break;
    }
-   await new Promise(r=>setTimeout(r,document.hidden?1800:420));
+   await new Promise(r=>setTimeout(r,document.hidden?6500:420));
   }
  }catch(e){
   if(c.turn!==turn)return;
@@ -267,14 +289,15 @@ function markdown(text,owner){
  if(owner)rendered.set(owner,{text,html});
  return html;
 }
-function transcript(c){
+function transcript(c,tail=false){
  const prompt=c.approval;
- return (c.older?btn('history','up','查看更早消息','trace'):'')+c.messages.map((m,i)=>{
+ return (!tail&&c.older?btn('history','up','查看更早消息','trace'):'')+(tail?c.messages.slice(-1):c.messages).map((m,i)=>{
+  if(tail)i=c.messages.length-1;
   const steps=m.steps||[];
   const status=m.status==='inProgress'?(c.running?'正在处理…':'状态待核对'):
    m.status==='interrupted'?'已停止':m.status==='failed'?'执行失败':'';
   const long=m.a?.length>4000&&m.status!=='inProgress';
-  return '<div class="turn" data-turn="'+esc(m.id)+'">'+(m.q?'<div class="user">'+esc(m.q)+'</div>':'')+
+  return '<div class="turn" data-index="'+i+'" data-turn="'+esc(m.id)+'">'+(m.q?'<div class="user">'+esc(m.q)+'</div>':'')+
    (steps.length?'<details><summary>'+steps.length+' 个操作</summary>'+steps.map(x=>'<pre>'+esc(x)+'</pre>').join('')+'</details>':'')+
    (long?'<details class="long"><summary>展开长回复 · '+m.a.length+' 字</summary>':'')+
    '<div class="reply rich">'+markdown(m.a,m)+'</div>'+(long?'</details>':'')+

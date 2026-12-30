@@ -59,6 +59,20 @@ public class Check extends Instrumentation {
             check("paired TLS to Codex","window.reconnect&&service&&!connecting&&service.models.length",20000);
             check("project tree","state.projects.length>=2&&!state.projects.some(p=>p.failure)",2000);
             if ("offline".equals(part)) check("permissions reloaded","service.fullAccess===true",1000);
+            else if ("probe27".equals(part)){
+                log.append("\nWebView capabilities "+js("JSON.stringify({blur:CSS.supports('backdrop-filter','blur(16px)'),mask:CSS.supports('mask-image','linear-gradient(black,transparent)'),spring:CSS.supports('transition-timing-function','linear(0,1.1,1)'),webgl2:!!document.createElement('canvas').getContext('webgl2'),touch:navigator.maxTouchPoints,animations:!!Element.prototype.animate,transitions:!!document.startViewTransition})"));
+                js("window.frames27=[];requestAnimationFrame(function sample(t){frames27.push(t);if(frames27.length<121)requestAnimationFrame(sample)})");
+                check("frames sampled","frames27.length>=121",6000);
+                log.append("\nIdle frames per second "+js("Math.round(120000/(frames27.at(-1)-frames27[0]))"));
+            }
+            else if ("git27".equals(part))git27();
+            else if ("recall27".equals(part)) recall27();
+            else if ("timer27".equals(part)) timer27();
+            else if ("camera27".equals(part))camera27(a);
+            else if ("backup27".equals(part))backup27(a);
+            else if ("media27".equals(part)) media27();
+            else if ("desk27".equals(part)) desk27();
+            else if ("long27".equals(part)) long27();
             else if ("batch".equals(part)) batchTitles();
             else if ("pan".equals(part)) panTitles();
             else if ("panel".equals(part)) panelTest();
@@ -348,6 +362,189 @@ public class Check extends Instrumentation {
         check("project directory survives relaunch","window.reconnect&&service&&!connecting&&proj().cwd==="+JSONObject.quote(cwd+"/"+child)+"&&!proj().failure",17000);
     }
 
+    void camera27(MainActivity a)throws Exception{
+        js("go(create().id);choice={owner:current()}");
+        java.io.File dir=Outputs.directory(a);dir.mkdirs();
+        java.io.File image=new java.io.File(dir,java.util.UUID.randomUUID()+".jpg");
+        android.net.Uri uri=new android.net.Uri.Builder().scheme("content").authority(a.getPackageName()+".outputs").appendPath(image.getName()).appendQueryParameter("name","Camera.jpg").build();
+        a.getSharedPreferences("camera",0).edit().putString("pending",uri.toString()).commit();
+        android.graphics.Bitmap sample=android.graphics.Bitmap.createBitmap(3600,2400,android.graphics.Bitmap.Config.ARGB_8888);
+        sample.eraseColor(android.graphics.Color.RED);
+        try(java.io.OutputStream stream=a.getContentResolver().openOutputStream(uri)){
+           sample.compress(android.graphics.Bitmap.CompressFormat.JPEG,95,stream);
+        }
+        sample.recycle();
+        android.media.ExifInterface info=new android.media.ExifInterface(image);
+        info.setAttribute(android.media.ExifInterface.TAG_ORIENTATION,"6");info.saveAttributes();
+        runOnMainSync(()->new Picker(a).result(Picker.CAMERA,-1,null));
+        check("full camera result without intent","current().files?.[0]?.mime==='image/jpeg'",9000);
+        String id=new JSONObject(js("current().files[0]")).getString("id");
+        android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeFile(Picker.draft(a,id).getPath(),opts);
+        if(opts.outWidth!=2400||opts.outHeight!=3600)throw new AssertionError("EXIF dimensions "+opts.outWidth+" "+opts.outHeight);
+        log.append("\nPASS full dimensions and rotated EXIF");
+        try{a.getContentResolver().openOutputStream(uri).close();throw new AssertionError("stale grant");}
+        catch(java.io.FileNotFoundException expected){log.append("\nPASS stale write blocked");}
+        js("dispatchAction('dropFile:0');closePanel();go(null)");
+    }
+    void backup27(MainActivity a)throws Exception{
+        String marker="private QA backup 中文";
+        JSONObject item=new Picker(a).pack("备份.txt","text/plain",marker.getBytes("UTF-8"));
+        js("go(create().id);current().files=["+item+"];input.value='备份草稿';input.oninput();window.countBackup=JSON.parse(PixelBackups.list()).length;preferences();$('#sheet [data-a=maintenance]').click()");
+        deskTap("backups");deskTap("save");
+        check("encrypted snapshot","JSON.parse(PixelBackups.list()).length===countBackup+1&&$('#backupList .softCard')",8000);
+        String name=new org.json.JSONArray(a.backups.list()).getString(0);
+        java.io.File file=new java.io.File(new java.io.File(a.getFilesDir(),"backups"),name);
+        byte[] archive=java.nio.file.Files.readAllBytes(file.toPath());
+        if(new String(archive,"ISO-8859-1").contains("private QA backup"))throw new AssertionError();
+        archive[archive.length-1]^=1;
+        try{a.backups.restore(new java.io.ByteArrayInputStream(archive));throw new AssertionError("modified archive accepted");}
+        catch(java.security.GeneralSecurityException expected){log.append("\nPASS damaged archive rejected");}
+        js("closePanel();input.value='另一个草稿';current().files=[];input.oninput()");
+        Picker.draft(a,item.getString("id")).delete();
+        try(java.io.InputStream in=new java.io.FileInputStream(file)){a.backups.restore(in);}
+        log.append("\nDisk state "+a.getSharedPreferences("workspace",0).getString("state","").contains("备份草稿"));
+        runOnMainSync(a::reloadWorkspace);
+        SystemClock.sleep(2100);
+        log.append("\nDraft state "+js("[input.value==='备份草稿',current()?.draft==='备份草稿',current()?.files?.[0]?.name==='备份.txt',!!service,connecting]"));
+        check("restored after reload","service&&!connecting&&input.value==='备份草稿'&&current().files[0].name==='备份.txt'",22000);
+        if(!marker.equals(new String(java.nio.file.Files.readAllBytes(Picker.draft(a,item.getString("id")).toPath()),"UTF-8")))throw new AssertionError("restored attachment missing");
+        log.append("\nPASS restored attachment contents");
+        js("go(null)");
+    }
+    void git27()throws Exception{
+        if(!cwd.endsWith("/qa-repo27"))throw new AssertionError();
+        js("window.gp={cwd:"+JSONObject.quote(cwd)+",name:'QA Git'};gitDesk(gp)");
+        check("git status","$('.gitRow input')",8000);
+        deskTap("0");
+        check("git patch","$('.desk .ins')",5000);
+        js("$('.gitRow input').click();$('#commitMessage').value='验收版本'");
+        deskTap("commit");
+        check("local commit","$('#sheet').textContent.includes('验收版本')&&!$('.gitRow')",10000);
+        deskTap("checkpoint");
+        check("checkpoint","$('#sheet').textContent.split('验收版本').length>=3",8000);
+        deskTap("branch");js("$('#branchName').value='test/mobile'");deskTap("ok");
+        check("new branch","$('#sheet h3').textContent.includes('test/mobile')",8000);
+        js("closePanel()");
+    }
+    void recall27()throws Exception{
+        js("preferences();$('#sheet [data-a=recall]').click()");
+        check("real memory list","$('#records .recallItem')",9000);
+        log.append("\nVisible memory count "+js("document.querySelectorAll('.recallItem').length"));
+        js("$('#records button').click()");
+        check("real entry readable","$('#sheet pre').textContent.length>0",3000);
+        js("closePanel();window.realCall=rpc;window.sample={id:'fake',title:'测试标题',group:'测试分类',body:'测试标题',date:'2026'};rpc=async(op,d)=>{if(op!=='memories')return realCall(op,d);if(d.action==='list')return [sample];if(d.action==='read')return sample;window.lastChange=d;return {submitted:true}};memories(proj())");
+        check("fake item","$('#records button')?.textContent.includes('测试标题')",3000);
+        js("$('#memorySearch').value='无匹配';$('#memorySearch').oninput()");
+        check("no matches","!$('#records button')",2000);
+        js("$('#memorySearch').value='测试';$('#memorySearch').oninput();$('#records button').click()");
+        deskTap("edit");js("$('#correction').value='已更正'");
+        deskTap("confirm");
+        check("review edit","lastChange.action==='edit'&&lastChange.text==='已更正'&&lastChange.confirmed",2000);
+        js("$('#records button').click()");deskTap("forget");deskTap("cancel");
+        check("cancel forget","lastChange.action==='edit'",1000);
+        deskTap("forget");deskTap("confirm");
+        check("review forget","lastChange.action==='forget'&&lastChange.id==='fake'",2000);
+        js("rpc=realCall;closePanel()");
+    }
+    void timer27()throws Exception{
+        if(!cwd.endsWith("/pixel-codex-qa-200"))throw new AssertionError();
+        js("state.projects=state.projects.slice(0,2);window.tp={name:'QA',cwd:"+JSONObject.quote(cwd)+",chats:[]};state.pid=state.projects.push(tp)-1;go(null);timedDesk(tp)");
+        deskTap("create");
+        js("$('#jobText').value='定时只读验收。不要使用工具，只回复 TIMER_OK_27';let d=new Date(Date.now()+20000);$('#runAt').step=1;$('#runAt').value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,19)");
+        deskTap("create");
+        check("saved timer","$('#sheet').textContent.includes('TIMER_OK_27')",3500);
+        js("closePanel();location.reload()");
+        SystemClock.sleep(1200);
+        check("timer survived reload","window.timedDesk&&service&&!connecting&&proj().name==='QA'",15000);
+        js("window.pollTimer=async()=>{let r=(await rpc('schedule',{action:'list',cwd:proj().cwd})).find(t=>t.text.includes('TIMER_OK_27'));window.status27=r?.issue||r?.last?.status;if(status27==='completed'){window.testTimer=r;return}setTimeout(pollTimer,1500)};pollTimer()");
+        check("real scheduled completion","window.testTimer?.last?.status==='completed'",85000);
+        js("timedDesk(proj())");deskTap("result0");
+        check("scheduled output","current()?.messages.some(m=>m.a.includes('TIMER_OK_27'))",15000);
+        js("timedDesk(proj())");deskTap("remove0");deskTap("confirm");
+        check("scheduled entry removed","!$('#sheet').textContent.includes('TIMER_OK_27')",3000);
+        js("closePanel();state.projects=state.projects.slice(0,2);state.pid=0;go(null)");
+    }
+    void verifyGraph()throws Exception{
+        WebView primary=w;
+        if(Viewer.inspect==null)throw new AssertionError("no viewer");
+        w=Viewer.inspect;
+        try{
+            log.append("\nDiagram "+js("[typeof mermaid,typeof draw,document.body.innerText.slice(0,40),document.querySelectorAll('#chart svg').length]"));
+            check("rendered SVG","document.querySelector('#chart svg')",6000);
+        }finally{w=primary;}
+    }
+    void media27()throws Exception{
+        js("PixelDevice.diagram('flowchart LR\\nA-->B')");
+        SystemClock.sleep(2700);verifyGraph();sendKeyDownUpSync(4);SystemClock.sleep(600);
+        android.graphics.pdf.PdfDocument pdf=new android.graphics.pdf.PdfDocument();
+        for(int i=0;i<2;i++){
+            android.graphics.pdf.PdfDocument.Page page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(240,320,i+1).create());
+            page.getCanvas().drawText("QA page "+i,10,40,new android.graphics.Paint());pdf.finishPage(page);
+        }
+        java.io.File file=new java.io.File(getTargetContext().getCacheDir(),"qa.pdf");
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){pdf.writeTo(out);}
+        pdf.close();
+        MainActivity a=(MainActivity)w.getContext();
+        runOnMainSync(()->Viewer.pdf(a,file,"QA"));
+        SystemClock.sleep(1600);
+        WebView primary=w;w=Viewer.inspect;
+        runOnMainSync(()->w.getSettings().setJavaScriptEnabled(true));
+        check("PDF decoded","document.images[0]?.naturalWidth>100",5000);
+        w=primary;sendKeyDownUpSync(4);SystemClock.sleep(500);
+        js("zoomImage('data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=','q.png',{outputs:[{path:'q.png'}]})");
+        check("photo preview","$('#photoStage img')?.naturalWidth===1",2000);
+        js("closePanel()");
+    }
+    void deskTap(String action)throws Exception{
+        String sel="#sheet [data-do='"+action+"']";
+        check("ready "+action,"$("+JSONObject.quote(sel)+")",6000);
+        js("$("+JSONObject.quote(sel)+").scrollIntoView({block:'center'})");
+        SystemClock.sleep(450);tapVisibleButton(sel);SystemClock.sleep(300);
+    }
+    void desk27()throws Exception{
+        if(!cwd.endsWith("/pixel-codex-qa-200"))throw new AssertionError();
+        js("state.projects=state.projects.slice(0,2);window.dp={name:'QA',cwd:"+JSONObject.quote(cwd)+",chats:[]};state.pid=state.projects.push(dp)-1;go(create().id);input.value='原草稿';input.oninput();projectOptions(dp)");
+        deskTap("files");deskTap("create");
+        js("window.unique='草稿 '+Date.now()+'.md';$('#targetPath').value=unique");
+        deskTap("save");
+        check("editor","$('.sourceEditor')",6000);
+        js("$('.sourceEditor').value='# 验收正文\\n\\n内容'");
+        deskTap("diff");
+        check("green diff","$('#review .ins')&&$('#review').textContent.includes('验收正文')",4000);
+        deskTap("preview");
+        check("markdown preview","$('#review h1')",4000);
+        deskTap("save");deskTap("attach");
+        check("append file keeps draft","input.value.startsWith('原草稿')&&input.value.includes(unique)",1500);
+        js("projectOptions(dp)");deskTap("context");
+        check("Codex memory status","$('#memoryStatus').textContent.includes('已整合')",5000);
+        js("closePanel();go(create().id)");
+        js("window.dc=current();dc.messages=[{id:'1',status:'completed',a:'~~~js\\nlet v=1\\n~~~\\n~~~mermaid\\nflowchart LR\\nA-->B\\n~~~'}];render(false)");
+        check("fence graph actions","$('.snippet [data-code=graph]')",2000);
+        js("$('.snippet [data-code=fold]').click()");
+        check("collapsed","$('.snippet pre').hidden",1000);
+        js("$('.snippet [data-code=fold]').click();$('.snippet [data-code=graph]').click()");
+        SystemClock.sleep(3000);
+        verifyGraph();
+        sendKeyDownUpSync(4);SystemClock.sleep(500);
+        js("dc.messages=[];state.projects=state.projects.slice(0,2);state.pid=0;go(null)");
+    }
+    void long27() throws Exception {
+        js("go(create().id);window.lc=current();lc.messages=Array.from({length:350},(_,i)=>({id:'turn'+i,q:'第'+i+'条消息',a:'回答 '+i+'\\n\\n'+('长文本滚动 '.repeat(16)),status:'completed',steps:['测试']}));lc.running=true;lc.messages.at(-1).status='inProgress';render(false);window.first=flow.querySelector('.turn');first.querySelector('details').open=true");
+        check("350 turns","flow.querySelectorAll('.turn').length===350",6000);
+        swipe(650,1620);
+        SystemClock.sleep(1400);
+        js("sc.scrollTop=Math.round(sc.scrollHeight*.44);window.oldTop=sc.scrollTop");
+        SystemClock.sleep(300);
+        js("window.t0=performance.now();for(let n=0;n<30;n++){lc.messages.at(-1).a+=' 测试';paint(lc)};window.elapsed=performance.now()-t0");
+        log.append("\nScroll state "+js("[first===flow.querySelector('.turn'),first.querySelector('details').open,sc.scrollTop,oldTop,flow.lastElementChild.className,flow.lastElementChild.dataset.index,lc.running,elapsed]"));
+        check("stable nodes and reading position","first===flow.querySelector('.turn')&&first.querySelector('details').open&&Math.abs(sc.scrollTop-oldTop)<3&&flow.lastElementChild.textContent.includes('测试')",4000);
+        log.append("\n30 paints ms "+js("Math.round(elapsed)"));
+        js("lc.running=false;input.value='一段中文草稿😄';input.oninput();go(create().id);go(lc.id)");
+        log.append("\nAfter switch "+js("[oldTop,sc.scrollTop,input.value==='一段中文草稿😄',flow.querySelector('details').open]"));
+        check("switch back to same paragraph","flow.querySelector('details').open&&Math.abs(sc.scrollTop-oldTop)<4&&input.value==='一段中文草稿😄'",3500);
+        js("lc.messages=[];go(null)");
+    }
     void batchTitles() throws Exception {
         if(!cwd.endsWith("/Projects/pixel-codex-qa-206"))throw new AssertionError("QA project only");
         js("closePanel();state.projects=state.projects.slice(0,2);state.pid=0;go(null);state.mode='dark';theme();window.testP={name:'批量改名验收',cwd:"+JSONObject.quote(cwd)+",collapsed:true,chats:[]};state.projects.push(testP);syncProject(testP)");

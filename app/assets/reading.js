@@ -4,6 +4,13 @@ const rich=window.markdownit?.({html:false,breaks:true,linkify:true,highlight:(s
  return '';
 }});
 if(rich){
+ const fence=rich.renderer.rules.fence;
+ rich.renderer.rules.fence=(ts,i,...args)=>{
+  const lang=ts[i].info.split(/\s/)[0];
+  return '<section class="snippet"><div><span>'+esc(lang||'代码')+'</span>'+
+   (lang==='mermaid'?'<button data-code="graph">查看图表</button>':'')+
+   '<button data-code="copy">复制</button><button data-code="fold">折叠</button></div>'+fence(ts,i,...args)+'</section>';
+ };
  const open=url=>{
   if(/^https?:\/\//i.test(url))return '<button class="inlineLink" data-url="'+esc(url)+'">';
   if(/^(\/|~\/|\.\/)/.test(url))return '<button class="inlineLink" data-local="'+esc(url)+'">';
@@ -22,9 +29,9 @@ if(rich){
   return link(value,code);
  };
 }
-function typeset(){
+function typeset(root=flow){
  if(!window.renderMathInElement)return;
- for(const el of flow.querySelectorAll('.reply.rich')){
+ for(const el of root.querySelectorAll('.reply.rich')){
   if(!/[\\$]/.test(el.textContent))continue;
   renderMathInElement(el,{trust:false,throwOnError:false,maxExpand:300,maxSize:12,
    delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false},
@@ -68,6 +75,14 @@ async function replyAction(op){
  }catch(e){toast(e.error||'创建分支失败')}
 }
 document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-code]');
+ if(b){
+  const pre=b.closest('.snippet').querySelector('pre');
+  if(b.dataset.code==='copy')Messages.copy(pre.textContent);
+  if(b.dataset.code==='graph')PixelDevice.diagram(pre.textContent);
+  if(b.dataset.code==='fold'){pre.hidden=!pre.hidden;b.textContent=pre.hidden?'展开':'折叠'}
+  return;
+ }
  const n=e.target.closest('[data-url],[data-local]');
  if(n?.dataset.url)Messages.visit(n.dataset.url);
  if(n?.dataset.local)openLocal(n.dataset.local);

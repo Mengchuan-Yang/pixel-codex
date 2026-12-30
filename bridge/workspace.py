@@ -16,6 +16,11 @@ from batches import ProjectTitles
 from files import output, groups
 from usage import account, usage
 import profile_sync
+import explorer
+import versioning
+import recall
+import releases
+from schedules import Schedules
 
 
 def project(value, create=False):
@@ -192,6 +197,8 @@ class Workspace:
 
         self.journal = Journal(self.db)
         self.batches = ProjectTitles(self)
+        self.schedules=Schedules(self)
+        self.db.execute('CREATE TABLE IF NOT EXISTS patches(cwd TEXT,tid TEXT,turn TEXT,path TEXT,kind TEXT,stamp INT)')
 
     def full_access_enabled(self):
         # The operator opts in locally. No RPC changes this setting.
@@ -315,6 +322,8 @@ class Workspace:
                     self.changes[key] = '\n'.join(c['path']+'\n'+c.get('diff','') for c in item['changes'])
                 else:
                     self.changes.pop(key, None)
+                    if item.get('status')=='completed' and run.get('cwd'):
+                        self.record_edits(run,item)
             if item['type'] in ('agentMessage', 'plan') and item.get('text'):
                 run['parts'][item['id']] = item['text']
             elif desc := step(item):
@@ -328,6 +337,20 @@ class Workspace:
             for token, (owner, _, _) in list(self.approvals.items()):
                 if owner == tid:
                     del self.approvals[token]
+
+    def record_edits(self,run,item):
+        cwd=run['cwd']
+        for change in item['changes']:
+            kind=change.get('kind') or {}
+            file=Path(kind.get('move_path') or change['path'])
+            try:
+                path=(file if file.is_absolute() else Path(cwd)/file).relative_to(cwd).as_posix()
+                explorer.parts(path)
+            except (Error,ValueError):
+                continue
+            self.db.execute('INSERT INTO patches VALUES(?,?,?,?,?,?)',
+                (cwd,run['tid'],run['id'],path,kind.get('type','update'),int(time.time())))
+        self.db.execute('DELETE FROM patches WHERE cwd=? AND rowid NOT IN (SELECT rowid FROM patches WHERE cwd=? ORDER BY rowid DESC LIMIT 300)',(cwd,cwd))
 
     def expire(self, token):
         if token in self.approvals:
@@ -390,6 +413,31 @@ class Workspace:
 
     async def request(self, d):
         op = d['op']
+        if op=='patches':
+            return [dict(remote=tid,turn=turn,path=path,kind=kind,stamp=stamp)
+                    for tid,turn,path,kind,stamp in self.db.execute(
+                        'SELECT tid,turn,path,kind,stamp FROM patches WHERE cwd=? ORDER BY rowid DESC LIMIT 100',(project(d['cwd']),))]
+        if op=='versions':
+            return await asyncio.to_thread(releases.catalog)
+        if op=='installVersion':
+            if (await self.request({'op':'health'}))['active']:
+                raise Error('有任务正在进行，请稍后再试')
+            return await asyncio.to_thread(releases.launch,d['version'])
+        if op=='memories':
+            return await asyncio.to_thread(recall.request,d)
+        if op=='schedule':
+            return self.schedules.request(project(d['cwd']),d)
+        if op=='timedResults':
+            rows=self.db.execute('SELECT t.nonce,t.status FROM schedules s JOIN tasks t ON s.last=t.nonce WHERE t.ended IS NOT NULL ORDER BY t.ended DESC LIMIT 100')
+            return [dict(id=k,status=v) for k,v in rows]
+        if op=='git':
+            return await asyncio.to_thread(versioning.run,project(d['cwd']),d)
+        if op=='instructions':
+            return await asyncio.to_thread(explorer.operate,project(d['cwd']),dict(action='instructions'))
+        if op=='explorer':
+            return await asyncio.to_thread(explorer.operate,project(d['cwd']),d)
+        if op=='document':
+            return await asyncio.to_thread(output,project(d['cwd']),d['path'],document=True)
         if op == 'output':
             return await asyncio.to_thread(output,project(d['cwd']),d['path'],d.get('offset'))
         if op == 'monitor':
@@ -399,7 +447,7 @@ class Workspace:
         if op == 'tasks':
             return self.journal.items(cwd=project(d['cwd']))
         if op == 'health':
-            return dict(active=bool(self.batches.active or self.titles.jobs or self.titles.outputs or self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
+            return dict(active=bool(self.schedules.dispatching or self.batches.active or self.titles.jobs or self.titles.outputs or self.profile_lock.locked() or self.starting or any(r['status']=='inProgress' for r in self.runs.values())))
         if op == 'memoryTopics':
             return dict(topics=await asyncio.to_thread(topics, project(d['cwd'])))
         if op == 'createFolder':
@@ -426,6 +474,22 @@ class Workspace:
                         starting=d['nonce'] in self.starting)
         cwd = project(d['cwd'])
         tid = d.get('remote')
+        if op=='codexMemory':
+            action=d.get('action')
+            if action=='status':
+                return await self.rpc.call('memory/status',{})
+            if not tid or action not in ('summary','enabled','disabled'):
+                raise Error('会话记忆操作无效')
+            thread=await self.check_thread(tid,cwd)
+            if thread['status']['type']=='active' or self.titles.busy(tid):
+                raise Error('请等本轮结束后再管理会话记忆')
+            if thread['status']['type']=='notLoaded':
+                response=await self.rpc.call('thread/resume',dict(threadId=tid,cwd=cwd,excludeTurns=True))
+                if response['thread']['id']!=tid or response['cwd']!=cwd:
+                    raise Error('会话或项目已变化')
+            if action=='summary':
+                return await self.rpc.call('thread/memory/read',dict(threadId=tid))
+            return await self.rpc.call('thread/memoryMode/set',dict(threadId=tid,mode=action))
         if op == 'projectTitles':
             return self.batches.request(cwd,d)
         if op == 'compact':

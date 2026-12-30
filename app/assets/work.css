@@ -82,3 +82,32 @@ body[data-mode="light"] :is(#permission.fullAccess,.perm-full>svg:first-child){c
 .batchEntry{padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .batchEntry strong,.batchEntry span{display:block;margin-top:4px;font-size:15px}
 .branchHead .nameEdit.batchActive svg{color:var(--blue);transform:none;stroke-width:2}
+
+.snippet{border:1px solid var(--line);border-radius:16px;margin:12px 0;overflow:hidden}
+.snippet>div{display:flex;align-items:center;padding:0 10px;gap:6px;background:var(--soft);color:var(--dim);font-size:13px}
+.snippet>div span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.snippet button{min-height:40px;padding:0 6px;color:var(--ink)}
+.rich .snippet pre{margin:0;white-space:pre;overflow-x:auto}
+.snippet pre[hidden]{display:none}
+#photoStage{height:60vh;touch-action:none;overflow:hidden;background:black}
+#photoStage img{width:100%;height:100%;object-fit:contain}
+#sheet pre.docPreview{max-height:55vh;overflow:auto;white-space:pre-wrap;user-select:text;overflow-wrap:anywhere}
+
+.desk .row{white-space:normal;overflow-wrap:anywhere;height:auto;padding:10px 12px}
+.desk .row span{min-width:0}
+.deskBar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.deskBar button{background:var(--soft);padding:10px 14px;border-radius:24px;min-height:42px}
+#sheet .sourceEditor{height:42vh;font:14px/1.55 monospace;white-space:pre;overflow:auto}
+.desk .ins{color:#168c55;background:#20aa7018}
+.desk .del{color:#d34b43;background:#ea403320}
+.desk [role=status]{color:var(--blue)}
+#sheet .desk input[type=checkbox]{width:22px;height:22px;margin:0 12px 0 0;flex:none;accent-color:var(--blue)}
+.desk label{display:flex;align-items:center;min-height:46px;word-break:break-word}
+
+.gitRow{display:flex;align-items:center;padding-left:10px}.gitRow .row{min-width:0}
+#interval{border:none;border-radius:20px;padding:12px;background:var(--soft);color:var(--ink);font-size:16px}\n
+#sheet .recallItem{align-items:flex-start;flex-direction:column;padding:14px;gap:6px;border-bottom:1px solid var(--line);border-radius:0}
+.recallItem strong{font-weight:500;font-size:15px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#groups{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#groups button{flex:none}
+#groups button[aria-pressed=true]{background:var(--ink);color:var(--bg)}

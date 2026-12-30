@@ -37,6 +37,14 @@ su -c "am instrument -w -e cwd $HOME/Projects/codex-acceptance -e part smoke loc
 
 检查所有断言输出。将 smoke 改成 names 会在隔离项目内新建一条只读验收会话，发送一条简短消息，并验证项目、草稿和已发送对话改名及重载。将 smoke 改成 live 会在该测试会话中发送真实请求。将 smoke 改成 preview 可以点击输入框检查软键盘和布局。switch 会选择另一款支持 Medium 的模型，再向同一隔离会话提交一次真实测试请求。live 和 switch 均会使用账户额度。验收结束后只卸载 `local.pixelagent.codexqa200`。测试副本也有调用本机服务的权限。
 
+## 2.7.0 本机更新与验收
+
+- 使用相同签名构建。完成 APK 签名校验和源码审查后，运行 `python bridge/releases.py stage . 2.7.0 "本机工作台"` 登记本地版本。登记操作由本机维护者在 Termux 完成，版本号不可复用。应用只可切换已登记的完整版本。每次应用前重新核对 APK、安装脚本和服务的 SHA-256 清单。没有从网络自动获取可执行代码。
+- Android 不允许直接降低正式包的版本码。回退包由原 2.0.6 源码 d0169ce 重建，保持签名和 270 版本码。回退后旧客户端没有更新入口，可在 Termux 中执行 `cd ~/pixel-codex && ./install` 恢复当前版本。服务完全离线时先在 Termux 执行 `~/pixel-codex/bridge/control start`。不要清除 Android 数据。
+- 数据库存储在应用原有配对目录。新版使用附加表。停止服务前运行 `python bridge/health.py --idle`。批量任务、进行中的对话和定时任务提交期间不切换版本。
+- 验收包用 `./loop qa` 构建。新增的测试包括 long27、media27、camera27、backup27、recall27、desk27、git27、timer27 和 probe27。desk27 和 timer27 限定专用目录 ~/Projects/pixel-codex-qa-200。timer27 会消耗一次模型额度。git27 仅使用临时仓库 qa-repo27，预置单个被修改的普通文件。recall27 仅读取真实列表和一条详情，编辑和删除使用测试数据，Python 写入用例使用临时 CODEX_HOME。不要在个人会话上运行会写入的测试。
+- Mermaid 13.0.0 的官方 npm 归档按元数据的 SHA-512 校验后提取 min.js 与 LICENSE，保留上游依赖许可。独立 WebView 禁用网络、文件访问及网页跳转，不给图表提供主界面的原生接口。
+
 ## 2.0.6 批量命名验收
 
 同步部署 bridge/batches.py 和 titles.py。独立包的 batch 用例限定在 ~/Projects/pixel-codex-qa-206，预置两条已完成的测试会话，主题分别为冰美式原料和图书馆闭馆通知，标题均以「验收原名」开头。指定该目录作为 cwd，执行上面的仪器测试命令并将 part 改为 batch。测试会用当前模型额度进行两次总结，验证项目菜单、进度恢复、草稿隔离、标题同步和还原。只在独立测试目录执行。

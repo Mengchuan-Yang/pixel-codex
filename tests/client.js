@@ -13,7 +13,7 @@ function querySelector(id){
 const context=vm.createContext({document:{querySelector,body:querySelector('body'),addEventListener(){}},
   window:{markdownit:require('../app/assets/vendor/markdown-it.min.js'),getSelection:()=>'',addEventListener(){}},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
   setTimeout(){},clearTimeout(){},setInterval(){},crypto:require("node:crypto").webcrypto});
-for(const file of ['usage','history','tasks','files','reading','hub','batches','client','suggestions','ui']){
+for(const file of ['usage','history','tasks','files','reading','hub','timers','git','recall','maintenance','context','desk','batches','client','suggestions','ui']){
  vm.runInContext(fs.readFileSync(__dirname+'/../app/assets/'+file+'.js','utf8'),context);
 }
 const run=s=>vm.runInContext(s,context);

@@ -1,0 +1,2 @@
+# Preserve upstream minified assets byte for byte, including embedded template literals.
+app/assets/vendor/mermaid.min.js binary

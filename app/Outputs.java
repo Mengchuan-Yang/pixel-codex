@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /** Only temporary read grants for user-selected private copies. */
 public class Outputs extends ContentProvider {
-    private static File directory(Context ctx){return new File(ctx.getCacheDir(),"outputs");}
+    static File directory(Context ctx){return new File(ctx.getCacheDir(),"outputs");}
     private File file(Uri uri){
         String key=uri.getLastPathSegment();
         if(key==null||!key.matches("[a-f0-9-]{36}\\.[a-zA-Z0-9]+"))throw new IllegalArgumentException();
@@ -34,7 +34,11 @@ public class Outputs extends ContentProvider {
         return cur;
     }
     public ParcelFileDescriptor openFile(Uri u,String mode)throws FileNotFoundException{
-        if(!mode.equals("r"))throw new FileNotFoundException();
+        if(!mode.equals("r")){
+            if(!("w".equals(mode)||"rw".equals(mode)||"rwt".equals(mode)||"wt".equals(mode))||
+                !u.toString().equals(getContext().getSharedPreferences("camera",0).getString("pending","")))throw new FileNotFoundException();
+            return ParcelFileDescriptor.open(file(u),ParcelFileDescriptor.parseMode(mode));
+        }
         return ParcelFileDescriptor.open(file(u),ParcelFileDescriptor.MODE_READ_ONLY);
     }
     public Uri insert(Uri u,ContentValues v){throw new UnsupportedOperationException();}
@@ -78,11 +82,15 @@ public class Outputs extends ContentProvider {
                         out.write(data);offset+=data.length;
                     }
                 }
+                File local=file;
                 Uri uri=new Uri.Builder().scheme("content").authority(a.getPackageName()+".outputs")
                     .appendPath(file.getName()).appendQueryParameter("name",name).build();
                 String mime=a.getContentResolver().getType(uri);
                 a.runOnUiThread(()->{
                     if(a.isDestroyed()||a.isFinishing()||!a.hasWindowFocus())return;
+                    if("pdfOut".equals(action)&&name.toLowerCase().endsWith(".pdf")){
+                        Viewer.pdf(a,local,name);return;
+                    }
                     if("playOut".equals(action)&&(mime.startsWith("video/")||mime.startsWith("audio/"))){
                         play(a,uri,name);return;
                     }

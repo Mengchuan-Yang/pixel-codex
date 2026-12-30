@@ -9,5 +9,6 @@ sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g;s/android:label="Pix
 for f in app/*.java; do
   sed 's/local.pixelagent.codex/local.pixelagent.codexqa200/g' "$f" > "$t/$(basename "$f")"
 done
+sed -i 's/final class Viewer {/final class Viewer { static volatile WebView inspect;/;s/return w;/inspect=w;return w;/' "$t/Viewer.java"
 sed 's|pixelagent/codex/|pixelagent/codexqa200/|' app/build.sh > "$t/build.sh"
 PIXEL_SIGNING_DIR="$PWD/$t/build/signing" sh "$t/build.sh"

@@ -68,8 +68,10 @@ async def main():
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
+    timer=asyncio.create_task(workspace.schedules.loop())
     async with server:
         await stop.wait()
+    timer.cancel()
     if workspace.rpc.proc:
         workspace.rpc.proc.stdin.close()
         try:

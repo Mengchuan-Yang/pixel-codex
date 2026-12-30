@@ -83,7 +83,17 @@ function theme(){
 function atEnd(){return sc.scrollHeight-sc.scrollTop-sc.clientHeight<3}
 function toEnd(){sc.scrollTop=sc.scrollHeight;updateJump()}
 function updateJump(){body.classList.toggle("underBar",sc.scrollTop>22);$('#jump').style.display=atEnd()||!current()||deckOpen?'none':'flex'}
+const readingPositions=new WeakMap();
+let mountedChat=null;
 sc.onscroll=updateJump;
+function rememberReading(){
+ if(!mountedChat?.messages?.length||!flow.querySelectorAll)return;
+ const opened=new Set();
+ for(const el of flow.querySelectorAll('details[open]')){
+  opened.add(el.closest('.turn').dataset.turn+'-'+el.className);
+ }
+ readingPositions.set(mountedChat,{top:atEnd()?null:sc.scrollTop,opened});
+}
 function sizeInput(){
  input.style.height='24px';input.style.height=Math.min(input.scrollHeight,130)+'px';
  const busy=current()?.running,yes=!!input.value.trim(),send=$('#send');
@@ -111,7 +121,7 @@ function welcome(home){
  const heading='<div class="welcome">'+(simple?greeting:esc(proj().name))+'<div>'+(simple?'What’s on the agenda today?':'想在这个项目里做什么？')+'</div></div>';
  if(!ideas.length)return '<div class="meta" role="status">正在整理本地建议…</div>';
  if(deckOpen){
-  return '<div class="expandedDeck"><div class="deckHead">'+btn('deck','chev','收起推荐','foldDeck')+btn('moreIdeas','', '换一批','moreIdeas')+btn('memory','pin','项目记忆','editMemory')+'</div>'+
+  return '<div class="expandedDeck"><div class="deckHead">'+btn('deck','chev','收起推荐','foldDeck')+btn('moreIdeas','', '换一批','moreIdeas')+btn('memory','pin','推荐设置','editMemory')+'</div>'+
    ideas.map(([emoji,title,prompt,reason],i)=>'<button class="idea" data-a="idea:'+i+'" style="--n:'+i+'"><div class="ideaTitle"><span>'+emoji+'</span><strong>'+esc(title)+'</strong>'+icon('up')+'</div><div class="detail">'+esc(prompt)+'</div><div class="reason">'+esc(reason)+' · '+(input.value.trim()?'追加到草稿':'填入输入框')+'</div></button>').join('')+'</div>';
  }
  const [emoji,title,prompt]=ideas[0];
@@ -132,7 +142,7 @@ function useIdea(i){
  input.setSelectionRange?.(input.value.length,input.value.length);
 }
 function editMemory(){
- panel('项目记忆','<p>'+esc(proj().name)+' · 本机处理，点击卡片只会填写草稿。</p><form><textarea maxlength="240" placeholder="例如：每次先检查手机上的实际效果，再列出需要调整的细节。">'+esc(proj().memory||'')+'</textarea><label class="localTopics"><input type="checkbox" id="localTopics" '+(proj().hideLocalTopics?'':'checked')+'>使用本项目的 Codex 本地记忆</label><p>只提取当前项目的主题和分类。记忆不足时参考本项目对话标题，也可在上方填写关注事项。</p><button class="primary">保存</button></form>');
+ panel('推荐设置','<p>'+esc(proj().name)+' · 本机处理，点击卡片只会填写草稿。</p><form><textarea maxlength="240" placeholder="例如：每次先检查手机上的实际效果，再列出需要调整的细节。">'+esc(proj().memory||'')+'</textarea><label class="localTopics"><input type="checkbox" id="localTopics" '+(proj().hideLocalTopics?'':'checked')+'>将 Codex 本地记忆主题用于首页推荐</label><p>只提取当前项目的主题和分类。记忆不足时参考本项目对话标题，也可在上方填写关注事项。</p><button class="primary">保存</button></form>');
  $('#sheet form').onsubmit=e=>{
   e.preventDefault();proj().memory=$('#sheet textarea').value.trim();proj().hideLocalTopics=!$('#localTopics').checked;save();closePanel();
   newIdeas();
@@ -140,6 +150,7 @@ function editMemory(){
  };
 }
 function render(animate=true){
+ rememberReading();
  deckOpen=false;hideMenu();syncSelection();let c=current(),home=!c,empty=home||(!c.messages.length&&!c.remote&&!c.sending);
  body.classList.toggle('hub',!!state.hub);navBar();
  if(state.hub)setupHub();else $('#hub').innerHTML='';
@@ -153,9 +164,18 @@ function render(animate=true){
  ++ideaRequest;
  if(empty&&!state.browse&&!state.hub)newIdeas();
  else flow.innerHTML=empty?'':transcript(c);
- if(!empty)typeset();
+ mountedChat=c;
+ const reading=c&&readingPositions.get(c);
+ if(!empty){
+  if(reading?.opened.size)for(const el of flow.querySelectorAll('details')){
+   el.open=reading.opened.has(el.closest('.turn').dataset.turn+'-'+el.className);
+  }
+  typeset();
+ }
  if(animate){void flow.offsetWidth;flow.classList.add('enter')}
- feedback(0);toEnd();save();connectionLabel();
+ feedback(0);
+ if(reading?.top!=null&&!c.sending){sc.scrollTop=reading.top;updateJump()}else toEnd();
+ save();connectionLabel();
 }
 function go(id){state.hub=false;closePanel();input.blur();state.browse=false;state.tid=id;if(id!==null)proj().collapsed=false;if(current())current().dot=false;render();loadCurrent()}
 function create(){
@@ -173,6 +193,7 @@ function fresh(){
 function closePanel(){
  if(slide?.active)finishDrawer(true);
  if(!body.classList.contains('open'))return false;
+ if(body.classList.contains('modal')&&sheet.querySelector?.('.desk')?.guard?.())return true;
  if(document.activeElement!==input)document.activeElement?.blur();
  body.classList.remove('open','drawer','modal');return true;
 }
@@ -320,11 +341,11 @@ function settings(){
  }).join(''));
 }
 const actions={
- deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,
+ deck:toggleDeck,moreIdeas:newIdeas,memory:editMemory,maintenance,recall:()=>memories(proj()),nativeMemory:()=>contextDesk(proj()),
  hub:showHub,preferences,account,rename,syncInfo,readProfile,rootInfo:()=>window.PixelDevice?.rootInfo(),focusTools:()=>$('#query').focus(),
  unpin:()=>{state.pinnedTool=null;save();navBar();if(state.hub)toolGrid();preferences()},
  buzz:()=>{state.haptic=state.haptic===false;save();if(state.haptic)window.PixelDevice?.tick();preferences()},
- about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.0.6 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
+ about:()=>panel('关于 Pixel Codex','<p>Pixel Codex 2.7.0 · 独立 Android 客户端</p><p>本机使用 Termux 中的 Codex。发送的消息和附件会交给所选模型处理。请勿同时在两个客户端编辑同一会话。</p>'+btn('connection','laptop','本机服务')+btn('preferences','settings','返回设置')),
  back:navigateBack,menu:drawer,home:()=>go(null),projects,settings,make,search,send,new:fresh,dismiss:closePanel,end:toEnd,
  more:()=>panel('更多',btn('activity','wave','任务中心')+(current()?btn('taskOptions','pin','任务操作与进度备注'):'')+btn('results','file','成果中心')+btn('projects','folder',cut(proj().name))+
   (current()?btn('archive','folder',current().archived?'从本机归档恢复':'在本机归档对话'):'')+(current()?btn('renameChat','edit','重命名对话'):'')+btn('renameProject','edit','重命名项目')+btn('make','plus','新建项目')+btn('new','edit','新建对话')+btn('search','search','搜索对话')+btn('preferences','settings','设置')+btn('account','user','账户')+btn('manage','laptop','项目路径与权限')+btn('models','code','模型与推理强度')+btn('refresh','down','刷新会话')+(current()?btn('pin','pin',current().pin?'取消置顶':'置顶当前对话'):'')),

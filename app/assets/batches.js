@@ -8,12 +8,17 @@ function queueFor(p){
 function projectOptions(p){
  const q=queueFor(p),b=q.report;
  panel(p.name,
+  toolButton('files','项目文件','folder')+toolButton('git','Git 与改动审查','code')+toolButton('timed','定时与周期任务','wave')+toolButton('context','Codex 记忆与项目指令','pin')+
   btn('editProject:'+state.projects.indexOf(p),'edit','重命名项目')+'<hr>'+
   (b?.running?btn('','spark','查看批量命名进度','row aiTitle openBatch'):
    btn('','spark','AI 总结并重命名全部对话','row aiTitle startBatch'))+
   '<p>仅处理这个项目中已发送的对话，包含手动命名和本机归档的对话。逐条使用模型额度，跳过正在运行的对话。仅保留最近一批的原标题。</p>'+
   (b&&!b.running?btn('','back','上次结果与恢复','row openBatch'):'')+
   btn('dismiss','','取消'));
+ sheet.querySelector('[data-do=timed]').onclick=()=>timedDesk(p);
+ sheet.querySelector('[data-do=git]').onclick=()=>gitDesk(p);
+ sheet.querySelector('[data-do=files]').onclick=()=>browseFiles(p);
+ sheet.querySelector('[data-do=context]').onclick=()=>contextDesk(p);
  const start=sheet.querySelector('.startBatch'),open=sheet.querySelector('.openBatch');
  if(start)start.onclick=()=>batchView(p,'start');
  if(open)open.onclick=()=>batchView(p,'status');

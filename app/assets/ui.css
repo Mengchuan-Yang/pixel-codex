@@ -17,7 +17,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;pa
 #project svg,.small svg{width:16px;height:16px}
 .cut{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;min-width:0}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden}
-#scroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y}
+#scroll{position:absolute;inset:0;overflow-anchor:none;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y}
 ::-webkit-scrollbar{display:none}
 #flow{position:relative;min-height:100%;padding:12px 20px 32px;overflow-wrap:anywhere;transition:transform .27s cubic-bezier(.2,.7,.2,1)}
 #flow.enter{animation:arrive .28s ease-out}

@@ -41,17 +41,17 @@ function pinTool(i){
 }
 function openTool(i){
  [manage,projects,()=>{go(null);choose('photos')},activity,fresh,
-  ()=>{go(null);attachments()},settings,editMemory,models][i]?.();
+  ()=>{go(null);attachments()},settings,()=>contextDesk(proj()),models][i]?.();
 }
 function preferences(){
  panel('设置',btn('account','user','账户')+btn('settings','palette','外观 · '+({system:'跟随系统',dark:'深色',light:'浅色'}[state.mode]))+
  btn('connection','laptop','本机服务')+btn('manage','folder','项目与权限')+btn('models','code','模型与推理强度')+
- btn('rootInfo','shield','Root 权限')+
+ btn('maintenance','down','更新与备份')+btn('rootInfo','shield','Root 权限')+
  btn('notifications','wave','任务通知 · '+(window.PixelDevice?.permission()?'已授权':'未授权'))+
- btn("memory" ,"pin","项目记忆")+
+ btn("recall" ,"pin","记忆库")+btn("nativeMemory" ,"pin","Codex 记忆设置")+
  btn('buzz','wave','触觉反馈 <span class="prefValue">'+(state.haptic===false?'关闭':'开启')+'</span>')+
  (toolsList[state.pinnedTool]?btn('unpin','pin','恢复默认底栏'):'')+
- btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.0.2</p>');
+ btn('about','code','关于 Pixel Codex')+'<p>Pixel Codex 2.7.0</p>');
 }
 function profilePhoto(){
  const data=service?.profile?.avatar;
@@ -142,7 +142,7 @@ function hideMenu(){
 function attachments(){
  if(hideMenu())return;
  input.blur();const owner=attachmentOwner();
- const items=[['camera','拍照预览'],['photos','图片 · 直接发送'],['file','图片或文本 · 直接发送'],['group','本机引用 · 视频、云相册、文件夹'],['plan','Plan mode']];
+ const items=[['camera','拍照'],['photos','图片 · 直接发送'],['file','图片或文本 · 直接发送'],['group','本机引用 · 视频、云相册、文件夹'],['plan','Plan mode']];
  $('#attach').innerHTML='<div id="attachList" role="group" aria-label="附件与工具">'+
   items.map(([a,label])=>btn(a,a==='group'?'folder':a,label+(a==='plan'&&owner.plan?icon('check'):''),'option')).join('')+
   '<hr><div class="pluginTitle">Skills</div><div id="skills">正在读取…</div></div><div id="rail"><b></b></div>';

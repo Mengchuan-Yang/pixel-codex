@@ -12,6 +12,7 @@ public class MainActivity extends Activity {
     WebView page;
     private Link link;
     private Picker picker;
+    Backups backups;
     private MessageTools messages;
     private RootRequest rootRequest;
     private boolean foreground;
@@ -33,6 +34,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if ((code==Backups.IMPORT||code==Backups.EXPORT)&&result==RESULT_OK)backups.result(code,data);
         if (code>=Picker.CAMERA && code<=Picker.GROUP) picker.result(code,result,data);
     }
     private volatile String dispatch="";
@@ -52,6 +54,7 @@ public class MainActivity extends Activity {
         js("window.openDispatch && openDispatch();window.offerShare && offerShare()");
     }
     private static final String HOME="file:///android_asset/index.html";
+    void reloadWorkspace(){page.loadUrl(HOME);}
     private String insetScript="";
     private void applyMode(){
         boolean night=getResources().getConfiguration().isNightModeActive();
@@ -71,11 +74,15 @@ public class MainActivity extends Activity {
     public class Feedback {
         // WebView localStorage may still be buffered when Android reclaims the process.
         @JavascriptInterface public String readState(){
+            backups.waitForRead=false;
             return getSharedPreferences("workspace",MODE_PRIVATE).getString("state",null);
         }
         @JavascriptInterface public boolean saveState(String snapshot){
+            if(backups.waitForRead)return false;
             return getSharedPreferences("workspace",MODE_PRIVATE).edit().putString("state",snapshot).commit();
         }
+        @JavascriptInterface public void timedNotifications(){TimedNotices.register(MainActivity.this);}
+        @JavascriptInterface public void diagram(String source){page.post(()->Viewer.diagram(MainActivity.this,source));}
         @JavascriptInterface public void pick(String kind){page.post(()->picker.open(kind));}
         @JavascriptInterface public void rootInfo(){
             page.post(()->{
@@ -161,6 +168,8 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setBlockNetworkLoads(true);
         link=new Link(this);
+        backups=new Backups(this);
+        page.addJavascriptInterface(backups,"PixelBackups");
         picker=new Picker(this);
         messages=new MessageTools(this);
         page.addJavascriptInterface(messages,"Messages");
