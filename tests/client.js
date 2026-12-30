@@ -157,6 +157,9 @@ assert.doesNotMatch(run('outputRows({a:'+JSON.stringify('`/sdcard/<img src=x>.pn
 assert.match(run('filePaths({cwd:"/test/project"},"foo/note.txt")'),/data-path="\/test\/project\/foo"/);
 assert.match(run('markdown("~~~html\\n<button>A</button>\\n~~~")'),/data-web="chrome"/);
 console.log('PASS ordered local outputs, path aliases, escaped names, code and remote URL exclusion');
+for(const path of ['/sdcard/Download/Pixel-Codex-2.7.1-UI.html','/sdcard/Download/trial.v3.tar.gz','/sdcard/文件.夹/音乐.2026.12.mp4']){
+ for(const tail of ['。','.',', next',''])assert.deepEqual(extracted('已保存至 '+path+tail),[path]);
+}
 const sourceCode='pattern = /\\(test\\)/';
 assert.ok(run('markdown('+JSON.stringify('~~~text\n'+sourceCode+'\n~~~')+')').includes(sourceCode));
 assert.ok(run('markdown('+JSON.stringify('公式 \\(a+b\\)')+')').includes('\\(a+b\\)'));

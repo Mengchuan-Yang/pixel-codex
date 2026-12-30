@@ -79,7 +79,7 @@ function messagePaths(m){
   if(localRef(path))paths.add(path);
  };
  const plain=value=>{
-  for(const hit of value.matchAll(/(?:^|[\s：:（(“"'【])((?:file:\/\/|sandbox:)?(?:\/(?!\/)|~\/|\.\/)[^<>\n\x60"'，。；：！？、”】]*?\.[a-zA-Z0-9]{1,12})(?=[\s,.;)\]，。；！？”】、）"']|$)/gm))
+  for(const hit of value.matchAll(/(?:^|[\s：:（(“"'【])((?:file:\/\/|sandbox:)?(?:\/(?!\/)|~\/|\.\/)[^<>\n\x60"'，。；：！？、”】]*?\.[a-zA-Z0-9]{1,12})(?=[\s,;)\]，。；！？”】、）"']|\.(?=\s|$)|$)/gm))
    add(hit[1]);
  };
  // Walk Markdown in reading order. Fenced examples, link labels and remote URLs
